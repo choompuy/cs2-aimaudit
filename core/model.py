@@ -470,14 +470,57 @@ class Demo:
             return s
         return self.teams.get(sid, "?")
 
-    def side_history(self, sid: str) -> list[str]:
-        """Sides played, in round order, collapsed to changes (['T', 'CT'])."""
+    def side_history(self, sid: str, rounds=None) -> list[str]:
+        """Sides played, in round order, collapsed to changes (['T', 'CT']). With
+        `rounds` (a container of round numbers) only those rounds count, and no
+        fallback to the static team: [] when he played none of them."""
         out: list[str] = []
         for r in sorted(self.sides):
+            if rounds is not None and r not in rounds:
+                continue
             s = self.sides[r].get(sid)
             if s and s != "?" and (not out or out[-1] != s):
                 out.append(s)
+        if rounds is not None:
+            return out
         return out or [self.teams.get(sid, "?")]
+
+    @cached_property
+    def ct_team_side(self) -> dict[int, str]:
+        """round -> the side the team that STARTED as CT plays that round (majority of
+        its round-1 players: the halves and overtimes swap it)."""
+        rounds = sorted(r for r in self.sides if isinstance(r, int))
+        if not rounds:
+            return {}
+        ct0 = {sid for sid, s in self.sides[rounds[0]].items() if s == "CT"}
+        out: dict[int, str] = {}
+        for r in rounds:
+            seen = [self.sides[r][s] for s in ct0 if self.sides[r].get(s) in ("T", "CT")]
+            if seen:
+                out[r] = max(set(seen), key=seen.count)
+        return out
+
+    def team_side(self, team: str, round_no: int) -> str:
+        """The side team `team` ('T' / 'CT' = the side it started on) plays in a round;
+        '' when unknown."""
+        now = self.ct_team_side.get(int(round_no), "")
+        if not now:
+            return ""
+        return now if team == "CT" else {"T": "CT", "CT": "T"}[now]
+
+    @cached_property
+    def team_start(self) -> dict[str, str]:
+        """sid -> the side his TEAM started the match on ('T' / 'CT'): the same for
+        both halves, so it groups the players into the two teams. A player who joined
+        late is put with the team that was on his side in his first round."""
+        out: dict[str, str] = {}
+        for r, now in sorted(self.ct_team_side.items()):
+            for sid, s in self.sides[r].items():
+                if sid not in out and s in ("T", "CT"):
+                    out[sid] = "CT" if s == now else "T"
+        for sid, team in self.teams.items():
+            out.setdefault(sid, team)
+        return out
 
     @cached_property
     def rows(self) -> dict:

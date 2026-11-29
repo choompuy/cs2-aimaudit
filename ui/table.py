@@ -179,6 +179,9 @@ def table_payload(
     checked: Collection[str] | None = None,
     hover: str = "",
     hover_plots: Sequence[str] = (),
+    scale_rows: Mapping[str, Sequence] | None = None,
+    sync: str = "",
+    tint: bool = False,
 ) -> dict:
     """JSON-ready model of the table.
 
@@ -189,10 +192,13 @@ def table_payload(
     a window "aa-hover" event {ch, k: row key | null} for other components to preview.
     ``hover_plots``: keys of st.plotly_chart elements whose points carry a row key in
     customdata[0]; while a row is under the pointer only that row's points show,
-    including those of transparent meta={"pool": 1, "op": opacity} traces."""
+    including those of transparent meta={"pool": 1, "op": opacity} traces.
+    ``scale_rows``: the rows the bars and the auto grading are scaled on (default:
+    ``rows``) - a table split in parts keeps one scale. ``sync``: tables with the same
+    group name share their sort. ``tint``: the first cell takes the stripe colour."""
     n = len(next(iter(rows.values()))) if rows else 0
-    col_max = _rel_maxima(rows, cols)
-    col_rng = _auto_ranges(rows, cols)
+    col_max = _rel_maxima(scale_rows or rows, cols)
+    col_rng = _auto_ranges(scale_rows or rows, cols)
     out_cols = [_col_payload(c) for c in cols]
     has_checks = bool(checkable) and any(checkable)
     out_rows = []
@@ -224,6 +230,8 @@ def table_payload(
         "checked": sorted(k for k in (checked or set()) if k),
         "hov": hover,
         "hovp": list(hover_plots),
+        "sync": sync,
+        "tint": bool(tint),
     }
 
 
@@ -244,6 +252,9 @@ def data_table(
     on_check: Callable[[set], None] | None = None,
     hover: str = "",
     hover_plots: Sequence[str] = (),
+    scale_rows: Mapping[str, Sequence] | None = None,
+    sync: str = "",
+    tint: bool = False,
 ) -> None:
     payload = table_payload(
         rows,
@@ -259,6 +270,9 @@ def data_table(
         checked=checked,
         hover=hover,
         hover_plots=hover_plots,
+        scale_rows=scale_rows,
+        sync=sync,
+        tint=tint,
     )
     events = {}
     if on_check is not None:

@@ -83,7 +83,7 @@ def test_table_schema():
     ), "schema: dangling sort_by rejected"
     # the migrated grids really build through the schema
     for tid, n_basic, n_all in (
-        ("overview", 9, 20),
+        ("overview", 8, 18),
         ("weapons", 10, 10),
         ("duels", 9, 18),
         ("matches", 9, 9),
@@ -95,3 +95,17 @@ def test_table_schema():
             and len(cols_all) == n_all
             and all(type(c) is Col for c in cols + cols_all)
         ), f"schema: {tid} builds ({n_basic} basic / {n_all} all)"
+
+
+def test_short_name_clips_wide_and_zalgo_names():
+    from ui.format import short_name
+
+    # a plain name up to the Steam limit (32 chars) is never touched
+    assert short_name("x" * 32) == "x" * 32
+    assert short_name("AJK") == "AJK"
+    # the Bismillah ligature is ~11 letters wide: two of them and an ellipsis
+    assert short_name("﷽" * 10) == "﷽﷽…"
+    # CJK counts double
+    assert short_name("入" * 20) == "入" * 16 + "…"
+    # zalgo: at most two stacked marks per letter
+    assert short_name("a" + "́" * 30 + "b") == "á́b"

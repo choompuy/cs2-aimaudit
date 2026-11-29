@@ -273,6 +273,9 @@ def _record_grid(rows, cols, *, key, **kw):
     """AppTest cannot look inside a custom component: keep its rows here."""
     GRIDS[key] = pd.DataFrame({c.label: list(rows[c.key]) for c in cols})
     RAWS[key] = rows
+    if key.startswith("ov_grid"):
+        # the Overview draws a table per team (or one): every player is in scale_rows
+        RAWS["ov_all"] = kw.get("scale_rows") or rows
     _draw(rows, cols, key=key, **kw)
 
 
@@ -466,7 +469,7 @@ _PRESETS_BY_COUNT = {
 def _shots_shown(at):
     """Shots in view: the Shots data column of the Overview grid, every player summed
     (the filter bar no longer prints counts)."""
-    rows = RAWS.get("ov_grid")
+    rows = RAWS.get("ov_all")
     return int(sum(rows["shots"])) if rows is not None else None
 
 

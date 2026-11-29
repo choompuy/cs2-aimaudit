@@ -23,7 +23,7 @@ from core.model import (
     weapon_class,
 )
 
-__all__ = ["openings_table", "round_outcomes", "round_winners"]
+__all__ = ["openings_table", "round_outcomes", "round_winners", "team_scores"]
 
 
 def _top_weapon(de: pd.DataFrame, ok: np.ndarray, who: str) -> dict[str, str]:
@@ -139,6 +139,33 @@ def round_outcomes(demo: Demo) -> dict[int, dict]:
 def round_winners(demo: Demo) -> dict[int, str]:
     """{round: 'CT'/'T'}; rounds whose result cannot be told are absent."""
     return {n: o["winner"] for n, o in round_outcomes(demo).items() if o["winner"]}
+
+
+def team_scores(
+    demo: Demo, winners: dict[int, str], rounds=None, side: str | None = None
+) -> dict[str, dict]:
+    """Rounds won per team (key: the side it started on, see Demo.team_start):
+    {"score": n, "parts": [(side, won), ...]}. The parts follow the side swaps (halves,
+    overtimes) in round order. `rounds` keeps only those rounds, `side` only the rounds
+    the team played on that side (each team its own). `winners`: {round: 'CT'/'T'}."""
+    out = {k: {"score": 0, "parts": []} for k in ("T", "CT")}
+    for r in sorted(demo.ct_team_side):
+        if rounds is not None and r not in rounds:
+            continue
+        for team, sc in out.items():
+            s = demo.team_side(team, r)
+            if not s or (side and s != side):
+                continue
+            if not sc["parts"] or sc["parts"][-1][0] != s or sc["parts"][-1][2] != r - 1:
+                sc["parts"].append([s, 0, r])
+            part = sc["parts"][-1]
+            part[2] = r
+            if winners.get(r) == s:
+                part[1] += 1
+                sc["score"] += 1
+    for sc in out.values():
+        sc["parts"] = [(s, won) for s, won, _ in sc["parts"]]
+    return out
 
 
 def _round_fielded(sides: dict, r: int) -> dict[str, int] | None:

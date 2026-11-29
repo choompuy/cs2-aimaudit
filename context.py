@@ -55,16 +55,21 @@ def get_round_outcomes(path: str, mtime: float) -> dict:
 # keyed on the demo file and the thresholds
 @st.cache_data(show_spinner=False)
 def get_shots(path: str, mtime: float, thr: int, safe_dist: int, strict_dist: int):
-    demo = get_demo(path, mtime)
     return core.add_stop_quality(
-        core.add_risk(core.shots_table(demo), thr, safe_dist, strict_dist), thr
+        core.add_risk(_base_shots(path, mtime).copy(), thr, safe_dist, strict_dist), thr
     )
+
+
+@st.cache_resource(show_spinner=False)
+def _base_shots(path: str, mtime: float):
+    """core.shots_table once per demo (get_shots and get_hurts both need it). Shared, not
+    copied: callers must not mutate it."""
+    return core.shots_table(get_demo(path, mtime))
 
 
 @st.cache_data(show_spinner=False)
 def get_hurts(path: str, mtime: float):
-    demo = get_demo(path, mtime)
-    return core.hurts_table(demo, core.shots_table(demo))
+    return core.hurts_table(get_demo(path, mtime), _base_shots(path, mtime))
 
 
 @st.cache_data(show_spinner=False)
@@ -115,21 +120,25 @@ class Ctx:
     impact = None
 
 
-def page_metrics(ctx) -> None:
-    """The per-run tables every page reads."""
-    t = ctx.t
-    demo = ctx.demo
-    duels_f = ctx.duels_f
-    shots_f = ctx.shots_f
-    thr = ctx.thr
-    safe_dist = ctx.safe_dist
-    strict_dist = ctx.strict_dist
-    hurts_f = ctx.hurts_f
-    filters = ctx.filters
-    me = ctx.me
-    res_sel = ctx.res_sel
-    status = ctx.status
+def _filters_key(f) -> tuple:
+    """A stable, hashable picture of core.Filters (sets sorted) for the cache key."""
+    return tuple(
+        (k, tuple(sorted(v)) if isinstance(v, (set, frozenset)) else v)
+        for k, v in sorted(vars(f).items())
+    )
 
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _page_tables(
+    path, mtime, thr, safe_dist, strict_dist, window_s, fkey, me, res_key,
+    _demo, _duels_f, _shots_f, _hurts_f, _filters,
+):
+    """summary / my_duels / openings / impact. The frames (underscored: not hashed) are a
+    pure function of the keyed arguments: the demo version, the thresholds, the filter
+    and the player - so a click that changes none of them costs nothing."""
+    demo, duels_f, shots_f, hurts_f, filters = _demo, _duels_f, _shots_f, _hurts_f, _filters
+    res_sel = set(res_key)
+    impact = core.impact_stats(demo, f=filters)
     summary = core.player_summary(
         demo, duels_f, shots_f, thr, safe_dist, strict_dist, hurts=hurts_f, f=filters
     )
@@ -140,10 +149,25 @@ def page_metrics(ctx) -> None:
         my_duels = my_duels[my_duels["result"].isin(res_sel)]
     # follows the Side and Rounds filters like the K/D, not weapon / distance; the
     # openings table shows both teams and stays unfiltered
-    openings = core.openings_table(demo)
-    impact = core.impact_stats(demo, f=filters)
-    if status is not None:
-        status.update(label=t("loaded"), state="complete")
+    openings = get_openings(path, mtime)
+    return summary, my_duels, openings, impact
+
+
+@st.cache_data(show_spinner=False)
+def get_openings(path: str, mtime: float):
+    """Both teams, unfiltered: depends on the demo only."""
+    return core.openings_table(get_demo(path, mtime))
+
+
+def page_metrics(ctx) -> None:
+    """The per-run tables every page reads (cached: see _page_tables)."""
+    summary, my_duels, openings, impact = _page_tables(
+        ctx.path, ctx.mtime, ctx.thr, ctx.safe_dist, ctx.strict_dist, ctx.window_s,
+        _filters_key(ctx.filters), ctx.me, tuple(sorted(ctx.res_sel or ())),
+        ctx.demo, ctx.duels_f, ctx.shots_f, ctx.hurts_f, ctx.filters,
+    )
+    if ctx.status is not None:
+        ctx.status.update(label=ctx.t("loaded"), state="complete")
 
     ctx.summary = summary
     ctx.my_duels = my_duels

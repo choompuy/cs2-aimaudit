@@ -73,6 +73,26 @@ export default function (component) {
   }
   const sig = data.cols.map((c) => c.k).join("|") + "#" + (data.chk ? "1" : "0");
   if (sig !== S.sig) { S.sig = sig; S.col = -1; S.dir = 0; S.top = 0; S.left = 0; }
+  // tables of one sync group (data.sync) share the sort: by column key, so a
+  // header click in one re-sorts the others, and a table drawn later (another
+  // mode, a rerun) starts sorted the same way
+  const G = data.sync || "";
+  const bus = window.__aaSort || (window.__aaSort = {});
+  const adopt = () => {
+    const b = bus[G];
+    if (!b) return;
+    const ci = b.k == null ? -1 : data.cols.findIndex((c) => c.k === b.k);
+    S.col = ci; S.dir = ci < 0 ? 0 : b.dir;
+  };
+  if (G) adopt();
+  root.__aaSync = G;
+  root.__aaApply = () => { if (root.isConnected) { adopt(); draw(); } };
+  if (!root.__aaSortHook) {
+    root.__aaSortHook = true;
+    window.addEventListener("aa-sort", (e) => {
+      if (e.detail.src !== root && root.__aaSync && root.__aaSync === e.detail.g) root.__aaApply();
+    });
+  }
   // the checkbox selection: S.checked is the live set, re-synced from the
   // payload whenever the app-side state changed behind our back (a rerun
   // the JS toggle itself triggered lands here with the same set - no reset)
@@ -109,6 +129,10 @@ export default function (component) {
     else if (S.dir === firstDir(c)) { S.dir = -S.dir; }
     else { S.col = -1; S.dir = 0; }
     draw();
+    if (G) {
+      bus[G] = { k: S.col < 0 ? null : data.cols[S.col].k, dir: S.dir };
+      window.dispatchEvent(new CustomEvent("aa-sort", { detail: { g: G, src: root } }));
+    }
   }
 
   function draw() {
@@ -122,7 +146,10 @@ export default function (component) {
       host.replaceChildren(wrap);
       return;
     }
-    const table = el("table", "aa-t");
+    const table = el("table", "aa-t" + (data.tint ? " tint" : "") + (G ? " fixed" : ""));
+    // synced tables stack on one page: the same columns get the same widths in
+    // every one of them, never sized by their own content
+    if (G) table.style.minWidth = "calc(12rem + " + (data.cols.length - 1) + " * 5.5rem)";
     const trh = el("tr");
     if (data.chk) {
       // the header checkbox toggles every checkable row at once; the
@@ -231,6 +258,10 @@ export default function (component) {
         } else {
           const val = el("span", "val", cell[1]);
           if (cell[4] != null) val.style.color = gradeColor(cell[4]);
+          // cut by the CSS max-width: the whole text as the tooltip
+          val.addEventListener("mouseenter", () => {
+            if (val.scrollWidth > val.clientWidth) val.title = cell[1];
+          });
           box.appendChild(val);
         }
         td.appendChild(box);

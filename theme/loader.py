@@ -33,6 +33,13 @@ def _flatten(table: dict, prefix: str = "") -> dict:
 
 
 def _raw() -> dict:
+    """tokens.toml, parsed once per file version: tok() runs dozens of times a run and
+    each call used to re-read and re-parse the file (read-only - never mutate it)."""
+    return _raw_parsed(TOKENS_FILE.stat().st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=2)
+def _raw_parsed(_version: int) -> dict:
     return tomllib.loads(TOKENS_FILE.read_text(encoding="utf-8"))
 
 

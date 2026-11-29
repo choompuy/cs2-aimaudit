@@ -34,23 +34,28 @@ ANALYSIS_DEFAULTS = {"thr": 40, "window_s": 3.0, "safe_dist": 500, "strict_dist"
 
 
 def apply_match_url() -> None:
-    """?m=<demo id> is the truth about the open match: a link or a reload reopens it, a
-    rail click (no params) lands on the list, a dead id is removed.
-
-    ?tab= applies once per session: afterwards it would clobber tab switches that have
-    not reached the URL yet."""
+    """?m=<demo id> opens a match only on the session's FIRST run (a shared link or a
+    reload, which is a new session). Afterwards the session is the truth: a page switch
+    (the rail's st.page_link) empties the server's copy of the URL but not the address
+    bar, so the next click would send the old ?m back and reopen the previous match.
+    No ?m at all (a rail click, Back) means the list."""
     m = st.query_params.get("m", "")
-    if re.fullmatch(r"[0-9a-f]{16}", m or "") and store.get_demo(m) is not None:
+    first = not st.session_state.get("_url_match_done")
+    st.session_state["_url_match_done"] = True
+    if not m:
+        state.MATCH.pop()
+        return
+    if not first:
+        # a stale address bar never reopens a match; sync_nav_url() rewrites it
+        return
+    if re.fullmatch(r"[0-9a-f]{16}", m) and store.get_demo(m) is not None:
         state.MATCH.set(m)
         state.DEMO_ID.set(m)
-        if not st.session_state.get("_url_tab_done"):
-            st.session_state["_url_tab_done"] = True
-            tab = st.query_params.get("tab")
-            if tab in state.MATCH_TABS:
-                state.MATCH_TAB.set(tab)
+        tab = st.query_params.get("tab")
+        if tab in state.MATCH_TABS:
+            state.MATCH_TAB.set(tab)
     else:
-        if m:
-            del st.query_params["m"]  # a dead link must not come back
+        del st.query_params["m"]  # a dead link must not come back
         state.MATCH.pop()
 
 
@@ -62,11 +67,19 @@ def sync_nav_url() -> None:
         want["m"] = state.MATCH.get()
         if state.MATCH_TAB.get() != "overview":
             want["tab"] = state.MATCH_TAB.get()
+    if "m" not in want and st.session_state.get("_url_has_m"):
+        # the address bar may still show ?m (a page switch only cleared the server's
+        # copy): clear() always messages the browser, then the other params go back
+        rest = {k: st.query_params.get_all(k) for k in st.query_params if k not in ("m", "tab")}
+        st.query_params.clear()
+        if rest:
+            st.query_params.update(rest)
     for k in ("m", "tab"):
         if k not in want and k in st.query_params:
             del st.query_params[k]
         elif k in want and st.query_params.get(k) != want[k]:
             st.query_params[k] = want[k]
+    st.session_state["_url_has_m"] = "m" in want
 
 
 def go_page(page: str) -> None:
@@ -569,7 +582,10 @@ def _excluded_line(demo: core.Demo, t) -> None:
 
 def _player_row(ctx, saved: dict, demo: core.Demo, t) -> None:
     """[selectbox] [prev] [next] [identity]; Up/Down, since the duels use Left/Right."""
-    name_of = dict(zip(demo.players["sid"], demo.players["name"], strict=True))
+    name_of = {
+        sid: ui.format.short_name(n)
+        for sid, n in zip(demo.players["sid"], demo.players["name"], strict=True)
+    }
     plist = demo.players.assign(
         _n=demo.players["name"].astype(str).str.lower()
     ).sort_values(["team", "_n"])

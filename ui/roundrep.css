@@ -594,6 +594,8 @@
 .rr-kn, .rr-vn {
   flex: 0 1 auto;
   min-width: 0;
+  /* a very wide name must not squeeze the other duelist to "A…" */
+  max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -307,20 +307,22 @@ label = "col_msrc"
 kind = "text"
 help = "col_mact_help"
 
-# One table for both teams (Team column + subtle team tint); ~9 columns
-# by default, "All columns" adds the detail metrics.
+# Both teams: one table per team under its score line (views/overview.py), or one
+# table of everybody with the team as the row colour; the team and its sides are in
+# the score line, not repeated per row. ~8 columns by default, "All columns" adds
+# the detail metrics.
 [table.overview]
 columns = [
-  "player", "team", "kdr", "kills", "deaths", "shots", "hits", "accuracy",
+  "player", "kdr", "kills", "deaths", "shots", "hits", "accuracy",
   "hs_hits", "hs_kills", "moving", "risky", "first_shot", "first_acc",
-  "open_rate", "sides", "aim_err", "duration", "best_weapon", "died_to",
+  "open_rate", "aim_err", "duration", "best_weapon", "died_to",
 ]
 basic = [
-  "player", "team", "kdr", "kills", "deaths", "accuracy", "hs_hits",
+  "player", "kdr", "kills", "deaths", "accuracy", "hs_hits",
   "risky", "first_shot",
 ]
-stripe = { field = "team", map = { T = "warning", CT = "info" } }
-extra = ["player_raw", "best_weapon_disp", "died_to_disp"]
+stripe = { field = "team_raw", map = { T = "warning", CT = "info" } }
+extra = ["player_raw", "team_raw", "best_weapon_disp", "died_to_disp"]
 selectable = true
 
 # K/D gets a fixed grading scale only here: below 0.7 slides to red,

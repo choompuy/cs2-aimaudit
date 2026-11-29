@@ -1776,7 +1776,8 @@ export default function (component) {
       if (!s.al && it.pi !== hov) continue;
       if (S.labels || it.hot) {
         ctx.font = "600 12px " + FF;
-        const w = Math.ceil(ctx.measureText(p.name).width) + 12;
+        const nm = plateText(p.name);
+        const w = Math.ceil(ctx.measureText(nm).width) + 12;
         const y0 = py - R - 8 - PLATE_H;
         let y = y0;
         for (let n = 0; n < 12; n++) {
@@ -1794,13 +1795,29 @@ export default function (component) {
         roundRect(ctx, px - w / 2, y, w, PLATE_H, 4);
         ctx.fill();
         ctx.fillStyle = it.hot ? INK : sideCol(p.side);
-        ctx.fillText(p.name, px, y + 12.5);
+        ctx.fillText(nm, px, y + 12.5);
       }
     }
   }
   // the markers of the current frame, for the hover (hoverAt)
   let marks = [];
   const PLATE_H = 17;
+  // a name plate is at most PLATE_W wide: a longer name (in the plate's font,
+  // set by the caller) is cut with an ellipsis; per name, measured once
+  const PLATE_W = 130, plateCut = new Map();
+  if (document.fonts) document.fonts.ready.then(() => plateCut.clear());  // measured in a fallback font
+  function plateText(s) {
+    let r = plateCut.get(s);
+    if (r != null) return r;
+    r = s;
+    if (ctx.measureText(s).width > PLATE_W) {
+      const cs = Array.from(s);
+      while (cs.length > 1 && ctx.measureText(cs.join("") + "…").width > PLATE_W) cs.pop();
+      r = cs.join("").trimEnd() + "…";
+    }
+    plateCut.set(s, r);
+    return r;
+  }
   // the first tick each player dies (Infinity = alive the whole round,
   // -Infinity = dead from the start): the stacking order of the corpses
   const deathTick = P.map((p) => {

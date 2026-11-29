@@ -44,6 +44,10 @@
 .aa-t .cell { display: flex; position: relative; padding: 0.5rem 0.75rem; }
 .aa-t th.bar, .aa-t td.bar { min-width: 4.5rem; }
 .aa-t .val { position: relative; z-index: 1; }
+/* a text cell never stretches its column past this (a nickname of very wide
+   glyphs would push every other column off the table); the full text is the
+   tooltip (table.js) */
+.aa-t .cell > .val { min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
 .aa-t .bar-fill {
   position: absolute;
   left: 0; top: 0; bottom: 0;
@@ -97,6 +101,15 @@
 .aa-t tbody tr.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); }
 .aa-t tbody tr.sel.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); }
 .aa-t th.stick, .aa-t td.stick { position: sticky; left: 0; z-index: 2; background: var(--surface-1); }
+/* .fixed: tables that stack (table.js data.sync) share their column widths */
+.aa-t.fixed { table-layout: fixed; }
+.aa-t.fixed th.stick { width: 12rem; }
+.aa-t.fixed .cell > .val { max-width: none; }
+/* .tint: the first cell takes the stripe colour too (which team a row is on, when
+   both teams share one table); hover and selection still win */
+.aa-t.tint tbody tr.stripe td:first-child { background: color-mix(in srgb, var(--stripe) 14%, var(--surface-1)); }
+.aa-t.tint tbody tr.stripe:hover td:first-child { background: color-mix(in srgb, var(--stripe) 20%, var(--surface-2)); }
+.aa-t.tint tbody tr.stripe.sel td:first-child { background: color-mix(in srgb, var(--stripe) 22%, var(--surface-selected)); }
 .aa-t th.stick { z-index: 3; background: var(--surface-2); }
 .aa-t tbody tr:hover td.stick { background: var(--surface-2); }
 .aa-t tbody tr.sel td.stick { background: var(--surface-selected); }

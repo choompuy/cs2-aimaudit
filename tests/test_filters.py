@@ -1,5 +1,6 @@
 """App state, tickrate, per-round sides, lobby stats, weapon classes, filters."""
 
+import dataclasses
 import os
 
 import numpy as np
@@ -55,6 +56,24 @@ def test_per_round_sides():
     demo_s = core.load_demo("sides.dem")
     assert demo_s.sides.get(1) == {S1: "T", S2: "T", S3: "CT", S4: "CT"}, "sides round 1"
     assert demo_s.sides.get(2) == {S1: "CT", S2: "CT", S3: "T", S4: "T"}, "sides round 2 (swapped)"
+    # the teams stay together across the swap: grouped by the side they started on
+    assert demo_s.team_start == {S1: "T", S2: "T", S3: "CT", S4: "CT"}, "team_start"
+    assert demo_s.side_history(S1, {2}) == ["CT"], "side_history inside a round scope"
+    assert demo_s.side_history(S1, set()) == [], "no rounds in scope: no side"
+    # a late joiner goes to the team that was on his side in his first round
+    late = dataclasses.replace(demo_s, sides={**demo_s.sides, 2: {**demo_s.sides[2], "late": "T"}})
+    assert late.team_start["late"] == "CT", "late joiner: with the CT starters"
+    # the score per team, split at every side swap; the filters narrow it
+    four = dataclasses.replace(demo_s, sides={
+        1: {S1: "T", S3: "CT"}, 2: {S1: "T", S3: "CT"},
+        3: {S1: "CT", S3: "T"}, 4: {S1: "CT", S3: "T"},
+    })
+    won = {1: "T", 2: "CT", 3: "CT", 4: "CT"}
+    sc = core.team_scores(four, won)
+    assert sc["T"] == {"score": 3, "parts": [("T", 1), ("CT", 2)]}, "T starters: 1 + 2"
+    assert sc["CT"] == {"score": 1, "parts": [("CT", 1), ("T", 0)]}, "CT starters: 1 + 0"
+    assert core.team_scores(four, won, side="CT")["T"] == {"score": 2, "parts": [("CT", 2)]}, "side filter"
+    assert core.team_scores(four, won, rounds={1, 2})["CT"]["parts"] == [("CT", 1)], "rounds filter"
     shots_s = core.shots_table(demo_s)
     s1s = shots_s[shots_s["sid"] == S1].iloc[0]
     s3s = shots_s[shots_s["sid"] == S3].sort_values("tick").iloc[-1]

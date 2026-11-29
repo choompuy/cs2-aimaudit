@@ -134,6 +134,9 @@ def table(
     on_check=None,
     hover: str = "",
     hover_plots: "Sequence[str]" = (),
+    scale_rows: dict | None = None,
+    sync: str = "",
+    tint: bool = False,
 ) -> None:
     """data_table() with cols, stripe and height from tables.toml. ``icons``: {key:
     [data-uri, w, h]} of the icon columns; the rest see ui.table.data_table."""
@@ -169,6 +172,9 @@ def table(
         on_check=on_check,
         hover=hover,
         hover_plots=hover_plots,
+        scale_rows=scale_rows,
+        sync=sync,
+        tint=tint,
     )
 
 

@@ -1,11 +1,56 @@
-"""The Overview page: both teams, both modes, one table."""
+"""The Overview page: both teams, by team (a score line and a table per team) or by
+players (one table, the team as the row colour). The tables share one sort."""
+
+import re
 
 import streamlit as st
 
+import core
 import state
+from context import get_round_outcomes
 
 from ui import icons
 from ui import schema
+from ui.format import short_name
+
+# the team colours: the stripe tones of tables.toml [table.overview] (T starters
+# warning, CT starters info), as Streamlit markdown colours
+_SIDE_MD = {"T": "yellow", "CT": "blue"}
+
+
+def _md(s: str) -> str:
+    """A player-made name as literal markdown text (team_x must not turn italic)."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|~<>:$])", r"\\\1", s)
+
+
+def _scope_rounds(demo, f) -> set[int] | None:
+    """The rounds the Rounds filter keeps (None: all of them)."""
+    if f.rounds is None and not f.rounds_set:
+        return None
+    rs = {r for r in demo.sides if isinstance(r, int)}
+    if f.rounds is not None:
+        lo, hi = f.rounds
+        rs = {r for r in rs if lo <= r <= hi}
+    if f.rounds_set:
+        rs &= set(f.rounds_set)
+    return rs
+
+
+def _score_line(t, team: str, name: str, sc: dict, opp: int) -> None:
+    """[score] team_name ............ [CT 5] → [T 3]: the rounds the team won in the
+    current filter, then per side stretch (halves, overtimes) in round order."""
+    won = sc["score"]
+    num = f":green[{won}]" if won > opp else str(won)
+    parts = " → ".join(
+        f":{_SIDE_MD.get(side, 'gray')}-badge[{side} · {n}]" for side, n in sc["parts"]
+    )
+    with st.container(
+        horizontal=True, vertical_alignment="center", key=f"ov_head_{team}"
+    ):
+        st.markdown(f"#### {num} &nbsp; {_md(name)}")
+        st.space("stretch")
+        if parts:
+            st.markdown(parts, help=t("ov_parts_help"), width="content")
 
 
 def render(ctx) -> None:
@@ -14,34 +59,52 @@ def render(ctx) -> None:
     me = ctx.me
     summary = ctx.summary
     filters = ctx.filters
+    demo = ctx.demo
     with st.container(horizontal=True, vertical_alignment="center"):
         st.subheader(t("ov_title"), help=t("ov_caption"))
+        mode = st.segmented_control(
+            t("ov_mode"),
+            ["team", "players"],
+            default="team",
+            format_func=lambda v: t(f"ov_mode_{v}"),
+            key="ov_mode",
+            required=True,
+            label_visibility="collapsed",
+            persist_state="session",
+        )
         ov_full = st.toggle(t("all_columns"), key="ov_full", persist_state="session")
     if filters.side or filters.rounds or filters.rounds_set:
         st.caption(t("ov_scope_note"))
 
-    team_order = ["T", "CT"] + sorted(set(summary["team"]) - {"T", "CT"})
+    # the two teams for the whole match (not the side of the moment), the T starters
+    # first; each is named after its first player, like team_<captain> on FACEIT
+    start = summary["sid"].map(lambda s: demo.team_start.get(s, "?"))
+    team_order = ["T", "CT"] + sorted(set(start) - {"T", "CT"})
     ov = (
         summary.assign(
-            _n=summary["player"].astype(str).str.lower(),
-            _t=summary["team"].map(
+            _team=start,
+            _n=summary["player"].astype(str).str.casefold(),
+            _t=start.map(
                 lambda x: team_order.index(x) if x in team_order else len(team_order)
             ),
         )
         .sort_values(["_t", "_n"])
         .reset_index(drop=True)
     )
-    ov_sids = ov["sid"].tolist()
-    sel_row = ov_sids.index(me) if me in ov_sids else None
+    captain = ov.groupby("_team", sort=False)["player"].first()
+    team_name = {k: "team_" + short_name(p, 16) for k, p in captain.items()}
+    outcomes = get_round_outcomes(ctx.path, ctx.mtime)
+    winners = {n: o["winner"] for n, o in outcomes.items() if o["winner"]}
+    scores = core.team_scores(
+        demo, winners, _scope_rounds(demo, filters), filters.side
+    )
 
     bw_vals, bw_labels, bw_icons = icons.weapon_cells(ov["best_weapon"])
     dt_vals, dt_labels, dt_icons = icons.weapon_cells(ov["died_to"])
-
-    ov_cells = {
-        "player": [
-            ("★ " if s == me else "") + str(p) for s, p in zip(ov["sid"], ov["player"], strict=True)
-        ],
-        "team": ov["team"].to_numpy(),
+    cells = {
+        "player": [short_name(p) for p in ov["player"]],
+        "player_raw": ov["player"].astype(str).to_numpy(),
+        "team_raw": ov["_team"].to_numpy(),
         "kdr": ov["kd_ratio"].to_numpy(),
         "kills": ov["kills"].to_numpy(),
         "deaths": ov["deaths"].to_numpy(),
@@ -55,7 +118,6 @@ def render(ctx) -> None:
         "first_shot": ov["first_shot"].to_numpy(),
         "first_acc": ov["first_acc"].to_numpy(),
         "open_rate": ov["open_rate"].to_numpy(),
-        "sides": ov["sides"].to_numpy(),
         "aim_err": ov["aim_err"].to_numpy(),
         "duration": ov["duration"].to_numpy(),
         "best_weapon": bw_vals,
@@ -63,19 +125,48 @@ def render(ctx) -> None:
         "best_weapon_disp": bw_labels,
         "died_to_disp": dt_labels,
     }
+    every = {**bw_icons, **dt_icons}
 
-    def _pick_player_row(i):
-        """Grid row click -> select that player (callback, runs before widgets)."""
-        if 0 <= i < len(ov_sids):
-            state.ME.set(ov_sids[i])
+    def _table(rows_idx: list[int], key: str) -> None:
+        sids = [ov["sid"][i] for i in rows_idx]
 
-    schema.table(
-        "overview",
-        {**ov_cells, "player_raw": ov["player"].astype(str).to_numpy()},
-        key="ov_grid",
-        selected=sel_row,
-        on_click=_pick_player_row,
-        all_columns=ov_full,
-        icons={**bw_icons, **dt_icons},
-    )
+        def _pick(i):
+            """Grid row click -> select that player (callback, runs before widgets)."""
+            if 0 <= i < len(sids):
+                state.ME.set(sids[i])
+
+        schema.table(
+            "overview",
+            {k: [v[i] for i in rows_idx] for k, v in cells.items()},
+            key=key,
+            selected=sids.index(me) if me in sids else None,
+            on_click=_pick,
+            all_columns=ov_full,
+            icons=every,
+            # one scale and one sort for every part of the page
+            scale_rows=cells,
+            sync="overview",
+            tint=True,  # the team colour on the player cell
+        )
+
+    teams = [k for k in team_order if k in set(ov["_team"])]
+    if mode == "players":
+        # who is who: the two teams and the score, in their row colours
+        if set(teams) == {"T", "CT"}:
+            a, b = teams
+            st.markdown(
+                f":{_SIDE_MD[a]}-badge[{_md(team_name[a])}] "
+                f"**{scores[a]['score']} : {scores[b]['score']}** "
+                f":{_SIDE_MD[b]}-badge[{_md(team_name[b])}]"
+            )
+        _table(list(range(len(ov))), "ov_grid")
+    else:
+        for team in teams:
+            idx = [i for i, k in enumerate(ov["_team"]) if k == team]
+            if team in scores:
+                other = next((k for k in scores if k != team), team)
+                _score_line(t, team, team_name[team], scores[team], scores[other]["score"])
+            else:
+                st.markdown(f"#### {_md(team_name[team])}")
+            _table(idx, f"ov_grid_{team}")
     st.caption(t("ov_click_hint"))

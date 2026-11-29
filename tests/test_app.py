@@ -172,6 +172,23 @@ def test_nav():
     assert ss_get(at4, "page") == "matches" and ss_get(at4, "match") is None and not at4.exception, "nav: broken ?m&tab values fall back safely"
 
 
+
+def test_stale_address_bar():
+    """A rail click empties the server's copy of the URL, not the address bar: the next
+    click sends the old ?m back. It must not reopen the previous match - the row that
+    was clicked opens."""
+    idb = register_demo(make_match([1]), "stale_b.dem")
+    at = open_demo(make_match([1, 2]), "stale_a.dem")
+    ida = at.session_state["match"]
+    goto(at, "matches")  # the rail: params cleared server-side
+    assert ss_get(at, "match") is None, "stale: the rail lands on the list"
+    rows = core.build_rows([], store.list_demos())
+    ib = next(i for i, r in enumerate(rows) if r.demo_id == idb)
+    at.query_params["m"] = ida  # the address bar still shows the old match
+    act(at, "stale: a row click with an old ?m", lambda: at.session_state.__setitem__("mt_action_row", ib) or at.run())
+    assert ss_get(at, "match") == idb and ss_get(at, "demo_id") == idb, "stale: the clicked row opens, not the old ?m"
+    assert at.query_params.get("m") == idb, "stale: ?m follows the opened match"
+
 def test_settings():
     """The Settings page: sections, and the sliders surviving page switches."""
     at = open_demo(make_match([1, 2]), "settings.dem")
