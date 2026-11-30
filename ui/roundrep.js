@@ -774,7 +774,7 @@ export default function (component) {
       grp.appendChild(row);
       lrows.push({ p: p, pi: pi, row: row, eye: eye, wc: wc, ac: ac, hc: hc, mc: mc, ind: ind,
         util: util, spv: spv, bc: bc, kn: kk.n, dn: dk.n, bar: bar, barf: barf, fwi: fwi, fws: fws, bl: false, bk: -1, bs: "",
-        l2l: L2.l, l3l: L3.l,
+        l2l: L2.l, l3l: L3.l, l1r: L1.r, kd: kdLine,
         wk: null, ak: null, us: null, is: null, hk: null, kv: -1, dv: -1,
         dd: null, hv: null, bw: -1, mv: undefined, sv: null });
     });
@@ -799,10 +799,14 @@ export default function (component) {
     if (tier === dens) return;
     dens = tier;
     left.dataset.dens = tier;
-    // the money lives on the third line; without that line it moves up behind the K/D
+    // the money lives on the third line; without that line it moves up behind the K/D.
+    // The one-line card (a short map, ten players) keeps the K/D: it moves up into
+    // the first line, before the weapon (the second line, with it, is hidden).
     for (const lr of lrows) {
       if (tier === "full") lr.l3l.insertBefore(lr.mc, lr.l3l.firstChild);
       else lr.l2l.appendChild(lr.mc);
+      if (tier === "mini") lr.l1r.insertBefore(lr.kd, lr.l1r.firstChild);
+      else lr.l2l.insertBefore(lr.kd, lr.l2l.firstChild);
     }
   }
   function applyHidden() {
@@ -1303,10 +1307,18 @@ export default function (component) {
     if (uri) im.src = uri;
   };
   if (d.radar) { loadImg(d.radar.png, 0); if (twoPanels) loadImg(d.radar.lo, 1); }
-  let W = 600, H = 420, panels = [], lvl = [], lastW = 0, lastBW = 0, lastVH = 0;
+  let W = 600, H = 420, panels = [], lvl = [], lastW = 0, lastBW = 0, lastVH = 0, lastAbove = -1, lastUnder = -1;
   // below this width of the whole player the side panels stop floating over the
   // map and stack under it (the overlays would cover most of a narrow map)
   const NARROW_W = 900;
+
+  // how far the player starts from the top of the page (not of the viewport: a
+  // scrolled page must not give a taller map). Streamlit scrolls its stMain block.
+  function aboveOf() {
+    const sc = document.querySelector('[data-testid="stMain"]');
+    const top = box.getBoundingClientRect().top + (window.scrollY || 0) + (sc ? sc.scrollTop : 0);
+    return Math.max(0, Math.min(400, top));
+  }
 
   function layout() {
     // the single-column layout depends on the WIDTH OF THE WHOLE PLAYER, not
@@ -1326,7 +1338,8 @@ export default function (component) {
     lastVH = vh;
     const narrow = box.classList.contains("narrow");
     const under = (ctl.offsetHeight + tl.offsetHeight + roundsEl.offsetHeight) || 200;
-    const above = Math.max(0, Math.min(400, box.getBoundingClientRect().top + (window.scrollY || 0)));
+    const above = aboveOf();
+    lastAbove = above; lastUnder = under;
     const cap = Math.max(360, Math.min(900, vh - under - above - 40));
     H = Math.max(300, Math.min(cap, Math.round(W * (narrow ? 0.85 : 0.62))));
     // full screen: everything the controls leave
@@ -1970,6 +1983,32 @@ export default function (component) {
     ro.observe(box);
     ro.observe(wrap);
     disposers.push(() => ro.disconnect());
+  }
+  // The page above the player changes height after it mounted: the loading bar and
+  // the previous view's leftovers go away when the run ends, which moves the player
+  // up. Measured with them, the map was short and the player cards dropped to their
+  // one-line density (no kills / deaths, money, utility) for good. The page's own
+  // size changes are watched; the map height does not depend on what is above
+  // or under it changing back, so this cannot loop.
+  if (typeof ResizeObserver !== "undefined") {
+    let pRaf = null;
+    const po = new ResizeObserver(() => {
+      if (pRaf != null) return;
+      pRaf = requestAnimationFrame(() => {
+        pRaf = null;
+        const under = (ctl.offsetHeight + tl.offsetHeight + roundsEl.offsetHeight) || 200;
+        if (Math.abs(aboveOf() - lastAbove) < 1 && Math.abs(under - lastUnder) < 1) return;
+        layout(); draw();
+      });
+    });
+    // Streamlit scrolls inside its main block, not the body: watch that one too
+    const mainBlock = document.querySelector('[data-testid="stMainBlockContainer"]');
+    if (mainBlock) po.observe(mainBlock);
+    po.observe(document.body);
+    disposers.push(() => {
+      po.disconnect();
+      if (pRaf != null) cancelAnimationFrame(pRaf);
+    });
   }
   // the ResizeObserver only sees widths: the height of the window (and a
   // browser without the observer) comes through the window's resize event

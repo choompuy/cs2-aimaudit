@@ -306,6 +306,8 @@ label = "col_msrc"
 [metric.mact]
 kind = "text"
 help = "col_mact_help"
+# as wide as its longest state ("Скачивается…"): the text changes while a row downloads
+min_w = 9
 
 # Both teams: one table per team under its score line (views/overview.py), or one
 # table of everybody with the team as the row colour; the team and its sides are in

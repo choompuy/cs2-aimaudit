@@ -11,6 +11,8 @@ import os
 import subprocess
 import sys
 
+import store
+
 _CREATE_NO_WINDOW = 0x08000000  # Windows: no console flash for the child
 
 _FILES = r"""
@@ -26,33 +28,15 @@ print(json.dumps(list(paths)))
 """
 
 
-def _desktop_from_registry() -> str | None:
-    """The real Desktop path from the registry, or None when unresolvable."""
-    try:
-        import winreg
-
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
-        ) as k:
-            desktop = winreg.QueryValueEx(k, "Desktop")[0]
-    except (ImportError, OSError):
-        # ImportError: not Windows; OSError: the registry key is locked/absent
-        return None
-    desktop = os.path.expandvars(str(desktop))
-    if desktop and os.path.isdir(desktop):
-        return desktop
-    return None
-
-
 def _initial_dir() -> str:
-    """A folder the dialog can open in: portable mode points the profile into data\\home,
-    where ~/Desktop does not exist, so the real one comes from the registry."""
-    return _desktop_from_registry() or os.getcwd()
+    """A folder the dialog can open in: the user's real Desktop (store.user_desktop)."""
+    return store.user_desktop() or os.getcwd()
 
 
 def _run(code: str, args: list[str], timeout: float) -> list[str] | None:
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    # the user's real profile: with start.bat's data\home the dialog's Desktop,
+    # Documents etc. pointed at folders that do not exist
+    env = dict(store.user_env(), PYTHONIOENCODING="utf-8")
     try:
         out = subprocess.run(
             [sys.executable, "-c", code, *args],

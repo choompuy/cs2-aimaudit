@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-DEFAULT_MATCH_COUNT = 5
-MATCH_COUNT_CHOICES = (5, 10, 20)
 # Valve deletes demos after about a month; past this age a demo is "expired" (still
 # worth a try)
 DEMO_KEEP_DAYS = 30

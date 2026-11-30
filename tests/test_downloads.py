@@ -16,16 +16,20 @@ def _queue(fetch, analyzed=None, clock=None):
 
 def test_queue_runs_in_order_and_analyzes():
     seen, analyzed = [], []
+    go = threading.Event()
 
     def fetch(rec, progress, cancel):
+        go.wait(5)  # "a" is still running while it is clicked again
         seen.append(rec)
         progress(5, 10)
-        return {"name": f"{rec}.dem"}
+        return {"name": f"{rec}.dem", "id": f"id-{rec}"}
 
     q = _queue(fetch, analyzed)
     assert q.add("a", "A", "A label") and q.add("b", "B", "B label")
-    assert not q.add("a", "A", "again") or q.get("a").state == "done", "a waiting row is not queued twice"
+    assert not q.add("a", "A", "again"), "a waiting / running row is not queued twice"
+    go.set()
     assert q.wait(10)
+    assert q.get("a").demo_id == "id-A", "a finished job knows its library id (the dock opens it)"
     assert seen == ["A", "B"] and analyzed == ["A.dem", "B.dem"]
     assert [j.state for j in q.jobs()] == ["done", "done"] and not q.active()
     assert [k for k, _ in q.pop_events()] == ["done", "done"] and q.pop_events() == []
@@ -85,3 +89,17 @@ def test_no_heartbeat_stops_the_queue():
     assert started.wait(5)
     now[0] += downloads.HEARTBEAT_S + 1  # the tab is gone: nobody touches the queue
     assert q.wait(5) and q.get("a").state == "cancelled"
+
+
+def test_guard_script_survives_streamlit_sanitizer():
+    """st.html runs its body through DOMPurify (SAFE_FOR_XML): a "<" followed by a
+    letter or "/" anywhere inside the script (even in a comment) drops the WHOLE
+    script, and with it the leave warning and the delete questions."""
+    import json
+    import re
+
+    from views import matches as mv
+
+    body = mv._GUARD % {"active": "false", "msg": json.dumps("x"), "ask": json.dumps({"del_": "q"})}
+    inner = body.split("<script>", 1)[1].rsplit("</script>", 1)[0]
+    assert not re.search(r"<[/\w!?]", inner), "the guard script must not contain '<tag'-like text"

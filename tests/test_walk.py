@@ -13,7 +13,7 @@ from state import MATCH_TABS, NAV_PAGES
 
 # the legal option sets, mirrored from the app (views/matches.py,
 # shell.py): a value outside these after any action is a defect
-PERIODS = ("7", "30", "all")
+PERIODS = ("7", "30", "90", "custom", "all")
 RESULTS = ("all", "win", "loss", "tie")
 
 

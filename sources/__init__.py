@@ -9,9 +9,7 @@ import store
 
 from sources import http, model
 from sources.model import (
-    DEFAULT_MATCH_COUNT,
     DEMO_KEEP_DAYS,
-    MATCH_COUNT_CHOICES,
     AuthError,
     DemoState,
     DownloadCancelled,
@@ -27,9 +25,7 @@ from sources.model import (
 )
 
 __all__ = [
-    "DEFAULT_MATCH_COUNT",
     "DEMO_KEEP_DAYS",
-    "MATCH_COUNT_CHOICES",
     "AuthError",
     "DemoState",
     "DownloadCancelled",
@@ -100,8 +96,11 @@ def cache_time(provider: str) -> str | None:
     return iso or None
 
 
-def list_matches(provider: str, cfg, n: int, *, transport=None) -> list[MatchRecord]:
-    """The `n` most recent matches of one provider (network!)."""
+def list_matches(
+    provider: str, cfg, n: int | None = None, *, transport=None
+) -> list[MatchRecord]:
+    """The most recent matches of one provider (network!): all it gives (Steam's game
+    coordinator: the last 8), or the `n` newest."""
     if transport is None:
         transport = _live_transport()
     if provider == "steam":

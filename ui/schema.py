@@ -31,6 +31,7 @@ _ATTRS = (
     "title_by",
     "named",
     "marks",
+    "min_w",
 )
 _KINDS = ("num", "text", "badge", "icon")
 _BARS = ("none", "pct", "rel")
@@ -106,6 +107,7 @@ def build_cols(table_id: str, *, all_columns: bool = False, t=None) -> list[Col]
                 title_by=_norm(m.get("title_by"), "none"),
                 named=bool(m.get("named", False)),
                 marks=bool(m.get("marks", False)),
+                min_w=float(m["min_w"]) if m.get("min_w") else None,
             )
         )
     return cols

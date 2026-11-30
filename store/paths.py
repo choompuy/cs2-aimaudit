@@ -27,7 +27,7 @@ __all__ = [
     "LOG_MAX_LINES", "accounts_path", "data_dir", "data_dir_is_fallback", "demo_key",
     "demos_dir", "human_size", "icons_dir", "log_note", "logs_dir",
     "matches_cache_path", "matchstats_dir", "parsed_dir", "radars_dir", "state_path",
-    "tools_dir", "unpacked_dir",
+    "tools_dir", "unpacked_dir", "user_desktop", "user_env",
 ]
 
 
@@ -180,6 +180,53 @@ def matches_cache_path() -> str:
 
 def tools_dir() -> str:
     return _sub("tools")
+
+
+_PROFILE_VARS = ("USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA")
+
+
+def user_env() -> dict[str, str]:
+    """
+    The environment with the user's REAL profile, for a process that shows the user's
+    own folders (the native file dialog). start.bat points the profile into data\\home
+    (portable mode); Windows resolves Desktop, Documents and the rest through it, so the
+    dialog's Desktop was data\\home\\Desktop, which does not exist. The logon session's
+    own values are kept in HKCU\\Volatile Environment.
+    """
+    env = dict(os.environ)
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Volatile Environment") as k:
+            for name in _PROFILE_VARS:
+                try:
+                    value = str(winreg.QueryValueEx(k, name)[0])
+                except OSError:
+                    continue
+                if value:
+                    env[name] = value
+    except (ImportError, OSError):
+        return env  # not Windows, or no such key: nothing was moved
+    env.pop("HOME", None)  # start.bat's HOME points into data\home too
+    return env
+
+
+def user_desktop() -> str | None:
+    """The user's real Desktop folder (see user_env), or None."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+        ) as k:
+            raw = str(winreg.QueryValueEx(k, "Desktop")[0])
+    except (ImportError, OSError):
+        return None
+    # %USERPROFILE%\Desktop: expanded with the REAL profile, not data\home
+    env = user_env()
+    path = re.sub(r"%([^%]+)%", lambda m: env.get(m.group(1), m.group(0)), raw)
+    return path if os.path.isdir(path) else None
 
 
 def human_size(n: float) -> str:

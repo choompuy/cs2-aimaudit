@@ -259,7 +259,7 @@ class SteamProvider:
         return data, steamid
 
     # --------------------------------------------------------------- list
-    def list_matches(self, n: int) -> list[MatchRecord]:
+    def list_matches(self, n: int | None = None) -> list[MatchRecord]:
         data, steamid = self._fetch_matchlist()
         return self._records(steam_gc.parse_matchlist(data), steamid)[:n]
 

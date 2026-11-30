@@ -178,6 +178,7 @@ export default function (component) {
       th.appendChild(el("span", "arrow", active && S.dir === 1 ? "\u25B2" : "\u25BC"));
       if (active) th.setAttribute("aria-sort", S.dir === 1 ? "ascending" : "descending");
       if (c.h) th.title = c.h;
+      if (c.mw) th.style.minWidth = th.style.width = c.mw + "rem";
       th.tabIndex = 0;
       th.addEventListener("click", () => onHeader(ci));
       th.addEventListener("keydown", (e) => {

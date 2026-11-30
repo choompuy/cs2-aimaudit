@@ -287,23 +287,36 @@ def _change_me(demo_id: str, me_sid: str, remember: bool) -> None:
 
 
 # ----------------------------------------------------- library actions
-def _ask_delete(did: str) -> None:
-    st.session_state["del_pending"] = did
-
-
-def _cancel_delete() -> None:
-    st.session_state.pop("del_pending", None)
-
-
 def confirm_delete(did: str) -> None:
     """Remove a demo from the library; an open match that pointed at it
     closes back to the Matches list."""
     freed = store.delete_demo(did)
-    st.session_state.pop("del_pending", None)
     for key in (state.DEMO_ID, state.DEMO_LOADED, state.MATCH):
         if key.get() == did:
             key.pop()
     st.session_state["_freed"] = freed
+
+
+def _confirm_clear() -> None:
+    freed = store.delete_all_demos()
+    for key in (state.DEMO_ID, state.DEMO_LOADED, state.MATCH):
+        key.pop()
+    st.session_state["_freed"] = freed
+
+
+def _danger_zone(t, entries: list[dict]) -> None:
+    """Delete every demo at once (Library and storage); the browser asks first (the
+    confirm guard, views/matches.py)."""
+    if not entries:
+        return
+    with st.container(border=True, key="lib_danger"):
+        st.markdown(f":red[**{t('lib_danger')}**]")
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            st.caption(t("lib_danger_note"))
+            st.button(
+                t("mt_clear"), key="mt_clear", on_click=_confirm_clear,
+                help=t("lib_delete_help"), icon=":material/delete_forever:",
+            )
 
 
 def _clear_cache() -> None:
@@ -335,97 +348,151 @@ def locate_demo(t, did: str) -> None:
             st.session_state.pop(state.DEMO_LOADED)  # load it again from the new place
 
 
+# file, date, map, size, kind, buttons
+_LIB_COLS = [5, 2, 2, 2, 2, 3]
+# more demos than this: the list scrolls inside its own box
+_LIB_SCROLL_AT = 6
+
+
+def _entry_sort(e: dict) -> float:
+    from core.matchlist import _entry_time, _iso
+
+    m = e.get("match") if isinstance(e.get("match"), dict) else {}
+    when = _iso(m.get("played_at")) or _entry_time(e)
+    return when.timestamp() if when else 0.0
+
+
+def _entry_date(e: dict) -> str:
+    """When the match was played (its record), else when the file was added."""
+    from core.matchlist import _entry_time, _iso
+
+    m = e.get("match") if isinstance(e.get("match"), dict) else {}
+    when = _iso(m.get("played_at")) or _entry_time(e)
+    return when.astimezone().strftime("%d.%m.%y") if when else "—"
+
+
 def _lib_entry_row(t, e: dict) -> None:
-    """One library entry: the name/size line and the remove / delete
-    buttons its mode allows (a linked demo only drops the list entry)."""
-    c1, c2 = st.columns([5, 3], vertical_alignment="center")
-    warn = ":material/warning: " if e["status"] == "missing" else ""
-    kind = t("lib_badge_link") if e["mode"] == "link" else t("lib_badge_copy")
-    c1.markdown(
-        f"{warn}**{e['name']}** · {e.get('map') or '—'} · "
-        f"{store.human_size(e['size'])} · {kind}"
-    )
+    """One library entry as a table row: name (the path under a linked one), map, size,
+    kind, and the remove / delete buttons its mode allows (a linked demo only drops the
+    list entry)."""
+    c1, c0, c2, c3, c4, c5 = st.columns(_LIB_COLS, vertical_alignment="center")
+    warn = ":orange[:material/warning:] " if e["status"] == "missing" else ""
+    c1.markdown(f"{warn}**{e['name']}**")
     if e["mode"] == "link":
-        # a linked demo: only the list entry goes, the user's file stays
         c1.caption(e["path"])
-        if e["status"] == "missing":
-            c2.button(
-                t("lib_locate"),
-                key=f"loc_{e['id']}",
-                on_click=locate_demo,
-                args=(t, e["id"]),
+    c0.markdown(_entry_date(e))
+    mp = e.get("map") or (e.get("match") or {}).get("map") or ""
+    c2.markdown(ui.format.map_name(mp) or "—")
+    c3.markdown(store.human_size(e["size"]))
+    c4.markdown(
+        f":blue-badge[{t('lib_badge_link')}]" if e["mode"] == "link"
+        else f":gray-badge[{t('lib_badge_copy')}]"
+    )
+    with c5.container(horizontal=True, gap="small", horizontal_alignment="right"):
+        if e["mode"] == "link":
+            # a linked demo: only the list entry goes, the user's file stays
+            if e["status"] == "missing":
+                st.button(
+                    t("lib_locate"),
+                    key=f"loc_{e['id']}",
+                    on_click=locate_demo,
+                    args=(t, e["id"]),
+                )
+            st.button(
+                t("lib_remove"),
+                key=f"rm_{e['id']}",
+                on_click=confirm_delete,
+                args=(e["id"],),
+                help=t("lib_remove_help"),
+                icon=":material/playlist_remove:",
             )
-        c2.button(
-            t("lib_remove"),
-            key=f"rm_{e['id']}",
-            on_click=confirm_delete,
-            args=(e["id"],),
-            help=t("lib_remove_help"),
-        )
-    elif st.session_state.get("del_pending") == e["id"]:
-        c2.button(
-            t("lib_delete_yes"),
-            key=f"delyes_{e['id']}",
-            on_click=confirm_delete,
-            args=(e["id"],),
-            type="primary",
-        )
-        c2.button(
-            t("lib_delete_no"),
-            key=f"delno_{e['id']}",
-            on_click=_cancel_delete,
-        )
-    else:
-        c2.button(
-            t("lib_delete"),
-            key=f"del_{e['id']}",
-            on_click=_ask_delete,
-            args=(e["id"],),
-            help=t("lib_delete_help"),
-        )
+        else:
+            st.button(
+                t("lib_delete"),
+                key=f"del_{e['id']}",
+                on_click=confirm_delete,
+                args=(e["id"],),
+                help=t("lib_delete_help"),
+                icon=":material/delete:",
+            )
+
+
+def _storage_row(label: str, size: str, note: str = "", button=None) -> None:
+    """One line of the storage table: what, how big, and its button (if any)."""
+    c1, c2, c3 = st.columns([6, 2, 3], vertical_alignment="center")
+    c1.markdown(label)
+    if note:
+        c1.caption(note)
+    c2.markdown(f"**{size}**")
+    if button is not None:
+        with c3.container(horizontal=True, horizontal_alignment="right"):
+            button()
 
 
 def library_panel(t, entries: list[dict]) -> None:
-    """Where the files are, how big, delete a demo, clear the caches."""
+    """Where the files are, how big (a table), the demos, clear the caches."""
     rep = store.storage_report()
     st.caption(t("lib_folder"))
     st.code(rep["data"], language=None)
     if rep["fallback"]:
         st.warning(t("lib_fallback_warn", path=rep["data"]))
-    st.caption(
-        t(
-            "lib_sizes",
-            demos=store.human_size(rep["demos"]),
-            linked_n=rep["linked_count"],
-            linked=store.human_size(rep["linked"]),
-            parsed=store.human_size(rep["parsed"]),
-            unpacked=store.human_size(rep["unpacked"]),
-            radars=store.human_size(rep["radars"]),
-            icons=store.human_size(rep["icons"]),
-        )
-    )
-    st.caption(t("lib_by_hand"))
-    for e in entries:
-        _lib_entry_row(t, e)
-    st.button(
-        t("lib_clear"),
-        key="lib_clear",
-        on_click=_clear_cache,
-        help=t("lib_clear_help"),
-    )
-    st.button(
-        t("lib_clear_icons"),
-        key="lib_clear_icons",
-        on_click=_clear_icons,
-        help=t("lib_clear_icons_help"),
-    )
     if "_freed" in st.session_state:
-        st.success(
-            t(
-                "lib_freed",
-                size=store.human_size(st.session_state.pop("_freed")),
-            )
+        st.toast(
+            t("lib_freed", size=store.human_size(st.session_state.pop("_freed"))),
+            icon=":material/check_circle:",
         )
+    size = store.human_size
+    with st.container(border=True, gap="small", key="lib_storage"):
+        _storage_row(t("lib_s_demos"), size(rep["demos"]), t("lib_by_hand"))
+        st.divider()
+        _storage_row(
+            t("lib_s_linked", n=rep["linked_count"]), size(rep["linked"]), t("lib_s_linked_note")
+        )
+        st.divider()
+        _storage_row(
+            t("lib_s_cache"),
+            size(rep["parsed"] + rep["unpacked"]),
+            t("lib_s_cache_note", parsed=size(rep["parsed"]), unpacked=size(rep["unpacked"])),
+            lambda: st.button(
+                t("lib_clear"),
+                key="lib_clear",
+                on_click=_clear_cache,
+                help=t("lib_clear_help"),
+                icon=":material/delete_sweep:",
+            ),
+        )
+        st.divider()
+        _storage_row(t("lib_s_radars"), size(rep["radars"]))
+        st.divider()
+        _storage_row(
+            t("lib_s_icons"),
+            size(rep["icons"]),
+            "",
+            lambda: st.button(
+                t("lib_clear_icons"),
+                key="lib_clear_icons",
+                on_click=_clear_icons,
+                help=t("lib_clear_icons_help"),
+                icon=":material/delete:",
+            ),
+        )
+    if entries:
+        st.markdown(f"**{t('lib_entries', n=len(entries))}**")
+        # newest match first
+        entries = sorted(entries, key=_entry_sort, reverse=True)
+        with st.container(border=True, gap="small", key="lib_entries"):
+            head = st.columns(_LIB_COLS, vertical_alignment="center")
+            for col, key in zip(head, ("lib_h_file", "lib_h_date", "map", "lib_h_size", "lib_h_kind"), strict=False):
+                col.caption(t(key))
+            with st.container(
+                height=440 if len(entries) > _LIB_SCROLL_AT else "content",
+                border=False, gap="small",
+            ):
+                for i, e in enumerate(entries):
+                    if i:
+                        st.divider()
+                    _lib_entry_row(t, e)
+    _danger_zone(t, entries)
 
 
 def _missing_demo_card(t, entry: dict) -> None:
@@ -565,6 +632,23 @@ def _demo_info(ctx) -> None:
     with ctx.back_row, st.popover(t("demo_info"), icon=":material/info:", type="tertiary"):
         for line in info:
             st.caption(line)
+        _delete_here(t, ctx.entry)
+
+
+def _delete_here(t, entry: dict) -> None:
+    """Delete the open demo (a linked one: only its library entry); the browser asks
+    first (the confirm guard). The page goes back to the Matches list."""
+    did = entry["id"]
+    link = entry.get("mode") == "link"
+    with st.container(key="md_del_box"):
+        st.button(
+            t("lib_remove" if link else "md_delete"),
+            # rm_ / del_: the guard's question for a linked / a copied demo
+            key="rm_match" if link else "del_match",
+            on_click=confirm_delete, args=(did,),
+            help=t("lib_remove_help" if link else "lib_delete_help"),
+            icon=":material/delete:", width="stretch",
+        )
 
 
 def _excluded_line(demo: core.Demo, t) -> None:

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sources.model import DemoState, MatchRecord
+from sources.model import DEMO_KEEP_DAYS, DemoState, MatchRecord
 
 __all__ = ["KINDS", "MatchRow", "build_rows", "kind_of", "manual_demo_ready"]
 
@@ -110,6 +110,16 @@ def _stats_of(stats_of, entry: dict | None):
         return None
 
 
+def _aged(rec: MatchRecord) -> str:
+    """The record's demo state today: a list kept from an earlier refresh says "ready"
+    for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS)."""
+    if rec.demo == DemoState.READY and rec.played_at is not None:
+        w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - w > timedelta(days=DEMO_KEEP_DAYS):
+            return DemoState.EXPIRED
+    return rec.demo
+
+
 def _record_row(rec: MatchRecord, entry: dict | None, stats) -> MatchRow:
     """A row for a provider record, merged with its library entry (if downloaded)."""
     em = _entry_match(entry or {})
@@ -130,7 +140,7 @@ def _record_row(rec: MatchRecord, entry: dict | None, stats) -> MatchRow:
         score=rec.score or _score(st.get("score")) or _score(em.get("score")),
         result=rec.result or st.get("result") or em.get("result"),
         demo_state=(
-            DemoState.DOWNLOADED if entry is not None else rec.demo
+            DemoState.DOWNLOADED if entry is not None else _aged(rec)
         ),
         missing=bool(entry is not None and entry.get("status") == "missing"),
         stats=stats,

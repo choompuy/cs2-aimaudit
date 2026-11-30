@@ -35,6 +35,9 @@ class Col:
     named: bool = False
     # a kill / death badge leads with the 2D replay's mark: crosshair / skull
     marks: bool = False
+    # the column's least width (rem): a column whose text changes length (the
+    # Matches action: Open / Downloading… / In queue) would make the table jump
+    min_w: float | None = None
     # colour of the VALUE by quality (tier tokens):
     #   None            no colouring
     #   "auto"          position inside this column (>= 3 distinct values)
@@ -122,6 +125,7 @@ def _col_payload(c: Col) -> dict:
         "s": bool(c.sticky),
         "n": bool(c.named),
         "mk": bool(c.marks),
+        "mw": c.min_w or 0,
     }
 
 

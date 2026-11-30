@@ -330,6 +330,14 @@
 .rr-left[data-dens="mini"] .rr-pl3,
 .rr-left[data-dens="mini"] .rr-pl2 { display: none; }
 .rr-left[data-dens="cmp"] .rr-pl2 .rr-pm { width: auto; min-width: 5.5ch; }
+/* the one-line card: the K/D sits in the first line, before the weapon (roundrep.js) */
+/* ... as plain "kills/deaths" (no marks) and a narrower weapon, so the name keeps
+   about the room it had */
+.rr-left[data-dens="mini"] .rr-pkd { gap: 0; margin-right: 0.3rem; }
+.rr-left[data-dens="mini"] .rr-pk > :not(b) { display: none; }
+.rr-left[data-dens="mini"] .rr-pk b { min-width: 1ch; }
+.rr-left[data-dens="mini"] .rr-pk + .rr-pk::before { content: "/"; color: var(--text-secondary); }
+.rr-left[data-dens="mini"] .rr-pw { width: 3rem; }
 .rr-prow.dead { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .rr-prow.dead .rr-pn,
 .rr-prow.dead .rr-pw,

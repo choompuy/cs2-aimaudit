@@ -29,12 +29,14 @@ ACTIVE = ("queued", "downloading", "analyzing")
 class Job:
     key: str  # the table row key
     rec: object  # sources.model.MatchRecord
-    label: str  # what the panel calls it (map · date)
+    label: str  # what the panel calls it (the map)
+    note: str = ""  # and what tells two of a map apart (the date)
     state: str = "queued"  # queued | downloading | analyzing | done | error | cancelled
     done: int = 0  # bytes so far
     total: int | None = None  # bytes in all (None: the server did not say)
     error: tuple | None = None  # (i18n key, kwargs) of a failure
     name: str = ""  # the library file name, once downloaded
+    demo_id: str = ""  # and its library id: the dock opens the match by it
 
 
 class DownloadQueue:
@@ -60,7 +62,7 @@ class DownloadQueue:
         self._seen = clock()
 
     # ---------------------------------------------------------------- page side
-    def add(self, key: str, rec, label: str) -> bool:
+    def add(self, key: str, rec, label: str, note: str = "") -> bool:
         """Queue a row; False when it is already waiting or running."""
         with self._lock:
             job = self._jobs.get(key)
@@ -68,7 +70,7 @@ class DownloadQueue:
                 return False
             if not self.active():
                 self._cancel.clear()
-            self._jobs[key] = Job(key, rec, label)
+            self._jobs[key] = Job(key, rec, label, note)
             self._seen = self._clock()
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(
@@ -173,7 +175,12 @@ class DownloadQueue:
                 with self._lock:
                     self._events.append(("error", replace(job)))
                 continue
-            self._set(job, state="analyzing", name=str(entry.get("name") or ""))
+            self._set(
+                job,
+                state="analyzing",
+                name=str(entry.get("name") or ""),
+                demo_id=str(entry.get("id") or ""),
+            )
             self._analyze(entry)
             self._set(job, state="done")
             with self._lock:

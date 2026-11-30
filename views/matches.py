@@ -3,8 +3,10 @@ explicit presses; opening the page reads local caches."""
 
 from __future__ import annotations
 
+import html
 import json
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 
 import streamlit as st
 
@@ -22,7 +24,7 @@ from sources import model as sm
 from ui.format import map_name
 from views import _shared
 
-_PERIODS = ("7", "30", "all")
+_PERIODS = ("all", "7", "30", "90", "custom")
 _RESULTS = ("all", "win", "loss", "tie")
 # how many rows the table draws before the "Show more" button
 PAGE_ROWS = 25
@@ -50,12 +52,24 @@ def _load_url_filters() -> None:
     q = st.query_params
     if q.get("fp") in _PERIODS:
         st.session_state["mflt_period"] = q["fp"]
+    rng = _parse_range(q.get("fd"))
+    if rng:
+        st.session_state["mflt_range"] = rng
     if q.get("fres") in _RESULTS:
         st.session_state["mflt_result"] = q["fres"]
     for key, sk in (("fmap", "mflt_map"), ("fkind", "mflt_kind")):
         v = q.get(key)
         if v and v != "all":
             st.session_state[sk] = v
+
+
+def _parse_range(raw) -> tuple[date, ...] | None:
+    """'2026-11-01_2026-11-30' (?fd) -> the dates; None when it does not parse."""
+    try:
+        out = tuple(date.fromisoformat(p) for p in str(raw or "").split("_") if p)
+    except ValueError:
+        return None
+    return out[:2] if out else None
 
 
 def _sync_url_filters() -> None:
@@ -66,6 +80,12 @@ def _sync_url_filters() -> None:
         "fkind": st.session_state.get("mflt_kind", "all"),
         "fres": st.session_state.get("mflt_result", "all"),
     }
+    rng = st.session_state.get("mflt_range")
+    want["fd"] = (
+        "_".join(d.isoformat() for d in rng)
+        if want["fp"] == "custom" and isinstance(rng, (tuple, list)) and rng
+        else None
+    )
     for k, v in want.items():
         if v and v != "all":
             if st.query_params.get(k) != v:
@@ -120,17 +140,27 @@ def _add_match(t) -> None:
 
 
 # ------------------------------------------------------------------ refresh
-def _refresh(t, n: int) -> None:
+def _refresh(t) -> None:
+    """
+    Steam's game coordinator only gives the last 8 games, so a refresh ADDS to the
+    list: the games of earlier refreshes stay (a fresh record replaces its old copy).
+    The replays folder is read anew each time: a file gone from it leaves the list.
+    """
     accounts = store.read_accounts()
     errs = {}
     cfg = _shared.steam_cfg(accounts)
     try:
-        records = sources.list_matches("steam", cfg, n)
+        records = sources.list_matches("steam", cfg)
         known = {r.match_id for r in records}
         for rec in sources.inbox.replays_records(cfg.replays_dir):
             if rec.match_id not in known:
                 records.append(rec)
                 known.add(rec.match_id)
+        records += [
+            r
+            for r in sources.read_cache("steam")
+            if r.match_id not in known and r.demo != sm.DemoState.MANUAL
+        ]
         sources.write_cache("steam", _sorted(records))
     except sm.ProviderError as e:
         errs["steam"] = (e.key, e.kw)
@@ -153,7 +183,7 @@ def _import_cb(rec: sm.MatchRecord, path: str) -> None:
 
 def _show_import_error(t) -> None:
     if "mt_import_err" in st.session_state:
-        st.error(t("lib_save_failed", err=st.session_state.pop("mt_import_err")))
+        _shared.toast(t("lib_save_failed", err=st.session_state.pop("mt_import_err")))
 
 
 def _analyze_entry(entry: dict, accounts: dict) -> None:
@@ -248,7 +278,7 @@ def _row_action(t, row: core.MatchRow) -> None:
         if store.find_by_match(row.rec.provider, row.rec.match_id) is not None:
             st.toast(t("mt_dl_exists"))
             return
-        if not queue().add(row.key, row.rec, f"{_map_disp(row.map_name)} · {_rel_date(row.played_at, t)}"):
+        if not queue().add(row.key, row.rec, _map_disp(row.map_name), _rel_date(row.played_at, t)):
             st.toast(t("mt_dl_in_queue"))
 
 
@@ -312,6 +342,7 @@ def _mflt_reset() -> None:
         ("mflt_result", "all"),
     ):
         st.session_state[k] = d
+    st.session_state.pop("mflt_range", None)
     _limit_reset()
 
 
@@ -325,7 +356,15 @@ def _keep(row: core.MatchRow, now: datetime) -> bool:
             if row.played_at.tzinfo
             else row.played_at.replace(tzinfo=timezone.utc)
         )
-        if now - w > timedelta(days=int(period)):
+        if period == "custom":
+            # the picker's dates are local days; one date picked so far: from it on
+            rng = st.session_state.get("mflt_range") or ()
+            day = w.astimezone(now.tzinfo).date()
+            if len(rng) >= 1 and day < rng[0]:
+                return False
+            if len(rng) >= 2 and day > rng[1]:
+                return False
+        elif now - w > timedelta(days=int(period)):
             return False
     mp = st.session_state.get("mflt_map", "all")
     if mp != "all" and row.map_name != mp:
@@ -337,6 +376,24 @@ def _keep(row: core.MatchRow, now: datetime) -> bool:
     if kd != "all" and row.kind != kd:
         return False
     return True
+
+
+def _range_input(t, rows: list[core.MatchRow], now: datetime) -> None:
+    """The custom period: a date range, from the oldest game to today at first."""
+    today = now.date()
+    days = [r.played_at.astimezone(now.tzinfo).date() for r in rows if r.played_at]
+    first = min(days, default=today)
+    rng = st.session_state.get("mflt_range")
+    if not isinstance(rng, (tuple, list)) or not rng:
+        st.session_state["mflt_range"] = (first, today)
+    st.date_input(
+        t("mflt_range"),
+        min_value=min(first, *(rng or (first,))),
+        max_value=today,
+        key="mflt_range",
+        on_change=_limit_reset,
+        format="DD.MM.YYYY",
+    )
 
 
 def _filters(t, rows: list[core.MatchRow], now: datetime) -> list[core.MatchRow]:
@@ -352,7 +409,7 @@ def _filters(t, rows: list[core.MatchRow], now: datetime) -> list[core.MatchRow]
         st.session_state["mflt_period"] = "all"
     if st.session_state.get("mflt_result") not in _RESULTS:
         st.session_state["mflt_result"] = "all"
-    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+    with st.container(horizontal=True, gap="small", vertical_alignment="bottom"):
         st.segmented_control(
             t("mflt_period"),
             list(_PERIODS),
@@ -361,6 +418,8 @@ def _filters(t, rows: list[core.MatchRow], now: datetime) -> list[core.MatchRow]
             on_change=_limit_reset,
             persist_state="session",
         )
+        if st.session_state.get("mflt_period") == "custom":
+            _range_input(t, rows, now)
         st.segmented_control(
             t("mflt_result"),
             list(_RESULTS),
@@ -438,46 +497,6 @@ def _table(t, rows: list[core.MatchRow], empty: str = "") -> None:
     )
 
 
-# ---------------------------------------------------------- demo deletion
-def _ask_clear() -> None:
-    st.session_state["mt_clear_pending"] = True
-
-
-def _cancel_clear() -> None:
-    st.session_state.pop("mt_clear_pending", None)
-
-
-def _confirm_clear() -> None:
-    freed = store.delete_all_demos()
-    st.session_state.pop("mt_clear_pending", None)
-    for k in ("demo_id", "demo_loaded", "match"):
-        st.session_state.pop(k, None)
-    st.session_state["mt_freed"] = freed
-
-
-def _clear_control(t) -> None:
-    """Delete-all with a confirm step; None when the library is empty."""
-    lib = store.list_demos()
-    if st.session_state.get("mt_clear_pending"):
-        with st.container(border=True):
-            st.warning(t("mt_clear_q", n=len(lib)))
-            c1, c2 = st.columns(2)
-            c1.button(
-                t("mt_clear_yes"),
-                key="mt_clear_yes",
-                type="primary",
-                on_click=_confirm_clear,
-            )
-            c2.button(t("lib_delete_no"), key="mt_clear_no", on_click=_cancel_clear)
-    elif lib:
-        st.button(
-            t("mt_clear"),
-            key="mt_clear",
-            on_click=_ask_clear,
-            help=t("lib_delete_help"),
-        )
-
-
 def _start_card(t) -> None:
     """Nothing here yet: the same three-step card the empty library always
     showed (get a demo / add it / read the report)."""
@@ -501,22 +520,27 @@ def _notices(t) -> None:
     errors, freed space, pick warnings, added/downloaded toasts."""
     _show_import_error(t)
     errs = st.session_state.pop("mt_errs", None) or {}
-    _shared.show_error(t, errs.get("steam"))
-    if "mt_freed" in st.session_state:
-        st.success(
-            t("lib_freed", size=store.human_size(st.session_state.pop("mt_freed")))
+    if errs.get("steam") is not None:
+        _shared.toast(_shared.error_text(t, errs["steam"]))
+    if "_freed" in st.session_state:
+        _shared.toast(
+            t("lib_freed", size=store.human_size(st.session_state.pop("_freed"))),
+            "success",
         )
     _pe = state.PICK_ERR.pop()
     if _pe is not None:
-        st.warning(_pe)
+        _shared.toast(_pe, "warning")
     if "_added" in st.session_state:
         st.toast(t("lib_added", name=st.session_state.pop("_added")))
     q = st.session_state.get("dl_queue")
     for kind, job in q.pop_events() if q is not None else ():
         if kind == "done":
-            st.toast(t("mt_dl_done", name=job.name or job.label), icon=":material/download_done:")
+            _shared.toast(t("mt_dl_done", name=_job_name(job)), "success")
         else:
-            st.toast(t("dl_q_failed", name=job.label), icon=":material/error:")
+            msg = t("dl_q_failed", name=_job_name(job))
+            if job.error:
+                msg += " — " + _shared.error_text(t, job.error)
+            _shared.toast(msg)
 
 
 def _title_row(t) -> None:
@@ -536,39 +560,84 @@ def _title_row(t) -> None:
             t("mt_refresh"),
             key="mt_refresh",
             icon=":material/refresh:",
+            help=t("mt_refresh_help"),
             width="content",
         )
         _add_match(t)
 
 
 # ------------------------------------------------------------ queue panel
-def _job_line(t, job) -> None:
-    """One job of the queue panel: a bar while it waits or runs, a line once over."""
+# A dock at the bottom right of the window (theme/overrides.css, .st-key-dl_dock): it
+# stays in sight however long the list is. Collapsed, its header says how far the
+# queue is and a thin bar shows it; open, one row per match: the map, the date and
+# the state, each in its own column.
+def _job_name(job) -> str:
+    return f"{job.label} · {job.note}" if job.note else job.label
+
+
+def _job_frac(job) -> float:
+    """How far one job is (0..1): the download is most of it, the analysis the rest."""
+    if job.state == "downloading" and job.total:
+        return 0.9 * min(1.0, job.done / job.total)
+    if job.state == "analyzing":
+        return 0.95
+    return 1.0 if job.state in ("done", "error", "cancelled") else 0.0
+
+
+def _job_state(t, job) -> tuple[str, str, str]:
+    """(state class, state text, tooltip) of one row."""
+    if job.state == "downloading":
+        if job.total:
+            pct = int(100 * min(1.0, job.done / job.total))
+            size = f"{store.human_size(job.done)} / {store.human_size(job.total)}"
+            return "run", f"{pct}% · {size}", t("mt_dl_downloading")
+        return "run", store.human_size(job.done), t("mt_dl_downloading")
+    if job.state == "analyzing":
+        return "run", t("mt_dl_analyzing"), ""
     if job.state == "queued":
-        st.progress(0.0, text=f"{job.label} · {t('mt_dl_queued')}")
-    elif job.state == "downloading":
-        size = (
-            f"{store.human_size(job.done)} / {store.human_size(job.total)}"
-            if job.total
-            else store.human_size(job.done)
+        return "wait", t("mt_dl_queued"), ""
+    if job.state == "done":
+        return "ok", t("dl_q_ready"), job.name
+    if job.state == "cancelled":
+        return "off", t("dl_q_cancelled"), ""
+    return "bad", t("dl_q_error"), _shared.error_text(t, job.error) if job.error else ""
+
+
+def _job_row(t, job) -> None:
+    """One match of the dock: map, date and state in columns; a downloaded one has an
+    Open button in the state's place (it leaves the page: the leave guard asks while
+    the rest still downloads)."""
+    cls, text, tip = _job_state(t, job)
+    can_open = job.state == "done" and bool(job.demo_id)
+    bar = ""
+    if job.state in ("downloading", "analyzing"):
+        bar = (
+            f'<div class="aa-dl-bar"><i style="width:{100 * _job_frac(job):.1f}%">'
+            "</i></div>"
         )
-        frac = min(0.99, job.done / job.total) if job.total else 0.0
-        st.progress(frac, text=f"{job.label} · {t('mt_dl_downloading')} · {size}")
-    elif job.state == "analyzing":
-        st.progress(1.0, text=f"{job.label} · {t('mt_dl_analyzing')}")
-    elif job.state == "done":
-        st.markdown(f":green[:material/check_circle:] {job.label} · {t('dl_q_ready')}")
-    elif job.state == "cancelled":
-        st.markdown(f":gray[:material/block: {job.label} · {t('dl_q_cancelled')}]")
-    else:
-        msg = t("dl_q_error")
-        if job.error:
-            key, kw = job.error
-            try:
-                msg = t(key, **kw)
-            except (KeyError, ValueError, IndexError):
-                msg = t(key)
-        st.markdown(f":red[:material/error: {job.label} · {msg}]")
+    state_cell = (
+        "" if can_open
+        else f'<span class="aa-dl-st" title="{html.escape(tip)}">{html.escape(text)}</span>'
+    )
+    key = re.sub(r"\W", "_", job.key)
+    with st.container(
+        horizontal=True, gap="small", vertical_alignment="center", key=f"dl_row_{key}"
+    ):
+        st.html(
+            f'<div class="aa-dl-row aa-dl-{cls}{" aa-dl-open" if can_open else ""}">'
+            f'<span class="aa-dl-map">{html.escape(job.label)}</span>'
+            f'<span class="aa-dl-date">{html.escape(job.note)}</span>'
+            f"{state_cell}{bar}</div>"
+        )
+        if can_open and st.button(
+            t("dl_q_open"),
+            key=f"dl_open_{key}",
+            icon=":material/arrow_forward:",
+            icon_position="right",
+            type="tertiary",
+        ):
+            shell.go_match(job.demo_id)
+            st.rerun(scope="app")
 
 
 def _queue_body(t) -> None:
@@ -583,23 +652,47 @@ def _queue_body(t) -> None:
     if not jobs:
         return
     active = q.active()
-    left = sum(j.state in downloads.ACTIVE for j in jobs)
-    with st.expander(
-        t("dl_q_title"), expanded=True, key="dl_q_exp", icon=":material/download:"
-    ):
-        st.caption(t("dl_q_left", n=left) if active else t("dl_q_idle"))
-        for job in jobs:
-            _job_line(t, job)
-        if active:
-            st.button(
-                t("dl_q_stop"), key="dl_q_stop", icon=":material/stop_circle:",
-                on_click=q.cancel,
-            )
-        else:
-            st.button(
-                t("dl_q_clear"), key="dl_q_clear", icon=":material/clear_all:",
-                on_click=q.clear_finished,
-            )
+    total = len(jobs)
+    waiting = sum(j.state in downloads.ACTIVE for j in jobs)
+    ready = sum(j.state == "done" for j in jobs)
+    failed = sum(j.state == "error" for j in jobs)
+    frac = sum(_job_frac(j) for j in jobs) / total
+    if active:
+        head = t("dl_q_head", done=total - waiting, total=total)
+    elif failed:
+        head = t("dl_q_head_failed", ok=ready, bad=failed)
+    else:
+        head = t("dl_q_head_idle", n=ready)
+    with st.container(key="dl_dock"):
+        on = " on" if active else ""
+        st.html(f'<div class="aa-dl-total{on}"><i style="width:{100 * frac:.1f}%"></i></div>')
+        with st.expander(
+            head,
+            expanded=False,
+            key="dl_q_exp",
+            icon=":material/downloading:" if active else ":material/download_done:",
+        ):
+            if active:
+                st.caption(t("dl_q_left"))
+            with st.container(gap=None, key="dl_rows"):
+                for job in jobs:
+                    _job_row(t, job)
+            if active:
+                st.button(
+                    t("dl_q_stop"),
+                    key="dl_q_stop",
+                    icon=":material/stop_circle:",
+                    on_click=q.cancel,
+                    width="stretch",
+                )
+            else:
+                st.button(
+                    t("dl_q_clear"),
+                    key="dl_q_clear",
+                    icon=":material/close:",
+                    on_click=q.clear_finished,
+                    width="stretch",
+                )
 
 
 # Two fragments over one body: while the queue works the panel redraws itself every
@@ -609,7 +702,7 @@ _queue_idle = st.fragment(_queue_body)
 
 
 def _queue_panel(t) -> None:
-    """The download queue under the table (an expander), live while it works."""
+    """The download dock (bottom right), live while the queue works."""
     q = st.session_state.get("dl_queue")
     if q is None:
         return
@@ -626,14 +719,29 @@ _GUARD = """<script>
 (() => {
   const w = window;
   w.__aaDl = { active: %(active)s, msg: %(msg)s };
+  // a delete button's question, by its key (the st-key- class): the longest prefix wins
+  w.__aaAsk = %(ask)s;
   if (w.__aaDlHooked) return;
   w.__aaDlHooked = true;
   w.addEventListener("beforeunload", (e) => {
     if (w.__aaDl.active) { e.preventDefault(); e.returnValue = ""; }
   });
+  // deletes: the browser's own confirm(), no extra "Yes, delete" step on the page
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest) return;
+    const btn = e.target.closest("button");
+    const box = btn && btn.closest('[class*="st-key-"]');
+    if (!box) return;
+    const key = [...box.classList].find((c) => c.startsWith("st-key-"));
+    if (!key) return;
+    const k = key.slice(7);
+    let best = null;
+    for (const p in w.__aaAsk) if (k.startsWith(p) && (!best || p.length > best.length)) best = p;
+    if (best && !w.confirm(w.__aaAsk[best])) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   document.addEventListener("click", (e) => {
     if (!w.__aaDl.active || !e.target.closest) return;
-    const a = e.target.closest('[data-testid="stSidebar"] a[href]');
+    const a = e.target.closest('[data-testid="stSidebar"] a[href], [class*="st-key-dl_open_"] button');
     if (!a) return;
     if (!w.confirm(w.__aaDl.msg)) { e.preventDefault(); e.stopImmediatePropagation(); }
     else w.__aaDl.active = false;
@@ -643,11 +751,23 @@ _GUARD = """<script>
 
 
 def leave_guard(t) -> None:
-    """Draw the guard (app.main, in the sidebar: one place on every page)."""
+    """Draw the guard (app.main, in the sidebar: one place on every page): the leave
+    warning while the queue works, and the browser's question before a delete."""
     q = st.session_state.get("dl_queue")
     active = q is not None and q.active()
+    ask = {
+        "del_": t("md_del_q"),
+        "rm_": t("md_del_q_link"),
+        "lib_remove_missing": t("md_del_q_link"),
+        "mt_clear": t("mt_clear_q", n=len(store.list_demos())),
+    }
     st.html(
-        _GUARD % {"active": "true" if active else "false", "msg": json.dumps(t("dl_leave_warn"))},
+        _GUARD
+        % {
+            "active": "true" if active else "false",
+            "msg": json.dumps(t("dl_leave_warn")),
+            "ask": json.dumps(ask, ensure_ascii=False),
+        },
         unsafe_allow_javascript=True,
     )
 
@@ -657,7 +777,7 @@ def render(ctx) -> None:
     _load_url_filters()
     accounts = store.read_accounts()
     if st.session_state.get("mt_refresh"):
-        _refresh(t, accounts.get("match_count") or sm.DEFAULT_MATCH_COUNT)
+        _refresh(t)
     _notices(t)
     _title_row(t)
 
@@ -695,6 +815,5 @@ def render(ctx) -> None:
                 mt_limit=st.session_state.get("mt_limit", PAGE_ROWS) + PAGE_ROWS
             ),
         )
-    _clear_control(t)
     _queue_panel(t)
     _sync_url_filters()

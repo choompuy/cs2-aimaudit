@@ -246,8 +246,8 @@ def test_settings():
     assert store.storage_report()["parsed"] == 0 and store.get_demo(at.session_state["match"]) is not None, "settings: clear cache empties the caches, demos stay"
     # deleting the open match from the library section falls back to the list
     did = at.session_state["match"]
-    act(at, "settings: delete: ask", lambda: at.button(key=f"del_{did}").click().run())
-    act(at, "settings: delete: confirm", lambda: at.button(key=f"delyes_{did}").click().run())
+    # one click: the browser's confirm() asks first (the guard script), not the page
+    act(at, "settings: delete", lambda: at.button(key=f"del_{did}").click().run())
     assert ss_get(at, "page") == "settings" and ss_get(at, "match") is None and store.get_demo(did) is None, "settings: deleting the open match drops it (back to the list from a match view)"
 
 
@@ -678,7 +678,7 @@ def test_links():
         goto(at, "matches")
         nativedialog.pick_files = lambda *a, **k: None
         act(at, "links: choose a file without a dialog", lambda: at.button(key="mt_add").click().run())
-        assert not at.exception and any("tkinter" in str(w.value) for w in at.warning), "links: no dialog -> a hint, not a crash"
+        assert not at.exception and any("tkinter" in str(w.value) for w in at.toast), "links: no dialog -> a hint (a toast), not a crash"
     finally:
         nativedialog.pick_files = real_files
 
@@ -1342,21 +1342,21 @@ def test_matches():
         assert len(at.subheader) >= 1 and not at.error, "matches: the empty state says what to do"
 
         # 2) a failing refresh keeps the page usable
-        def _boom(provider, cfg, n, **kw):
+        def _boom(provider, cfg, n=None, **kw):
             raise sm.NetworkError("down")
 
         _orig_list, _orig_fetch = sources.list_matches, sources.fetch_demo
         sources.list_matches = _boom
         try:
             act(at, "refresh fails", lambda: at.button(key="mt_refresh").click().run())
-            assert len(at.error) >= 1, "matches: network error is shown"
+            assert len(at.toast) >= 1 and not at.error, "matches: network error is shown as a toast"
         finally:
             sources.list_matches = _orig_list
 
         # 3) the real flow with a fake provider: refresh -> table -> download -> open
         store.write_accounts({"version": 1, "match_count": 5})
 
-        def _fake_list(provider, cfg, n, **kw):
+        def _fake_list(provider, cfg, n=None, **kw):
             if provider != "steam":
                 return []
             recs = [
@@ -1443,6 +1443,13 @@ def test_matches():
             assert ss_get(at, "match") is None, "matches: the queue opened nothing"
             assert {j.state for j in q.jobs()} == {"done"}, "matches: the panel lists them as ready"
 
+            # the dock's Open button of a downloaded match opens it
+            FakeParser.demos[os.path.realpath(store.demo_path(e2))] = make_match([1, 2])
+            open_btn = next(b for b in at.button if str(b.key or "").startswith("dl_open_") and "m2" in str(b.key))
+            act(at, "dock: open a downloaded match", lambda: open_btn.click().run())
+            assert ss_get(at, "match") == e2["id"] and not at.exception, ("matches: the dock opens the downloaded match", ss_get(at, "match"), err_of(at))
+            goto(at, "matches")
+
             # a row click opens the match
             FakeParser.demos[os.path.realpath(store.demo_path(entry))] = make_match([1, 2])
             act(
@@ -1493,21 +1500,30 @@ def test_matches():
             at5.run()
             assert ss_get(at5, "mflt_result") == "tie" and not at5.exception, (ss_get(at5, "mflt_result"), err_of(at5))
 
-            # delete the whole library at once (the provider rows stay)
-            act(at, "ask clear", lambda: at.button(key="mt_clear").click().run())
-            assert widget(at, "button", "mt_clear_yes") is not None, "matches: clear asks to confirm"
-            act(at, "confirm clear", lambda: at.button(key="mt_clear_yes").click().run())
-            assert store.list_demos() == [], "matches: library empty after clear"
+            # delete the whole library at once: Settings, the danger zone (the provider rows stay)
+            assert widget(at, "button", "mt_clear") is None, "matches: delete-all lives in Settings now"
+            goto(at, "settings")
+            # the browser's confirm() asks first (the guard script); here the click is the yes
+            act(at, "clear all", lambda: at.button(key="mt_clear").click().run())
+            assert store.list_demos() == [], "settings: library empty after clear"
             assert not at.exception, err_of(at)
+            goto(at, "matches")
 
             # 4) refresh error after a successful load: the cached list stays
-            def _boom2(provider, cfg, n, **kw):
+            def _boom2(provider, cfg, n=None, **kw):
                 raise sm.RateLimitError(retry_after=42)
 
             sources.list_matches = _boom2
             act(at, "refresh hits the rate limit", lambda: at.button(key="mt_refresh").click().run())
-            assert any("42" in str(e.value) for e in at.error), "matches: rate limit message shown"
+            assert any("42" in str(e.value) for e in at.toast), "matches: rate limit message shown (a toast)"
             assert len(sources.read_cache("steam")) >= 2, "matches: the cached rows survive the error"
+
+            # 5) Steam gives only the newest games: a refresh adds them, the older stay
+            sources.list_matches = lambda provider, cfg, n=None, **kw: [_rec("m1", result="loss"), _rec("new1")]
+            act(at, "refresh adds to the list", lambda: at.button(key="mt_refresh").click().run())
+            cached = {r.match_id: r for r in sources.read_cache("steam")}
+            assert len(cached) == 31 and "new1" in cached, "matches: a refresh adds to the list, the older games stay"
+            assert cached["m1"].result == "loss", "matches: a fresh record replaces its old copy"
         finally:
             sources.list_matches = _orig_list
             sources.fetch_demo = _orig_fetch

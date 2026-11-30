@@ -14,6 +14,7 @@ import sources
 import sources.http
 import sources.steam
 import store
+import ui.format
 from sources import model as sm
 from views import _shared
 
@@ -89,11 +90,7 @@ def _accounts(t) -> None:
             key="mt_replays",
             help=t("mt_replays_hint"),
         )
-        st.text_input(
-            t("mt_share_code"), value="", key="mt_share_code", help=t("mt_share_hint")
-        )
-        if st.button(t("mt_share_add"), key="mt_share_add"):
-            _add_by_share_code(t)
+        _share_code(t)
         _helper(t)
         # save what the fields hold (a typed value persists on its rerun)
         _persist_accounts()
@@ -117,24 +114,93 @@ def _persist_accounts() -> dict:
     return accounts
 
 
+def _share_code(t) -> None:
+    """The share-code field, its button and what the last try came to, right under
+    them: added (which match, and where it is now), already there, or the error."""
+    with st.container(horizontal=True, gap="small", vertical_alignment="bottom"):
+        st.text_input(
+            t("mt_share_code"), value="", key="mt_share_code", help=t("mt_share_hint"),
+            placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx",
+        )
+        st.button(
+            t("mt_share_add"), key="mt_share_add", on_click=_add_by_share_code, args=(t,),
+            icon=":material/add:",
+        )
+    res = st.session_state.pop("mt_share_res", None)
+    if res is not None:
+        _share_result(t, res)
+
+
+def _remember_code(code: str, rec, when: str) -> None:
+    accounts = store.read_accounts()
+    codes = [c for c in accounts.get("share_codes") or [] if c.get("match_id") != rec.match_id]
+    codes.append(
+        {"code": code, "match_id": rec.match_id, "map": rec.map_name or "", "date": when}
+    )
+    accounts["share_codes"] = codes
+    accounts.setdefault("version", 1)
+    store.write_accounts(accounts)
+
+
+def _share_result(t, res) -> None:
+    kind, msg = res
+    if kind == "ok":
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            st.success(msg, icon=":material/check_circle:")
+            st.button(
+                t("mt_share_open"), key="mt_share_open", icon=":material/arrow_forward:",
+                on_click=shell.go_page, args=("matches",),
+            )
+    elif kind == "same":
+        st.info(msg, icon=":material/info:")
+    else:
+        st.error(msg, icon=":material/error:")
+
+
 def _add_by_share_code(t) -> None:
+    """The button's callback: a callback may empty the field once the code is in."""
     code = (st.session_state.get("mt_share_code") or "").strip()
     if not code:
+        st.session_state["mt_share_res"] = ("err", t("mt_share_empty"))
         return
     accounts = _persist_accounts()
+    have = next(
+        (c for c in accounts.get("share_codes") or [] if c.get("code", "") == code),
+        None,
+    )
+    if have is not None and any(
+        r.match_id == have.get("match_id") for r in sources.read_cache("steam")
+    ):
+        # no network for a code that is in already: say so
+        name = " · ".join(
+            x for x in (ui.format.map_name(have.get("map")) or have.get("map"), have.get("date")) if x
+        )
+        st.session_state["mt_share_code"] = ""
+        st.session_state["mt_share_res"] = ("same", t("mt_share_have", name=name))
+        return
     cfg = _shared.steam_cfg(accounts)
     try:
-        with st.spinner(t("mt_share_add")):
-            rec = sources.steam.SteamProvider(
-                cfg, transport=sources.http.HttpTransport()
-            ).match_by_share_code(code)
+        rec = sources.steam.SteamProvider(
+            cfg, transport=sources.http.HttpTransport()
+        ).match_by_share_code(code)
     except sm.ProviderError as e:
-        _shared.show_error(t, (e.key, e.kw))
+        st.session_state["mt_share_res"] = ("err", _shared.error_text(t, (e.key, e.kw)))
         return
-    records = [r for r in sources.read_cache("steam") if r.match_id != rec.match_id]
+    old = sources.read_cache("steam")
+    known = any(r.match_id == rec.match_id for r in old)
+    records = [r for r in old if r.match_id != rec.match_id]
     records.insert(0, rec)
     sources.write_cache("steam", records)
-    st.toast(t("mt_share_done", name=rec.map_name or rec.match_id))
+    when = rec.played_at.astimezone().strftime("%d.%m.%Y") if rec.played_at else ""
+    _remember_code(code, rec, when)
+    name = " · ".join(
+        x for x in (ui.format.map_name(rec.map_name) or rec.match_id, when) if x
+    )
+    st.session_state["mt_share_code"] = ""
+    st.session_state["mt_share_res"] = (
+        ("same", t("mt_share_same", name=name)) if known
+        else ("ok", t("mt_share_done", name=name))
+    )
 
 
 def _helper(t) -> None:

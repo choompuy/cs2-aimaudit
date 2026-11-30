@@ -46,3 +46,185 @@ body {
 .stApp[data-test-script-state="running"] {
   animation: aa-wait 1ms linear 250ms forwards;
 }
+
+/* ---- the download dock (views/matches.py) ------------------------------------
+   Pinned to the bottom right of the window: the queue stays in sight however long
+   the match list is. A thin bar on its top edge shows the whole queue's progress,
+   the expander header says it in words; open, one row per match (map, date, state
+   in columns). The page gets room at its end so the dock never hides the last row. */
+.st-key-dl_dock {
+  position: fixed;
+  right: var(--space-xl);
+  bottom: var(--space-xl);
+  width: min(380px, calc(100vw - 2 * var(--space-lg)));
+  z-index: 1000;
+  gap: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.st-key-dl_dock [data-testid="stExpander"] details {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+/* a long queue scrolls inside the dock (the header and Stop stay in sight) */
+.st-key-dl_rows {
+  max-height: min(45vh, 380px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex-wrap: nowrap;
+}
+[data-testid="stMain"]:has(.st-key-dl_dock) [data-testid="stMainBlockContainer"] {
+  padding-bottom: 7rem;
+}
+.aa-dl-total {
+  height: 3px;
+  background: var(--border-subtle);
+}
+.aa-dl-total i {
+  display: block;
+  height: 100%;
+  background: var(--positive);
+  transition: width 0.6s ease;
+}
+.aa-dl-total.on i {
+  background: var(--accent);
+}
+.aa-dl-list {
+  display: flex;
+  flex-direction: column;
+}
+.aa-dl-row {
+  display: grid;
+  /* fixed date and state columns: the dates line up from row to row */
+  grid-template-columns: minmax(0, 1fr) 4.5rem 10.5rem;
+  align-items: center;
+  column-gap: var(--space-md);
+  padding: 6px 2px;
+  font-size: var(--font-size-md);
+}
+/* a downloaded match: its Open button takes the state column's place and width */
+.aa-dl-row.aa-dl-open {
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+}
+[class*="st-key-dl_row_"] {
+  border-bottom: 1px solid var(--border-subtle);
+  min-height: 2.4rem;
+  /* the row grid's own column gap: the Open button lines up with the state column */
+  gap: var(--space-md);
+}
+[class*="st-key-dl_row_"]:last-child {
+  border-bottom: none;
+}
+/* the state column's width, the button at its right end, as small as the pills */
+[class*="st-key-dl_open_"] {
+  flex: none;
+  width: 10.5rem;
+  display: flex;
+  justify-content: flex-end;
+}
+/* as wide as its text (the button's wrappers stretch to the column otherwise) */
+[class*="st-key-dl_open_"] .stButton,
+[class*="st-key-dl_open_"] .stButton > div,
+[class*="st-key-dl_open_"] button {
+  width: auto;
+}
+[class*="st-key-dl_open_"] button {
+  min-height: 0;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  color: var(--positive);
+  background: var(--surface-3);
+}
+[class*="st-key-dl_open_"] button:hover {
+  color: var(--text-inverse);
+  background: var(--positive);
+}
+[class*="st-key-dl_open_"] button p {
+  font-size: var(--font-size-sm);
+}
+.aa-dl-map {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aa-dl-date {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+.aa-dl-st {
+  justify-self: end;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  background: var(--surface-3);
+}
+.aa-dl-run .aa-dl-st { color: var(--accent); background: var(--accent-soft); }
+.aa-dl-ok .aa-dl-st { color: var(--positive); background: var(--surface-3); }
+.aa-dl-bad .aa-dl-st { color: var(--negative); background: var(--surface-3); cursor: help; }
+.aa-dl-off .aa-dl-map, .aa-dl-off .aa-dl-date { color: var(--text-muted); }
+.aa-dl-bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  margin-top: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+.aa-dl-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.6s ease;
+}
+
+/* ---- danger buttons ----------------------------------------------------------
+   Everything that deletes or empties reads red, so it is never mistaken for an
+   ordinary action: an outline in the negative colour, filled on hover. The browser's
+   confirm() asks before a delete runs (views/matches.py, the guard). By key: the
+   delete / clear buttons of Library and storage and of the match's Demo info. */
+.st-key-lib_clear button,
+.st-key-lib_clear_icons button,
+.st-key-mt_clear button,
+.st-key-lib_remove_missing button,
+[class*="st-key-del_"] button,
+[class*="st-key-rm_"] button {
+  color: var(--negative);
+  border-color: var(--negative);
+  background: transparent;
+}
+.st-key-lib_clear button:hover,
+.st-key-lib_clear_icons button:hover,
+.st-key-mt_clear button:hover,
+.st-key-lib_remove_missing button:hover,
+[class*="st-key-del_"] button:hover,
+[class*="st-key-rm_"] button:hover {
+  color: var(--text-inverse);
+  background: var(--negative);
+  border-color: var(--negative);
+}
+
+/* ---- Library and storage (shell.library_panel): table rows, not paragraphs ---- */
+.st-key-lib_storage hr,
+.st-key-lib_entries hr {
+  margin: 0;
+}
+.st-key-lib_storage [data-testid="stMarkdownContainer"] p,
+.st-key-lib_entries [data-testid="stMarkdownContainer"] p {
+  margin-bottom: 0;
+}
+
+/* the delete button at the end of the match's Demo info popover: a thin line over it */
+.st-key-md_del_box {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-sm);
+}
