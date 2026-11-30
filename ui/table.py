@@ -182,6 +182,7 @@ def table_payload(
     scale_rows: Mapping[str, Sequence] | None = None,
     sync: str = "",
     tint: bool = False,
+    confirm: Sequence[str | None] | None = None,
 ) -> dict:
     """JSON-ready model of the table.
 
@@ -195,7 +196,9 @@ def table_payload(
     including those of transparent meta={"pool": 1, "op": opacity} traces.
     ``scale_rows``: the rows the bars and the auto grading are scaled on (default:
     ``rows``) - a table split in parts keeps one scale. ``sync``: tables with the same
-    group name share their sort. ``tint``: the first cell takes the stripe colour."""
+    group name share their sort. ``tint``: the first cell takes the stripe colour.
+    ``confirm``: per row, a question the browser asks before that row's click counts
+    (None: no question)."""
     n = len(next(iter(rows.values()))) if rows else 0
     col_max = _rel_maxima(scale_rows or rows, cols)
     col_rng = _auto_ranges(scale_rows or rows, cols)
@@ -215,9 +218,10 @@ def table_payload(
         s = stripe[i] if stripe is not None else None
         key = row_keys[i] if row_keys is not None and i < len(row_keys) else str(i)
         ck = bool(checkable[i]) if checkable is not None and i < len(checkable) else False
-        out_rows.append(
-            {"i": i, "s": s if s in _TONES else None, "c": cells, "k": key, "ck": ck}
-        )
+        row = {"i": i, "s": s if s in _TONES else None, "c": cells, "k": key, "ck": ck}
+        if confirm is not None and i < len(confirm) and confirm[i]:
+            row["cf"] = str(confirm[i])
+        out_rows.append(row)
     return {
         "cols": out_cols,
         "rows": out_rows,
@@ -255,6 +259,7 @@ def data_table(
     scale_rows: Mapping[str, Sequence] | None = None,
     sync: str = "",
     tint: bool = False,
+    confirm: Sequence[str | None] | None = None,
 ) -> None:
     payload = table_payload(
         rows,
@@ -273,6 +278,7 @@ def data_table(
         scale_rows=scale_rows,
         sync=sync,
         tint=tint,
+        confirm=confirm,
     )
     events = {}
     if on_check is not None:

@@ -15,6 +15,7 @@ import nativedialog
 import state
 import store
 import ui.format
+from ui.loading import Loading
 from context import _status, get_demo, get_duels, get_hurts, get_shots
 
 # ------------------------------------------------------------- navigation
@@ -458,7 +459,7 @@ def _missing_demo_card(t, entry: dict) -> None:
 def _load_or_stop(t, path: str, mtime: float, fresh_load: bool):
     """get_demo with a loading status (only while this file is not loaded yet); st.stop()s
     on failure."""
-    status = st.status(t("loading")) if fresh_load else None
+    status = Loading(t("loading"), 0.02) if fresh_load else None
     _status["box"] = status
     try:
         demo = get_demo(path, mtime)
@@ -535,7 +536,7 @@ def open_demo(ctx) -> None:
 
     # -------------------------------------------------------------- metrics
     if status is not None:
-        status.update(label=t("step_metrics"))
+        status.update(label=t("step_metrics"), value=0.9)
     shots = get_shots(path, mtime, thr, safe_dist, strict_dist)
     hurts = get_hurts(path, mtime)
     duels_all = get_duels(path, mtime, window_s)

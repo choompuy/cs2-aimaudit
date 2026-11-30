@@ -1394,15 +1394,20 @@ def test_matches():
             act(at, "show more", lambda: at.button(key="mt_more").click().run())
             assert _shown_of(at) == (30, 30), "matches: the second page completes the table"
 
-            # a row click downloads the demo (the deferred action the row
-            # trigger records - the same path the component callback takes)
+            # a row click queues the download (the deferred action the row
+            # trigger records - the same path the component callback takes); the
+            # queue's thread downloads and analyzes it, the page stays on the list
             rows = _rows()
             i_m1 = next(i for i, r in enumerate(rows) if r.match_id == "m1")
             act(
                 at,
-                "row click downloads the demo",
+                "row click queues the download",
                 lambda: at.session_state.__setitem__("mt_action_row", i_m1) or at.run(),
             )
+            q = ss_get(at, "dl_queue")
+            assert q is not None and q.wait(60), "matches: the queue worked the download off"
+            at.run()
+            assert ss_get(at, "match") is None and not at.exception, "matches: a download never opens the match"
             entry = store.find_by_match("steam", "m1")
             assert entry is not None and "steam_m1" in entry["file"], "matches: download bound the demo in the library"
             rows = _rows()
@@ -1412,42 +1417,31 @@ def test_matches():
                 and sum(1 for r in rows if r.match_id == "m1") == 1
             ), "matches: the row is in-library now, one row still (no dupes)"
 
-            # multi-download: the checkboxes (the component reports the row
-            # KEYS into mt_checked), the button, the loop with per-demo
-            # analysis, and the last download opening as the match
-            goto(at, "matches")  # the single download opened m1 as a match
+            # several downloads: one click per row queues each, no checkboxes; they
+            # run one after another, each analyzed, and nothing opens by itself
             store.write_accounts({"version": 1, "match_count": 5, "steam_id64": S1})
-            rows = _rows()
-            sel_keys = {r.key for r in rows if r.match_id in ("m2", "m3")}
-            assert (
-                widget(at, "button", "mt_dl_selected") is not None
-                and at.button(key="mt_dl_selected").disabled
-            ), "matches: the download bar stays disabled without a selection"
-            act(
-                at,
-                "check two rows",
-                lambda: at.session_state.__setitem__("mt_checked", set(sel_keys)) or at.run(),
-            )
-            assert not at.button(key="mt_dl_selected").disabled, "matches: the download bar wakes up with a selection"
-            act(
-                at,
-                "press Download selected",
-                lambda: at.session_state.__setitem__("mt_dl_multi", True) or at.run(),
-            )
+            for mid in ("m2", "m3"):
+                rows = _rows()
+                i_m = next(i for i, r in enumerate(rows) if r.match_id == mid)
+                act(
+                    at,
+                    f"row click queues {mid}",
+                    lambda i_m=i_m: at.session_state.__setitem__("mt_action_row", i_m) or at.run(),
+                )
+                # the test names rows by position: let the list settle first
+                assert q.wait(60), f"matches: the queue finished {mid}"
+                at.run()
+            at.run()
             e2 = store.find_by_match("steam", "m2")
             e3 = store.find_by_match("steam", "m3")
-            assert e2 is not None and e3 is not None, "matches: both selected demos were downloaded"
+            assert e2 is not None and e3 is not None, ("matches: both queued demos were downloaded", q.jobs())
             analyzed = []
             for _e in (e2, e3):
                 _s = core.matchstats.read_cached(store.demo_path(_e)) if _e else None
                 analyzed.append(_s is not None and _s["me_sid"] == S1 and _s["kills"] == 2)
-            assert analyzed == [True, True], "matches: multi downloads were analyzed on the spot"
-            assert (
-                ss_get(at, "match") is not None
-                and ss_get(at, "match") == (e3 or {}).get("id")
-            ), "matches: the last download opened as the match"
-            assert not ss_get(at, "mt_checked"), "matches: the selection was consumed"
-            goto(at, "matches")
+            assert analyzed == [True, True], "matches: queued downloads were analyzed on the spot"
+            assert ss_get(at, "match") is None, "matches: the queue opened nothing"
+            assert {j.state for j in q.jobs()} == {"done"}, "matches: the panel lists them as ready"
 
             # a row click opens the match
             FakeParser.demos[os.path.realpath(store.demo_path(entry))] = make_match([1, 2])

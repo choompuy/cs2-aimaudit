@@ -11,7 +11,7 @@ from ui import component
 def view(sub: str, stats: Sequence[tuple[str, str]], regions: Sequence[dict]) -> dict:
     """What one card shows. ``regions``: [{"k": hitgroup, "n": label, "h": hits,
     "d": damage}] in table order; shares and shading are worked out in the front end.
-    Hitgroups the silhouette has no shape for ("neck", "other") show in the table only."""
+    Hitgroups the silhouette has no shape for ("other") show in the table only."""
     return {
         "sub": sub,
         "stats": [[str(a), str(b)] for a, b in stats],

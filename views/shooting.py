@@ -7,7 +7,9 @@ import plotly.graph_objects as go
 import streamlit as st
 from dataclasses import dataclass
 
+import context
 import core
+import state
 from ui import hitbody, icons, meters
 from ui import schema
 from ui.charts import PAL, style_figure
@@ -17,7 +19,8 @@ HG_ORDER = [
     "head", "neck", "chest", "stomach", "left_arm", "right_arm", "left_leg",
     "right_leg", "other",
 ]
-_HG_RARE = {"neck", "other"}
+# CS2 registers neck hits (hitgroup 8): a zone like the others, on the silhouette too
+_HG_RARE = {"other"}
 
 
 @dataclass
@@ -397,8 +400,8 @@ def _angles_warning(t, s) -> None:
 
 
 def _hit_view(t, hg, dmg, kills: int, sub: str) -> dict:
-    """One state of the hit card: every body zone, hit or not; the neck (~0.2% of hits in
-    CS2 demos), "other" and unknown groups only when they were hit."""
+    """One state of the hit card: every body zone (the neck included), hit or not;
+    "other" and unknown groups only when they were hit."""
     idx = [k for k in HG_ORDER if k not in _HG_RARE or k in hg.index]
     idx += [k for k in hg.index if k not in HG_ORDER]
     hits = hg.reindex(idx).fillna(0)
@@ -435,27 +438,47 @@ def _hits_chart(t, ctx, s, picks, weapons) -> None:
     """Where the hits land: the body silhouette shaded by each region's share, kills /
     hits / damage over it, hits / damage / share per region beside it. Pointing at a
     weapon row below previews that gun here without a rerun."""
+    base, previews = context.memo(
+        ctx, "sh_hit_views",
+        lambda c: (
+            _hit_view(t, s.hg_me, s.hg_dmg, s.kills, _scope_label(t, picks)),
+            {w: _weapon_view(t, c, w) for w in weapons},
+        ),
+        state.LANG.get(), tuple(picks), tuple(weapons),
+    )
     hitbody.hitbody(
         key="sh_hitbody",
         title=t("hit_where"),
         cols=[t("hit_region"), t("col_hits"), t("hit_dmg"), "%"],
-        base=_hit_view(t, s.hg_me, s.hg_dmg, s.kills, _scope_label(t, picks)),
-        previews={w: _weapon_view(t, ctx, w) for w in weapons},
+        base=base,
+        previews=previews,
         channel=_HOVER,
     )
 
 
-def _risk_chart(t, s, sh_all, picks) -> None:
+def _risk_chart(t, ctx, s, picks) -> None:
+    """The risk scatter (see _risk_figure), its figure built once per view."""
+    st.markdown(f"**{t('risk_title')}**")
+    fig = context.memo(
+        ctx, "sh_risk_fig",
+        lambda c: _risk_figure(t, s, c.shots_f[c.shots_f["sid"] == c.me], picks),
+        state.LANG.get(), tuple(picks),
+    )
+    if fig is None:
+        st.info(t("risk_none"))
+        return
+    st.plotly_chart(fig, width="stretch", key=_RISK_KEY)
+
+
+def _risk_figure(t, s, sh_all, picks):
     """The "too fast for this distance" scatter: grey misses, blue hits, vermillion
     boundary (colour-blind-safe). The picked weapons (all without a pick) are the
     visible points; the other guns ride along in transparent, hover-less "pool" traces,
     so pointing at any weapon row shows its points (ui/table.js) - a gun outside the
-    pick included."""
-    st.markdown(f"**{t('risk_title')}**")
+    pick included. None without a shot of known distance and speed."""
     known_r = sh_all[sh_all["dist"].notna() & sh_all["speed"].notna()]
     if not len(known_r):
-        st.info(t("risk_none"))
-        return
+        return None
     fig = go.Figure()
     hit_mask = known_r["hit"].astype(bool)
     in_pick = known_r["weapon"].isin(set(picks or known_r["weapon"]))
@@ -500,7 +523,7 @@ def _risk_chart(t, s, sh_all, picks) -> None:
     for tr in pools:
         fig.add_trace(tr)
     style_figure(fig, height=340, x_title=t("risk_x"), y_title=t("risk_y"))
-    st.plotly_chart(fig, width="stretch", key=_RISK_KEY)
+    return fig
 
 
 def _charts(t, ctx, s, picks, weapons) -> None:
@@ -510,7 +533,7 @@ def _charts(t, ctx, s, picks, weapons) -> None:
     with grid.cell():
         _hits_chart(t, ctx, s, picks, weapons)
     with grid.cell():
-        _risk_chart(t, s, ctx.shots_f[ctx.shots_f["sid"] == ctx.me], picks)
+        _risk_chart(t, ctx, s, picks)
 
 
 _FOCUS = "sh_weapons"  # the weapons the page is narrowed to (this page only)
@@ -577,13 +600,13 @@ def render(ctx) -> None:
     and the risk chart, then the weapons (a click narrows the page to the picked guns,
     pointing at one previews it in the hit card). The match filters do not apply here."""
     t = ctx.t
-    _top3_card(t, _build_tips(t, _stats(ctx)))
-    w = _weapon_table(ctx)
+    _top3_card(t, _build_tips(t, context.memo(ctx, "sh_stats", _stats, ())))
+    w = context.memo(ctx, "sh_weapons", _weapon_table)
     weapons = w["weapon"].astype(str).tolist()
     picks = [x for x in (st.session_state.get(_FOCUS) or []) if x in set(weapons)]
     st.session_state[_FOCUS] = picks
     _focus_bar(t, picks)
-    s = _stats(ctx, picks)
+    s = context.memo(ctx, "sh_stats", lambda c: _stats(c, picks), tuple(picks))
     _metric_tiles(t, s)
     _angles_warning(t, s)
     _charts(t, ctx, s, picks, weapons)

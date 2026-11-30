@@ -3,11 +3,13 @@ explicit presses; opening the page reads local caches."""
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
 import core
+import downloads
 import nativedialog
 import shell
 import state
@@ -168,119 +170,31 @@ def _analyze_entry(entry: dict, accounts: dict) -> None:
         pass
 
 
-def _download(t, rec: sm.MatchRecord) -> None:
-    """The row's download, run AFTER the table drew its "Downloading…" state; the demo is
-    analyzed, then opened."""
-    accounts = store.read_accounts()
-    cfg = _shared.steam_cfg(accounts)
-    status = st.status(t("mt_dl_status"))
-    bar = st.progress(0.0)
-
-    def _progress(done: int, total) -> None:
-        frac = min(0.99, done / total) if total else min(0.99, done / 60_000_000)
-        shown = (
-            f"{store.human_size(done)} / {store.human_size(total)}"
-            if total
-            else store.human_size(done)
-        )
-        bar.progress(frac, text=shown)
-
-    try:
-        with status:
-            entry = sources.fetch_demo(rec, cfg, progress=_progress)
-            status.update(label=t("mt_dl_analyze", name=entry["name"]))
-            _analyze_entry(entry, accounts)
-    except sm.ProviderError as e:
-        status.update(label=t("mt_dl_status"), state="error")
-        st.session_state["_dl_err"] = (e.key, e.kw)
-    else:
-        status.update(label=t("mt_dl_done", name=entry["name"]), state="complete")
-        st.session_state["_dl_done"] = entry["name"]
-        shell.go_match(entry["id"])
-    st.session_state.pop("mt_dl", None)
-    st.rerun()
+# ------------------------------------------------------------ download queue
+def _fetch_one(rec, progress, cancel) -> dict:
+    """One download, on the queue's thread (the accounts are read when it starts)."""
+    cfg = _shared.steam_cfg(store.read_accounts())
+    return sources.fetch_demo(rec, cfg, progress=progress, cancel=cancel)
 
 
-# ----------------------------------------------------------- multi-download
-CHECKED = "mt_checked"  # the session key holding the selected row keys
+def _analyze_one(entry: dict) -> None:
+    _analyze_entry(entry, store.read_accounts())
 
 
-def _checked_keys() -> set:
-    v = st.session_state.get(CHECKED)
-    return set(v) if isinstance(v, (set, list, tuple)) else set()
+def queue() -> downloads.DownloadQueue:
+    """This browser session's download queue (made on first use)."""
+    q = st.session_state.get("dl_queue")
+    if q is None:
+        q = downloads.DownloadQueue(_fetch_one, _analyze_one)
+        st.session_state["dl_queue"] = q
+    return q
 
 
-def _on_checked(keys: set) -> None:
-    """The table's checkbox column reported a new selection."""
-    st.session_state[CHECKED] = {k for k in keys if k}
-
-
-def _selected_rows(rows: list[core.MatchRow]) -> list[core.MatchRow]:
-    """The checked rows that can be downloaded right now."""
-    sel = _checked_keys()
-    return [r for r in rows if r.key in sel and _wants_download(r)]
-
-
-def _ask_multi_download() -> None:
-    """The button only flags the request: the loop runs after the table,
-    exactly like the single-row download."""
-    st.session_state["mt_dl_multi"] = True
-
-
-def _run_flagged_downloads(t, rows: list[core.MatchRow]) -> None:
-    """Download and analyze every selected match; the newest opens. A failed one is
-    reported and does not stop the rest."""
-    if not st.session_state.pop("mt_dl_multi", None):
-        return
-    sel = _selected_rows(rows)
-    if not sel:
-        return
-    st.session_state.pop(CHECKED, None)  # the rows flip to in-library anyway
-    accounts = store.read_accounts()
-    cfg = _shared.steam_cfg(accounts)
-    status = st.status(t("mt_dl_multi_status", n=len(sel)))
-    bar = st.progress(0.0)
-    ok, skipped, errs, first = 0, 0, [], None
-    with status:
-        for i, row in enumerate(sel):
-            if store.find_by_match(row.rec.provider, row.rec.match_id) is not None:
-                skipped += 1
-                continue
-            status.update(
-                label=t("mt_dl_multi_item", i=i + 1, n=len(sel), name=row.map_name or row.match_id)
-            )
-
-            def _progress(done: int, total, _i=i, _n=len(sel)) -> None:
-                frac = (done / total) if total else min(0.99, done / 60_000_000)
-                bar.progress(min(0.99, (_i + min(frac, 1.0)) / _n))
-
-            try:
-                entry = sources.fetch_demo(row.rec, cfg, progress=_progress)
-            except sm.ProviderError as e:
-                errs.append((row.rec.match_id, e.key, e.kw))
-                continue
-            ok += 1
-            if first is None:
-                first = entry  # the rows are date-sorted: the newest selected
-            status.update(label=t("mt_dl_analyze", name=entry["name"]))
-            _analyze_entry(entry, accounts)
-        bar.progress(1.0)
-    if errs:
-        status.update(
-            label=t("mt_dl_multi_done", ok=ok, n=len(sel)), state="error"
-        )
-        st.session_state["_dl_errs"] = errs
-    else:
-        status.update(
-            label=t("mt_dl_multi_done", ok=ok, n=len(sel)), state="complete"
-        )
-    if skipped:
-        st.toast(t("mt_dl_multi_skip", n=skipped))
-    if ok:
-        st.session_state["_dl_multi_done"] = (ok, len(sel))
-        # the rows are date-sorted: the first is the newest
-        shell.go_match(first["id"])
-    st.rerun()
+def _job_of(row: core.MatchRow):
+    """The row's queue job while it waits or runs (None otherwise)."""
+    q = st.session_state.get("dl_queue")
+    job = q.get(row.key) if q is not None else None
+    return job if job is not None and job.state in downloads.ACTIVE else None
 
 
 def _wants_download(row: core.MatchRow) -> bool:
@@ -295,8 +209,9 @@ def _wants_download(row: core.MatchRow) -> bool:
 
 def action_of(t, row: core.MatchRow) -> str:
     """The Action cell: what a click on this row does."""
-    if st.session_state.get("mt_dl") == row.key:
-        return t("mt_dl_busy")
+    job = _job_of(row)
+    if job is not None:
+        return t(f"mt_dl_{job.state}")
     if row.entry is not None:
         if row.missing:
             return t("act_locate")
@@ -328,11 +243,13 @@ def _row_action(t, row: core.MatchRow) -> None:
         st.rerun()
         return
     if _wants_download(row):
-        # flag only: THIS draw already shows "Downloading…", the download runs after it
+        # into the queue: the download runs on its own thread, the page stays usable
+        # and the row turns into "Open" once the demo is downloaded and analyzed
         if store.find_by_match(row.rec.provider, row.rec.match_id) is not None:
             st.toast(t("mt_dl_exists"))
             return
-        st.session_state["mt_dl"] = row.key
+        if not queue().add(row.key, row.rec, f"{_map_disp(row.map_name)} · {_rel_date(row.played_at, t)}"):
+            st.toast(t("mt_dl_in_queue"))
 
 
 # ------------------------------------------------------------- row helpers
@@ -473,10 +390,25 @@ def _filters(t, rows: list[core.MatchRow], now: datetime) -> list[core.MatchRow]
 
 
 # ------------------------------------------------------------------- table
+def _leaves(row: core.MatchRow) -> bool:
+    """A click on this row opens a match (the page is left)."""
+    if row.entry is not None:
+        return not row.missing
+    return row.rec is not None and core.manual_demo_ready(row.rec)
+
+
 def _table(t, rows: list[core.MatchRow], empty: str = "") -> None:
+    q = st.session_state.get("dl_queue")
+    busy = q is not None and q.active()
+    # the rows as drawn: a click names its row by position, and the list may change
+    # under it (a queued download lands between the draw and the click)
+    drawn = [r.key for r in rows]
+
     def _row_click(i: int) -> None:
         # a trigger callback runs before the script: render executes the action
         st.session_state["mt_action_row"] = int(i)
+        if 0 <= int(i) < len(drawn):
+            st.session_state["mt_action_key"] = drawn[int(i)]
 
     cells = {
         "mmap": [_map_disp(r.map_name) for r in rows],
@@ -501,10 +433,8 @@ def _table(t, rows: list[core.MatchRow], empty: str = "") -> None:
         key="mt_grid",
         on_click=_row_click,
         empty=empty,
-        checkable=[_wants_download(r) for r in rows],
         row_keys=[r.key for r in rows],
-        checked=_checked_keys(),
-        on_check=_on_checked,
+        confirm=[t("dl_leave_warn") if busy and _leaves(r) else None for r in rows],
     )
 
 
@@ -581,18 +511,12 @@ def _notices(t) -> None:
         st.warning(_pe)
     if "_added" in st.session_state:
         st.toast(t("lib_added", name=st.session_state.pop("_added")))
-    if "_dl_done" in st.session_state:
-        st.toast(t("mt_dl_done", name=st.session_state.pop("_dl_done")))
-    if "_dl_multi_done" in st.session_state:
-        ok, n = st.session_state.pop("_dl_multi_done")
-        st.toast(t("mt_dl_multi_done", ok=ok, n=n))
-    if "_dl_err" in st.session_state:
-        _shared.show_error(t, st.session_state.pop("_dl_err"))
-    if "_dl_errs" in st.session_state:
-        errs = st.session_state.pop("_dl_errs")
-        st.error(t("mt_dl_multi_errs", ids=", ".join(str(m) for m, _k, _w in errs)))
-        for _m, k, kw in errs[:3]:
-            _shared.show_error(t, (k, kw))
+    q = st.session_state.get("dl_queue")
+    for kind, job in q.pop_events() if q is not None else ():
+        if kind == "done":
+            st.toast(t("mt_dl_done", name=job.name or job.label), icon=":material/download_done:")
+        else:
+            st.toast(t("dl_q_failed", name=job.label), icon=":material/error:")
 
 
 def _title_row(t) -> None:
@@ -617,33 +541,114 @@ def _title_row(t) -> None:
         _add_match(t)
 
 
-def _run_flagged_download(t, rows) -> None:
-    """The flagged download runs now - the table already showed its busy
-    state, the status/progress line under it tracks the real numbers."""
-    if not st.session_state.get("mt_dl"):
-        return
-    key = st.session_state["mt_dl"]
-    row = next((r for r in rows if r.key == key), None)
-    if row is not None and row.rec is not None:
-        _download(t, row.rec)
+# ------------------------------------------------------------ queue panel
+def _job_line(t, job) -> None:
+    """One job of the queue panel: a bar while it waits or runs, a line once over."""
+    if job.state == "queued":
+        st.progress(0.0, text=f"{job.label} · {t('mt_dl_queued')}")
+    elif job.state == "downloading":
+        size = (
+            f"{store.human_size(job.done)} / {store.human_size(job.total)}"
+            if job.total
+            else store.human_size(job.done)
+        )
+        frac = min(0.99, job.done / job.total) if job.total else 0.0
+        st.progress(frac, text=f"{job.label} · {t('mt_dl_downloading')} · {size}")
+    elif job.state == "analyzing":
+        st.progress(1.0, text=f"{job.label} · {t('mt_dl_analyzing')}")
+    elif job.state == "done":
+        st.markdown(f":green[:material/check_circle:] {job.label} · {t('dl_q_ready')}")
+    elif job.state == "cancelled":
+        st.markdown(f":gray[:material/block: {job.label} · {t('dl_q_cancelled')}]")
     else:
-        st.session_state.pop("mt_dl", None)
+        msg = t("dl_q_error")
+        if job.error:
+            key, kw = job.error
+            try:
+                msg = t(key, **kw)
+            except (KeyError, ValueError, IndexError):
+                msg = t(key)
+        st.markdown(f":red[:material/error: {job.label} · {msg}]")
 
 
-def _download_bar(t, kept: list[core.MatchRow]) -> None:
-    """The multi-download affordance: only when something in the table can
-    be downloaded; disabled until at least one row is checked."""
-    dl_rows = [r for r in kept if _wants_download(r)]
-    if not dl_rows:
+def _queue_body(t) -> None:
+    q = st.session_state.get("dl_queue")
+    if q is None:
         return
-    n_sel = len(_selected_rows(kept))
-    st.button(
-        t("mt_dl_selected", n=n_sel),
-        key="mt_dl_selected",
-        icon=":material/download:",
-        disabled=n_sel == 0,
-        on_click=_ask_multi_download,
-        help=t("mt_dl_selected_help"),
+    q.touch()  # the page is still open: the queue keeps going (downloads.HEARTBEAT_S)
+    # a job changed state: the table's Action cells need a full redraw
+    if st.session_state.get("_dl_sig") != q.signature():
+        st.rerun(scope="app")
+    jobs = q.jobs()
+    if not jobs:
+        return
+    active = q.active()
+    left = sum(j.state in downloads.ACTIVE for j in jobs)
+    with st.expander(
+        t("dl_q_title"), expanded=True, key="dl_q_exp", icon=":material/download:"
+    ):
+        st.caption(t("dl_q_left", n=left) if active else t("dl_q_idle"))
+        for job in jobs:
+            _job_line(t, job)
+        if active:
+            st.button(
+                t("dl_q_stop"), key="dl_q_stop", icon=":material/stop_circle:",
+                on_click=q.cancel,
+            )
+        else:
+            st.button(
+                t("dl_q_clear"), key="dl_q_clear", icon=":material/clear_all:",
+                on_click=q.clear_finished,
+            )
+
+
+# Two fragments over one body: while the queue works the panel redraws itself every
+# second (the bars) without rerunning the page; idle, it waits for a click.
+_queue_live = st.fragment(_queue_body, run_every=1.0)
+_queue_idle = st.fragment(_queue_body)
+
+
+def _queue_panel(t) -> None:
+    """The download queue under the table (an expander), live while it works."""
+    q = st.session_state.get("dl_queue")
+    if q is None:
+        return
+    st.session_state["_dl_sig"] = q.signature()
+    (_queue_live if q.active() else _queue_idle)(t)
+
+
+# The leave guard: while the queue works, closing or reloading the tab asks first
+# (the browser's own dialog: its text is the browser's), and so does a page link of
+# the rail (a confirm with our text). The table asks on its own for the rows that
+# open a match (ui/table.js, the "confirm" payload). Saying yes drops the flag, so
+# the page left behind never asks twice; app.main stops the queue on that page.
+_GUARD = """<script>
+(() => {
+  const w = window;
+  w.__aaDl = { active: %(active)s, msg: %(msg)s };
+  if (w.__aaDlHooked) return;
+  w.__aaDlHooked = true;
+  w.addEventListener("beforeunload", (e) => {
+    if (w.__aaDl.active) { e.preventDefault(); e.returnValue = ""; }
+  });
+  document.addEventListener("click", (e) => {
+    if (!w.__aaDl.active || !e.target.closest) return;
+    const a = e.target.closest('[data-testid="stSidebar"] a[href]');
+    if (!a) return;
+    if (!w.confirm(w.__aaDl.msg)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    else w.__aaDl.active = false;
+  }, true);
+})();
+</script>"""
+
+
+def leave_guard(t) -> None:
+    """Draw the guard (app.main, in the sidebar: one place on every page)."""
+    q = st.session_state.get("dl_queue")
+    active = q is not None and q.active()
+    st.html(
+        _GUARD % {"active": "true" if active else "false", "msg": json.dumps(t("dl_leave_warn"))},
+        unsafe_allow_javascript=True,
     )
 
 
@@ -663,6 +668,7 @@ def render(ctx) -> None:
         # the same table chrome with its empty state, then the how-to card
         _table(t, [], empty=t("no_file"))
         _start_card(t)
+        _queue_panel(t)
         _sync_url_filters()
         return
 
@@ -671,12 +677,14 @@ def render(ctx) -> None:
     limit = st.session_state.get("mt_limit") or PAGE_ROWS
     page_rows = kept[:limit]
     st.caption(t("mflt_shown", x=len(page_rows), y=len(rows)))
-    # before the table draws: a download flags mt_dl, so this render already shows
-    # "Downloading…"
+    # before the table draws: a queued download already shows as "In queue"
     i = st.session_state.pop("mt_action_row", None)
-    if i is not None and 0 <= i < len(page_rows):
-        _row_action(t, page_rows[i])
-    _download_bar(t, kept)
+    key = st.session_state.pop("mt_action_key", None)
+    hit = next((r for r in rows if r.key == key), None) if key is not None else None
+    if hit is None and i is not None and 0 <= i < len(page_rows):
+        hit = page_rows[i]  # no key (a test sets the position alone)
+    if hit is not None:
+        _row_action(t, hit)
     _table(t, page_rows, empty=t("mflt_empty"))
     if len(kept) > len(page_rows):
         st.button(
@@ -688,6 +696,5 @@ def render(ctx) -> None:
             ),
         )
     _clear_control(t)
-    _run_flagged_download(t, rows)
-    _run_flagged_downloads(t, rows)
+    _queue_panel(t)
     _sync_url_filters()

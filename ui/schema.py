@@ -137,6 +137,7 @@ def table(
     scale_rows: dict | None = None,
     sync: str = "",
     tint: bool = False,
+    confirm=None,
 ) -> None:
     """data_table() with cols, stripe and height from tables.toml. ``icons``: {key:
     [data-uri, w, h]} of the icon columns; the rest see ui.table.data_table."""
@@ -175,6 +176,7 @@ def table(
         scale_rows=scale_rows,
         sync=sync,
         tint=tint,
+        confirm=confirm,
     )
 
 

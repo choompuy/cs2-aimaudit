@@ -28,3 +28,21 @@
 body {
   font-variant-numeric: tabular-nums;
 }
+
+/* While a run is in progress the previous run's elements are "stale": Streamlit only
+   fades them and they stay clickable, so a second click queues yet another rerun.
+   They turn inert (and the cursor says why) only once the run has taken 250 ms: a
+   quick run never toggles it, so the element under the pointer keeps its hover look
+   instead of flickering on every click. */
+@keyframes aa-inert {
+  from, to { pointer-events: none; }
+}
+@keyframes aa-wait {
+  from, to { cursor: progress; }
+}
+[data-testid="stElementContainer"][data-stale="true"] {
+  animation: aa-inert 1ms linear 250ms forwards;
+}
+.stApp[data-test-script-state="running"] {
+  animation: aa-wait 1ms linear 250ms forwards;
+}

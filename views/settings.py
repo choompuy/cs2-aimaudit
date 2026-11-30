@@ -158,15 +158,13 @@ def _helper(t) -> None:
 
 
 def _install_helper(t) -> None:
-    status = st.status(t("mt_helper_installing"))
+    # no byte counts to show: a spinner, not a bar
     try:
-        with status:
+        with st.spinner(t("mt_helper_installing")):
             sources.steam.install_helper(sources.http.HttpTransport())
     except sm.ProviderError as e:
         _shared.show_error(t, (e.key, e.kw))
-        status.update(label=t("mt_helper_installing"), state="error")
         return
-    status.update(label=t("mt_helper_done"), state="complete")
     st.toast(t("mt_helper_done"))
 
 

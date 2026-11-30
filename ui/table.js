@@ -206,7 +206,16 @@ export default function (component) {
       if (data.hov || (data.hovp || []).length) tr.addEventListener("mouseenter", () => hover(r.k));
       if (data.click) {
         tr.tabIndex = 0;
-        const go = () => setTriggerValue("clicked", r.i);
+        const go = () => {
+          // a row that leaves the page while something must not be interrupted
+          // asks first (views/matches.py: the download queue); a yes drops that
+          // page's leave guard, so it does not ask again
+          if (r.cf) {
+            if (!window.confirm(r.cf)) return;
+            if (window.__aaDl) window.__aaDl.active = false;
+          }
+          setTriggerValue("clicked", r.i);
+        };
         tr.addEventListener("click", go);
         tr.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
       }

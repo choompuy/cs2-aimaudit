@@ -21,16 +21,16 @@ _status = {"box": None}
 
 
 def _say(step, **kw):
-    """Progress updates from core.load_demo -> st.status."""
+    """Progress updates from core.load_demo -> the loading bar (ui.loading)."""
     box = _status["box"]
     if box is None:
         return
     if step == "players":
-        box.update(label=t("step_players"))
+        box.update(label=t("step_players"), value=0.1)
     elif step == "events":
-        box.update(label=t("step_events"))
+        box.update(label=t("step_events"), value=0.25)
     elif step == "ticks":
-        box.update(label=t("step_ticks", n=kw.get("n", 0)))
+        box.update(label=t("step_ticks", n=kw.get("n", 0)), value=0.45)
 
 
 @st.cache_resource(show_spinner=False)
@@ -83,6 +83,8 @@ def get_duels(path: str, mtime: float, window_s: float):
 class Ctx:
     """The run-shared state, grouped by the shell function that fills it."""
 
+    prev_view = None  # (match, tab) the last run drew (app.main / app._match)
+    drawn_match = None  # the match this run's match view drew (app._match)
     # sidebar(ctx)
     t = None  # the run's translator
     thr = None  # stop-quality threshold
@@ -91,7 +93,7 @@ class Ctx:
     strict_dist = None  # long-range band
     # open_demo(ctx)
     state = None  # persistent state.json dict
-    status = None  # the st.status plate while loading
+    status = None  # the loading bar (ui.loading.Loading) while a demo loads
     entry = None  # the library entry of the open demo
     demo = None  # core.Demo
     path = None  # unpacked demo path (cache key part)
@@ -173,3 +175,42 @@ def page_metrics(ctx) -> None:
     ctx.my_duels = my_duels
     ctx.openings = openings
     ctx.impact = impact
+
+
+# Shared, not copied (st.cache_resource): what these return is READ-ONLY for the
+# callers. pandas copy-on-write keeps every derived frame (a slice, a filter) apart.
+@st.cache_resource(show_spinner=False, max_entries=32)
+def _filtered(path, mtime, thr, safe_dist, strict_dist, window_s, fkey,
+              _shots, _duels, _hurts, _filters):
+    """core.apply_filters once per demo version, thresholds and filter: the frames
+    (underscored: not hashed) are a pure function of the keyed arguments."""
+    return core.apply_filters(_shots, _duels, _hurts, _filters)
+
+
+def filtered(ctx, filters):
+    """(shots_f, duels_f, hurts_f) of ctx's frames under `filters` (cached, read-only)."""
+    return _filtered(
+        ctx.path, ctx.mtime, ctx.thr, ctx.safe_dist, ctx.strict_dist, ctx.window_s,
+        _filters_key(filters), ctx.shots, ctx.duels_all, ctx.hurts, filters,
+    )
+
+
+def view_key(ctx) -> tuple:
+    """Everything the page frames (ctx.shots_f, my_duels, impact, ...) are a function of:
+    the demo version, the thresholds, the filter, the result pick and the player."""
+    return (
+        ctx.path, ctx.mtime, ctx.thr, ctx.safe_dist, ctx.strict_dist, ctx.window_s,
+        _filters_key(ctx.filters), tuple(sorted(ctx.res_sel or ())), ctx.me,
+    )
+
+
+@st.cache_resource(show_spinner=False, max_entries=64)
+def _memo(name, key, extra, _fn, _ctx):
+    return _fn(_ctx)
+
+
+def memo(ctx, name: str, fn, *extra):
+    """fn(ctx), computed once per view_key(ctx) + `extra` (hashable: whatever else fn
+    reads, e.g. the picked weapons or the language). `name` tells the callers apart.
+    Shared, not copied: the result is READ-ONLY."""
+    return _memo(name, view_key(ctx), extra, fn, ctx)

@@ -7,6 +7,7 @@ flt_rounds) are plain session keys written by the chips' callbacks."""
 
 import streamlit as st
 
+import context
 import core
 import i18n
 import state
@@ -224,9 +225,7 @@ def _resolve_filters(ctx, preset, n_rounds, halves, has_sides, show_result):
         dist=_DIST_RANGES.get(st.session_state.get("flt_dist", "all")),
         **_round_kwargs(preset, n_rounds, halves),
     )
-    shots_f, duels_f, hurts_f = core.apply_filters(
-        ctx.shots, ctx.duels_all, ctx.hurts, filters
-    )
+    shots_f, duels_f, hurts_f = context.filtered(ctx, filters)
     # the kill/death filter applies only where its control is
     res_sel = set()
     if show_result and st.session_state.get("flt_res", "both") != "both":
@@ -408,9 +407,7 @@ def render(ctx) -> None:
     preset = st.session_state.get("flt_preset", "all")
     if state.MATCH_TAB.get() == _UNFILTERED:
         filters = core.Filters()
-        shots_f, duels_f, hurts_f = core.apply_filters(
-            ctx.shots, ctx.duels_all, ctx.hurts, filters
-        )
+        shots_f, duels_f, hurts_f = context.filtered(ctx, filters)
         res_sel = set()
     else:
         filters, shots_f, duels_f, hurts_f, res_sel = _resolve_filters(
