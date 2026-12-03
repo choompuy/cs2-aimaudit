@@ -30,6 +30,14 @@ def tok(path: str, theme: str | None = None) -> str:
 TRANSPARENT = "rgba(0,0,0,0)"
 
 
+def hexa(hex_color: str, alpha: float) -> str:
+    """'#rrggbb' -> 'rgba(r,g,b,a)': a translucent variant of a token colour for
+    chart fills (Plotly has no opacity field for fills)."""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i: i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r},{g},{b},{alpha})"
+
+
 def chart_colors() -> list[str]:
     """The categorical palette chart-1..chart-6 of the active theme."""
     return [tok(f"chart-{i}") for i in range(1, 7)]

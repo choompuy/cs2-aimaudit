@@ -254,8 +254,8 @@ best = "low"
 # coloured by the result with the W/L/D letter inside - never colour alone.
 [table.matches]
 columns = [
-  "mmap", "mdate", "mscore", "mkills", "mdeaths", "mkdr", "macc", "msrc",
-  "mact",
+  "mmap", "mdate", "mscore", "rating", "mkills", "mdeaths", "adr", "kast",
+  "macc", "msrc", "mact",
 ]
 extra = ["date_sort", "result_raw", "src_raw"]
 selectable = true
@@ -285,12 +285,6 @@ fmt = "{:.0f}"
 best = "low"
 label = "col_deaths"
 
-[metric.mkdr]
-fmt = "{:.2f}"
-best = "high"
-label = "col_kdr"
-help = "col_kdr_help"
-
 [metric.macc]
 fmt = "{:.1f}%"
 bar = "pct"
@@ -315,22 +309,34 @@ min_w = 9
 # the detail metrics.
 [table.overview]
 columns = [
-  "player", "kdr", "kills", "deaths", "shots", "hits", "accuracy",
-  "hs_hits", "hs_kills", "moving", "risky", "first_shot", "first_acc",
-  "open_rate", "aim_err", "duration", "best_weapon", "died_to",
+  "player", "rating", "kills", "deaths", "assists", "kdr", "adr", "kast",
+  "mk_multi", "clutch_wa", "shots", "hits", "accuracy", "hs_hits", "hs_kills",
+  "moving", "risky", "first_shot", "first_acc", "open_rate", "aim_err",
+  "duration", "best_weapon", "died_to",
 ]
+# the scoreboard first (Rating, K / D, ADR, KAST), then the aim; 10 columns is
+# what fits a laptop screen (table.js: 12rem + 5rem a column) - assists, K/D,
+# multi-kills and clutches are under "All columns"
 basic = [
-  "player", "kdr", "kills", "deaths", "accuracy", "hs_hits",
-  "risky", "first_shot",
+  "player", "rating", "kills", "deaths", "adr", "kast",
+  "accuracy", "hs_hits", "risky", "first_shot",
 ]
 stripe = { field = "team_raw", map = { T = "warning", CT = "info" } }
-extra = ["player_raw", "team_raw", "best_weapon_disp", "died_to_disp"]
+extra = [
+  "player_raw", "team_raw", "best_weapon_disp", "died_to_disp", "clutch_sort",
+]
 selectable = true
 
 # K/D gets a fixed grading scale only here: below 0.7 slides to red,
 # 1.0 stays the neutral text colour, above climbs to green
 [table.overview.override.kdr]
 grade = [0.7, 1.0, 1.4]
+
+# the rows come ordered by Rating (views/overview.py); its bar is the share of the
+# best rating of the match
+[table.overview.override.rating]
+bar = "rel"
+tone = "context"
 
 # Weapons of the selected player: no Basic/All split; a row click picks the weapon.
 [table.weapons]
@@ -389,3 +395,253 @@ marks = true
 
 [table.duels.override.aim_err]
 label = "col_err"
+
+# ------------------------------------------------------------------ Dashboard
+# The cross-match tables of views/dashboard.py. A breakdown row is one group (a map, a
+# side, a weapon, a distance band, a duel type): "dlabel" names it, the counts get a
+# share-of-max bar, the rates their usual norms. A row under the small-sample threshold
+# carries low_raw = "low": the grey stripe, and the label says so in words.
+[metric.dlabel]
+kind = "text"
+sticky = true
+label = "map"
+
+[metric.dmatches]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+label = "col_dmatches"
+
+[metric.dduels]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+label = "col_dduels"
+
+[metric.drounds]
+fmt = "{:.0f}"
+best = "high"
+label = "rounds_n"
+
+[metric.adr]
+fmt = "{:.0f}"
+best = "high"
+help = "col_adr_help"
+grade = [60, 75, 90]
+
+[metric.win_rate]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "context"
+best = "high"
+label = "col_win_rate"
+grade = [40, 50, 60]
+
+[metric.dfirst]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "context"
+best = "high"
+label = "col_first"
+grade = [35, 50, 65]
+
+# v3: the round-level columns (core/roundstats). Rating 1.0 is graded around the
+# average player's 1.00; KAST and the round shares by the usual pro-scene ranges.
+# Rating 1.0: below 0.9 red, 0.9..1.2 the plain text colour, 1.2 and up green
+[metric.rating]
+fmt = "{:.2f}"
+best = "high"
+help = "col_rating_help"
+grade = [0.6, 0.9, 1.2]
+
+[metric.kast]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "context"
+best = "high"
+help = "col_kast_help"
+grade = [62, 70, 78]
+
+[metric.round_win]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "context"
+best = "high"
+grade = [40, 50, 60]
+
+[metric.ct_round_win]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "info"
+best = "high"
+grade = [40, 50, 60]
+
+[metric.t_round_win]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "warning"
+best = "high"
+grade = [40, 50, 60]
+
+[metric.assists]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+help = "col_assists_help"
+
+# rounds with 2+ kills (2K..5K)
+[metric.mk_multi]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+help = "col_mk_multi_help"
+
+[metric.clutch_wa]
+kind = "text"
+sort_by = "clutch_sort"
+label = "col_clutches"
+help = "col_clutches_help"
+
+[metric.cs_pct]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "context"
+best = "high"
+help = "col_cs_pct_help"
+grade = [60, 72, 82]
+
+[metric.kda]
+kind = "text"
+sort_by = "kda_sort"
+
+[metric.cwa]
+kind = "text"
+sort_by = "catt"
+label = "col_cl_wa"
+
+[metric.cpct]
+fmt = "{:.0f}%"
+bar = "pct"
+tone = "positive"
+best = "high"
+label = "col_cl_pct"
+
+[metric.mkn]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "accent"
+best = "high"
+label = "col_mk_rounds"
+
+[metric.mkshare]
+fmt = "{:.1f}%"
+best = "high"
+label = "col_mk_share"
+
+[metric.dtraded]
+fmt = "{:.0f}"
+best = "high"
+label = "col_dtraded"
+help = "col_dtraded_help"
+
+[table.dash_maps]
+columns = [
+  "dlabel", "dmatches", "win_rate", "rating", "kdr", "adr", "kast", "ct_round_win",
+  "t_round_win", "open_rate",
+]
+extra = ["low_raw"]
+stripe = { field = "low_raw", map = { low = "context" } }
+
+[table.dash_maps.override.kdr]
+grade = [0.7, 1.0, 1.4]
+
+# the two sides of the same matches, in their team colours
+[table.dash_sides]
+columns = [
+  "dlabel", "drounds", "round_win", "rating", "kdr", "adr", "kast", "clutch_wa",
+  "cs_pct", "open_rate",
+]
+extra = ["side_raw", "clutch_sort"]
+stripe = { field = "side_raw", map = { T = "warning", CT = "info" } }
+
+[table.dash_sides.override.dlabel]
+label = "dash_side"
+
+[table.dash_sides.override.kdr]
+grade = [0.7, 1.0, 1.4]
+
+[table.dash_weapons]
+columns = ["weapon", "dduels", "kdr", "hs_kills", "dfirst", "open_rate", "accuracy"]
+extra = ["weapon_disp", "low_raw"]
+stripe = { field = "low_raw", map = { low = "context" } }
+
+[table.dash_weapons.override.weapon]
+sticky = true
+named = true
+
+[table.dash_weapons.override.kdr]
+grade = [0.7, 1.0, 1.4]
+
+[table.dash_bands]
+columns = ["dlabel", "dduels", "kdr", "hs_kills", "open_rate", "aim_err", "duration"]
+extra = ["low_raw"]
+stripe = { field = "low_raw", map = { low = "context" } }
+
+[table.dash_bands.override.dlabel]
+label = "col_dband"
+
+[table.dash_bands.override.kdr]
+grade = [0.7, 1.0, 1.4]
+
+[table.dash_bands.override.aim_err]
+label = "col_err"
+
+[table.dash_types]
+columns = ["dlabel", "dduels", "kdr", "hs_kills", "open_rate", "dtraded"]
+extra = ["low_raw"]
+stripe = { field = "low_raw", map = { low = "context" } }
+
+[table.dash_types.override.dlabel]
+label = "col_dtype"
+
+[table.dash_types.override.kdr]
+grade = [0.7, 1.0, 1.4]
+
+# Recent matches, newest first: the Matches-page columns plus the per-match rates; a
+# row click opens that match. The date sorts through negative timestamps (newest
+# first on the first click), the score badge is coloured by the result.
+[table.dash_recent]
+columns = [
+  "mmap", "mdate", "mscore", "kda", "rating", "adr", "kast", "hs_kills", "aim_err",
+  "duration",
+]
+extra = ["date_sort", "result_raw", "demo_id", "kda_sort"]
+selectable = true
+max_height = 520
+
+[table.dash_recent.override.aim_err]
+label = "col_preaim"
+
+[table.dash_recent.override.duration]
+label = "col_duel_time"
+
+# 1v1..1v5 of the Dashboard: attempts, wins, the win share
+[table.dash_clutch]
+columns = ["dlabel", "cwa", "cpct"]
+extra = ["catt"]
+max_height = 0
+
+[table.dash_clutch.override.dlabel]
+label = "col_situation"
+
+# the rounds with 1-5 kills and their share of the rounds played
+[table.dash_mk]
+columns = ["dlabel", "mkn", "mkshare"]
+max_height = 0
+
+[table.dash_mk.override.dlabel]
+label = "col_kills_round"

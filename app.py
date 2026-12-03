@@ -120,6 +120,10 @@ def main() -> None:
     on_list = state.PAGE.get() == "matches" and not state.MATCH.get()
     if q is not None and q.active() and not on_list:
         q.cancel()
+    # the Dashboard's recompute queue likewise stops when its page is left
+    sq = st.session_state.get("dsh_queue")
+    if sq is not None and sq.active() and state.PAGE.get() != "dashboard":
+        sq.cancel()
     with st.sidebar:
         views.matches.leave_guard(ctx.t)
     # The page body takes turns between two slots, like the match tabs (see _match):

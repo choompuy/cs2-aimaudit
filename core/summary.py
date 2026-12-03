@@ -15,11 +15,13 @@ from core.model import (
     SAFE_DIST,
     STRICT_DIST,
     Demo,
+    _round_col,
     allowed_speed,
 )
 from core.duels import duels_for
 from core.impact import impact_stats
-from core.openings import _enemy_kill_rows, _round_side_keep, _top_weapon
+from core.openings import _enemy_kill_rows, _round_side_keep, _top_weapon, round_winners
+from core.roundstats import players_facts, rating1
 
 __all__ = ["hitgroup_counts", "hitgroup_damage", "player_summary", "weapon_stats"]
 
@@ -98,6 +100,47 @@ def _player_kd(
         int((duels["killer"] == p_sid).sum()) if len(duels) else 0,
         int((duels["victim"] == p_sid).sum()) if len(duels) else 0,
     )
+
+
+def _damage_by(demo: Demo, keep) -> dict[str, float]:
+    """sid -> enemy gun damage dealt in the kept rounds (the parser keeps gun hurts of
+    enemies only: grenades and team damage are not in demo.hurts)."""
+    h = demo.hurts
+    if h is None or not len(h) or not {"attacker_steamid", "dmg_health"} <= set(h.columns):
+        return {}
+    dmg = pd.to_numeric(h["dmg_health"], errors="coerce").fillna(0.0)
+    if keep is not None:
+        rd = _round_col(h) + 1
+        ok = np.array(
+            [keep(int(r), s) for r, s in zip(rd, h["attacker_steamid"], strict=True)],
+            dtype=bool,
+        )
+        h, dmg = h[ok], dmg[ok]
+    return dmg.groupby(h["attacker_steamid"].astype(str)).sum().to_dict()
+
+
+def _round_cells(fa: dict | None, kills: int, dmg: float | None) -> dict:
+    """The scoreboard's round columns of one player from his round facts (NaN / 0
+    without rounds): assists, ADR, KAST, Rating 1.0, 2K+ rounds, clutches."""
+    n = (fa or {}).get("rounds", 0)
+    if not n:
+        return {
+            "rounds": 0, "assists": 0, "adr": np.nan, "kast": np.nan,
+            "rating": np.nan, "mk_multi": 0, "clutch_won": 0, "clutch_att": 0,
+        }
+    mk = fa["mk"]
+    cl = fa["clutches"].values()
+    rating = rating1(kills, fa["died_rounds"], n, mk[1:6])
+    return {
+        "rounds": n,
+        "assists": int(fa["assists"]),
+        "adr": round(float(dmg or 0.0) / n, 1),
+        "kast": round(fa["kast_rounds"] / n * 100, 1),
+        "rating": np.nan if rating is None else round(rating, 2),
+        "mk_multi": int(sum(mk[2:])),
+        "clutch_won": int(sum(c[1] for c in cl)),
+        "clutch_att": int(sum(c[0] for c in cl)),
+    }
 
 
 class _PlayerFrames(NamedTuple):
@@ -191,15 +234,22 @@ def player_summary(
     strict: float = STRICT_DIST,
     hurts: pd.DataFrame | None = None,
     f: "Filters | None" = None,
+    facts: bool = True,
 ) -> pd.DataFrame:
     """One row per player. Round-structure numbers follow the round range and side of `f`,
-    not the weapon / distance filters."""
+    not the weapon / distance filters. ``facts``: add the scoreboard's round columns
+    (assists, ADR, KAST, Rating, 2K+ rounds, clutches - core.roundstats); False skips
+    that per-round pass where nobody reads them."""
     res = []
     dth = demo.deaths
     have_d = len(dth) and {"attacker_steamid", "user_steamid"} <= set(dth.columns)
     open_rate = impact_stats(demo, f=f).set_index("sid")["open_rate"].to_dict()
     de = _enemy_kill_rows(demo) if have_d else pd.DataFrame()
     keep, kills_by, deaths_by, best_w, died_w = _kd_setup(demo, f, de, have_d)
+    if facts:
+        rkeep = _round_side_keep(demo, f)
+        pf = players_facts(demo, demo.players["sid"], round_winners(demo), rkeep)
+        dmg_by = _damage_by(demo, rkeep)
     for p in demo.players.itertuples():
         fr = _player_frames(
             demo, shots, duels, hurts, p, thr, safe, strict, f.side if f else None
@@ -207,9 +257,10 @@ def player_summary(
         kills, deaths = _player_kd(
             p.sid, demo, duels, have_d, keep, kills_by, deaths_by
         )
-        res.append(
-            _player_row(demo, p, fr, kills, deaths, thr, open_rate, best_w, died_w)
-        )
+        row = _player_row(demo, p, fr, kills, deaths, thr, open_rate, best_w, died_w)
+        if facts:
+            row.update(_round_cells(pf.get(str(p.sid)), kills, dmg_by.get(str(p.sid))))
+        res.append(row)
     return (
         pd.DataFrame(res)
         .sort_values(["kills", "deaths"], ascending=[False, True])

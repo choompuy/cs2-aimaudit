@@ -20,3 +20,4 @@ from core.summary import *  # noqa: F403
 from core.replay import *  # noqa: F403
 from core.checks import *  # noqa: F403
 from core import matchstats  # noqa: F401 - core.matchstats
+from core import aggregate  # noqa: F401 - core.aggregate

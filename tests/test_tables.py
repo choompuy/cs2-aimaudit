@@ -83,10 +83,10 @@ def test_table_schema():
     ), "schema: dangling sort_by rejected"
     # the migrated grids really build through the schema
     for tid, n_basic, n_all in (
-        ("overview", 8, 18),
+        ("overview", 10, 24),
         ("weapons", 10, 10),
         ("duels", 9, 18),
-        ("matches", 9, 9),
+        ("matches", 11, 11),
     ):
         cols = schema.build_cols(tid, t=lambda k, **kw: k)
         cols_all = schema.build_cols(tid, all_columns=True, t=lambda k, **kw: k)

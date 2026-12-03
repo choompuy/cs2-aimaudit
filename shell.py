@@ -39,10 +39,15 @@ def apply_match_url() -> None:
     reload, which is a new session). Afterwards the session is the truth: a page switch
     (the rail's st.page_link) empties the server's copy of the URL but not the address
     bar, so the next click would send the old ?m back and reopen the previous match.
-    No ?m at all (a rail click, Back) means the list."""
+    No ?m at all (a rail click, Back) means the list - except a cross-page handover
+    (go_match_page), which carries its demo id in the session because the page switch
+    clears the URL."""
     m = st.query_params.get("m", "")
     first = not st.session_state.get("_url_match_done")
     st.session_state["_url_match_done"] = True
+    handover = st.session_state.get("_pending_match")
+    if handover:
+        m = handover
     if not m:
         state.MATCH.pop()
         return
@@ -81,6 +86,9 @@ def sync_nav_url() -> None:
         elif k in want and st.query_params.get(k) != want[k]:
             st.query_params[k] = want[k]
     st.session_state["_url_has_m"] = "m" in want
+    # the cross-page handover (go_match_page) lives until a run completes: a rerun
+    # mid-run (the demo's fresh load) skips this sync, and ?m only exists once it ran
+    st.session_state.pop("_pending_match", None)
 
 
 def go_page(page: str) -> None:
@@ -97,6 +105,16 @@ def go_match(demo_id: str, tab: str = "overview") -> None:
     state.DEMO_ID.set(demo_id)
     state.MATCH_TAB.set(tab)
     sync_nav_url()
+
+
+def go_match_page(demo_id: str, tab: str = "overview") -> None:
+    """Open a match from ANOTHER page (the Dashboard's table): go_match plus the page
+    switch, all in one callback. The id also goes into the session as a handover:
+    the page switch empties the URL, and apply_match_url drops an open match when
+    it finds no ?m there."""
+    go_match(demo_id, tab)
+    st.session_state["_pending_match"] = demo_id
+    st.switch_page(_PAGES["matches"])
 
 
 def navigation(ctx, page_fns: dict) -> "st.navigation":

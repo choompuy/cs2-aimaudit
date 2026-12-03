@@ -20,6 +20,7 @@ import sources
 import sources.http
 import sources.inbox
 import sources.steam
+from core.roundstats import rating1
 from sources import model as sm
 from ui.format import map_name
 from views import _shared
@@ -321,6 +322,23 @@ def _stat(row: core.MatchRow, key: str):
     return (row.stats or {}).get(key)
 
 
+def _rating(row: core.MatchRow):
+    """Rating 1.0 of the match from its cached round facts (None without them)."""
+    s = row.stats or {}
+    mk = s.get("mk")
+    if s.get("kills") is None or s.get("died_rounds") is None or not mk:
+        return None
+    r = rating1(s["kills"], s["died_rounds"], s.get("rounds"), mk[1:6])
+    return None if r is None else round(r, 2)
+
+
+def _kast(row: core.MatchRow):
+    """KAST % of the match (None without the round facts)."""
+    s = row.stats or {}
+    n, k = s.get("rounds"), s.get("kast_rounds")
+    return round(k / n * 100, 1) if n and k is not None else None
+
+
 def _kind_disp(kind: str, t) -> str:
     """The Source cell: the match pool (competitive / premier / faceit /
     manual upload) - a kind without its own string still reads sensibly."""
@@ -476,7 +494,9 @@ def _table(t, rows: list[core.MatchRow], empty: str = "") -> None:
         "result_raw": [r.result or "" for r in rows],
         "mkills": [_stat(r, "kills") for r in rows],
         "mdeaths": [_stat(r, "deaths") for r in rows],
-        "mkdr": [_stat(r, "kd") for r in rows],
+        "rating": [_rating(r) for r in rows],
+        "adr": [_stat(r, "adr") for r in rows],
+        "kast": [_kast(r) for r in rows],
         "macc": [_stat(r, "accuracy") for r in rows],
         "msrc": [_kind_disp(r.kind, t) for r in rows],
         "src_raw": [r.kind for r in rows],

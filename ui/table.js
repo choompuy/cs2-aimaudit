@@ -149,7 +149,7 @@ export default function (component) {
     const table = el("table", "aa-t" + (data.tint ? " tint" : "") + (G ? " fixed" : ""));
     // synced tables stack on one page: the same columns get the same widths in
     // every one of them, never sized by their own content
-    if (G) table.style.minWidth = "calc(12rem + " + (data.cols.length - 1) + " * 5.5rem)";
+    if (G) table.style.minWidth = "calc(12rem + " + (data.cols.length - 1) + " * 5rem)";
     const trh = el("tr");
     if (data.chk) {
       // the header checkbox toggles every checkable row at once; the

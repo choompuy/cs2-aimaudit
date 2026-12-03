@@ -23,6 +23,13 @@ def _md(s: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#+\-.!|~<>:$])", r"\\\1", s)
 
 
+def _col(frame, name: str, fill=None):
+    """A summary column as an array (``fill`` everywhere when the summary lacks it)."""
+    if name in frame.columns:
+        return frame[name].to_numpy()
+    return [fill] * len(frame)
+
+
 def _scope_rounds(demo, f) -> set[int] | None:
     """The rounds the Rounds filter keeps (None: all of them)."""
     if f.rounds is None and not f.rounds_set:
@@ -77,21 +84,28 @@ def render(ctx) -> None:
         st.caption(t("ov_scope_note"))
 
     # the two teams for the whole match (not the side of the moment), the T starters
-    # first; each is named after its first player, like team_<captain> on FACEIT
+    # first; each is named after its first player by name, like team_<captain> on
+    # FACEIT. Inside a team (and in the one-table mode) the best Rating comes first:
+    # the table's unsorted order (a third header click returns to it)
     start = summary["sid"].map(lambda s: demo.team_start.get(s, "?"))
     team_order = ["T", "CT"] + sorted(set(start) - {"T", "CT"})
+    rating = (
+        summary["rating"] if "rating" in summary.columns
+        else summary["kd_ratio"]
+    )
+    ov = summary.assign(
+        _team=start,
+        _n=summary["player"].astype(str).str.casefold(),
+        _t=start.map(
+            lambda x: team_order.index(x) if x in team_order else len(team_order)
+        ),
+        _r=rating,
+    )
+    captain = ov.sort_values("_n").groupby("_team", sort=False)["player"].first()
     ov = (
-        summary.assign(
-            _team=start,
-            _n=summary["player"].astype(str).str.casefold(),
-            _t=start.map(
-                lambda x: team_order.index(x) if x in team_order else len(team_order)
-            ),
-        )
-        .sort_values(["_t", "_n"])
+        ov.sort_values(["_r", "kills", "_n"], ascending=[False, False, True], na_position="last")
         .reset_index(drop=True)
     )
-    captain = ov.groupby("_team", sort=False)["player"].first()
     team_name = {k: "team_" + short_name(p, 16) for k, p in captain.items()}
     outcomes = get_round_outcomes(ctx.path, ctx.mtime)
     winners = {n: o["winner"] for n, o in outcomes.items() if o["winner"]}
@@ -108,6 +122,20 @@ def render(ctx) -> None:
         "kdr": ov["kd_ratio"].to_numpy(),
         "kills": ov["kills"].to_numpy(),
         "deaths": ov["deaths"].to_numpy(),
+        # the scoreboard's round columns (core.roundstats; follow Side / Rounds)
+        "rating": _col(ov, "rating"),
+        "assists": _col(ov, "assists"),
+        "adr": _col(ov, "adr"),
+        "kast": _col(ov, "kast"),
+        "mk_multi": _col(ov, "mk_multi"),
+        "clutch_wa": [
+            f"{int(w)}/{int(a)}" if a else "—"
+            for w, a in zip(_col(ov, "clutch_won", 0), _col(ov, "clutch_att", 0), strict=True)
+        ],
+        "clutch_sort": [
+            w / a if a else None
+            for w, a in zip(_col(ov, "clutch_won", 0), _col(ov, "clutch_att", 0), strict=True)
+        ],
         "shots": ov["shots"].to_numpy(),
         "hits": ov["hits"].to_numpy(),
         "accuracy": ov["accuracy"].to_numpy(),

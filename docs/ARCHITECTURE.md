@@ -15,7 +15,7 @@ written here, so the doc and the guardrails stay honest.
 | `filters_ui.py` | URL state (`_URL_KEYS`), presets, callbacks, the one-row filter bar (rounds and weapons in popovers, picked through `ui/chips.py`), the Duels page's kill/death control (`result_control`). |
 | `views/matches.py` | The Matches page: the unified table (filters, Refresh, Add match, row actions, the single / multi download + on-the-spot analysis flow). |
 | `views/_shared.py` | Helpers shared by the pages (`steam_cfg`, `show_error`). |
-| `views/dashboard.py` | The Dashboard stub (cross-match aggregates land in a future `core/aggregate.py`). |
+| `views/dashboard.py` | The Dashboard page: the saved player's cross-match view (filters, summary tiles with deltas, insights, trend, breakdowns, distribution, recent matches, CSV export) - all numbers come from `core/aggregate.py`, the page never parses demos. |
 | `views/settings.py` | The Settings page: language note, analysis sliders (`persist_state="session"`), accounts + Steam helper, Library and storage, privacy + the version / issues line. |
 | `views/overview.py` | Overview page (one grid for both teams). |
 | `views/shooting.py` | Shooting page: Top-3 issues (inline badge severities), graded metric tiles (`_SPEC` norms), hit placement / speed split / risk charts, the weapons grid. |
@@ -24,7 +24,9 @@ written here, so the doc and the guardrails stay honest.
 | `views/map.py` | Map page (`@st.fragment`, radar plot). |
 | `views/extras.py` | Guide page (reference text + metric glossary). |
 | `core/matchlist.py` | The unified match list: provider records + library entries + summaries merged into `MatchRow`s (no Streamlit, no parsing). |
-| `core/matchstats.py` | The per-match summary cache behind the Matches table (compute from a parsed demo, read/write/drop the JSON cache, resolve "me"). |
+| `core/aggregate.py` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights, best/worst) - pandas only, no Streamlit, unit-tested. |
+| `core/matchstats.py` | The per-match summary cache behind the Matches table and the Dashboard (compute from a parsed demo, read/write/drop the JSON cache, resolve "me"). Schema v2 adds the raw counts, per-side / per-weapon blocks and compact duel rows; v3 the round facts of `core/roundstats.py` and the counter-strafe counts. |
+| `core/roundstats.py` | Rating 1.0 (`rating1`) and the per-round facts of a match for one player or every player (`players_facts`, optional round / side filter), overall and per side: KAST rounds, rounds died / won, assists and flash assists, 0-5 kill rounds, 1v1-1v5 clutches (the counts behind Rating 1.0, KAST, clutches and multi-kills). |
 | `core/model.py` | Constants, the `Demo` container, pure helpers (weapons, angles, `wilson_ci`, `rank_in_lobby`). |
 | `core/filters.py` | `Filters`, round halves/pistol rounds, `apply_filters`. |
 | `core/ids.py` | SteamID resolution (`build_id_lookup` / `fix_ids`) and frame normalization (punch, alive, fire-tick speed). |
@@ -35,7 +37,7 @@ written here, so the doc and the guardrails stay honest.
 | `core/duels.py` | `build_duels`, `duels_for`: the shots both duelists fired, aimed at each other, with the first-shot numbers. |
 | `core/openings.py` | Round structure: `round_outcomes` / `round_winners`, `openings_table`, the shared `_enemy_kill_rows` / `_round_side_keep` / `_top_weapon`. |
 | `core/impact.py` | `impact_stats`: openings, trades, multi-kills, assists from the enemy-kill rows. |
-| `core/summary.py` | `player_summary` (overview row, best / died-to weapons), `weapon_stats`, `hitgroup_counts`, `_hurts_of`. |
+| `core/summary.py` | `player_summary` (overview row with the scoreboard's Rating / KAST / ADR / assists / 2K+ / clutches, best / died-to weapons; `facts=False` skips that per-round pass for the cache), `weapon_stats`, `hitgroup_counts`, `_hurts_of`. |
 | `core/replay.py` | `timeline_data`, `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
 | `core/checks.py` | `data_checks`, `debug_report`. |
 | `core/__init__.py` | Facade: star-imports the `__all__` of every submodule. |
@@ -65,6 +67,8 @@ written here, so the doc and the guardrails stay honest.
 | `store/importdata.py` | accounts.json / matches.json: atomic writes, a corrupt file counts as empty. |
 | `state.py` | The `session_state` registry: `Key` objects for the keys shared by 2+ modules, and the match-level mutators (`go_tab`/`leave_match`). |
 | `nativedialog.py` | Native Windows file dialogs (tkinter in a child process): gives the real path a browser upload never reveals. |
+| `downloads.py` | The Matches page's download queue (one background thread, heartbeat-stop). |
+| `aggqueue.py` | The Dashboard's recompute queue: matches without a usable summary are parsed and re-cached on a background thread (one per session, stopped when the page is left). |
 
 Support: `tests/` (pytest: unit tests on synthetic matches, `test_app.py`
 and `test_walk.py` drive the real app under AppTest, `test_static.py` holds
@@ -331,17 +335,18 @@ presses (opening the page reads the cache only); secrets live in
 logs or URLs; anything downloaded from the network is hash- or
 shape-verified before it runs (`boiler-writter.exe` is the precedent).
 
-## Where cross-match aggregates will live (future tabs)
+## Where cross-match aggregates live
 
-Dashboard / Match / duel-map tabs will need aggregates over many demos.
-They will live in a separate module *on top of* `core/` (say
-`core/aggregate.py`), fed by the per-match summaries of
-`core/matchstats.py` (already cached under `data/cache/matchstats/`, keyed
-like the parsed cache: demo id + code version), so an aggregate never
-parses demos either. The library entries already carry `match` (provider,
-match id, map, score) and `analyzed_at`; `MatchRecord.extra` and the
-versioned `matches.json` are the extension points - no schema change
-needed to start. `views/dashboard.py` is the stub that will host it.
+The Dashboard draws its numbers from `core/aggregate.py`, fed by the
+per-match summaries of `core/matchstats.py` (cached under
+`data/cache/matchstats/`, keyed like the parsed cache: demo id + code
+version), so an aggregate never parses demos either. Matches whose
+summary is missing, stale or belongs to another player are recomputed on
+a background thread (`aggqueue.py`, stopped on leaving the page like the
+download queue). `views/dashboard.py` is the page (its tables are the app's own grid -
+`ui/table.py`, columns in `[table.dash_*]` of `ui/tables.toml` - never
+`st.dataframe`); the library entries
+carry `match` (provider, match id, map, score) and `analyzed_at`.
 
 ## How to add a filter
 
