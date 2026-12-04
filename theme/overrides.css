@@ -228,3 +228,37 @@ body {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-sm);
 }
+
+/* ---- Utility tab: the team's grenades as one share bar (views/utility.py) ---- */
+.aa-nades-bar {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: 1.75rem;
+}
+.aa-nades-bar span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 3rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-inverse);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* the kill-feed silhouette, tinted like the count (mask: the icon is white) */
+.aa-nades-bar i {
+  flex: none;
+  height: 1.05rem;
+  background: currentColor;
+  -webkit-mask: var(--ic) center / contain no-repeat;
+  mask: var(--ic) center / contain no-repeat;
+}
+.aa-nade-flash { background: var(--nade-flash); }
+.aa-nade-smoke { background: var(--nade-smoke); }
+.aa-nade-he { background: var(--nade-he); }
+.aa-nade-molotov { background: var(--nade-molotov); }
+.aa-nade-decoy { background: var(--nade-decoy); }

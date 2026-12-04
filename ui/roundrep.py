@@ -310,6 +310,30 @@ def _event_rows(data, pi):
     return shots, kills, hits
 
 
+def _nade_rows(data, pi, radar, two_level):
+    """The round's grenades as JSON rows with player indexes: "fly" [kind, player, ticks,
+    xs, ys, levels] (a level per point, 0 on one-level maps) and "fx" [kind, player,
+    start, end, x, y, level] (smoke, fire, flash, he, decoy)."""
+    import core as _core
+
+    def lv(z):
+        if not two_level:
+            return 0
+        return _core.on_lower_level(z, dict(radar)).astype(int).tolist()
+
+    nd = data.get("nades") or {}
+    fly = [
+        [str(k), pi(s), [int(v) for v in ts], [int(v) for v in xs], [int(v) for v in ys], lv(zs)]
+        for k, s, ts, xs, ys, zs in nd.get("fly") or ()
+    ]
+    fx = []
+    for k, s, a, b, x, y, z in nd.get("fx") or ():
+        lvl = lv([z])
+        fx.append([str(k), pi(s), int(a), int(b), round(float(x)), round(float(y)),
+                   lvl[0] if isinstance(lvl, list) else 0])
+    return {"fly": fly, "fx": fx}
+
+
 def _sel_and_at(sel, at, du, t0, t1):
     """The preselected duel index (-1 = none) and the start tick: a duel
     selection without an explicit start locks the timeline to its window."""
@@ -411,6 +435,7 @@ def round_payload(
     bomb_src = bombs if bombs is not None else ((data.get("info") or {}).get("bomb") or [])
     bomb = _bomb_rows(bomb_src, _pi, m.t0, m.t1)
 
+    nades = _nade_rows(data, _pi, radar, bool(radar and radar.get("lower")))
     rp = _radar_payload(radar) if radar else None
     gb = _grid_bounds(m.xall, m.yall) if rp is None and m.xall else None
 
@@ -429,6 +454,9 @@ def round_payload(
         "rounds": rd,
         "out": out,
         "bomb": bomb,
+        "nades": nades,
+        # the round's length (s) for the clock over the map; None = unknown
+        "rt": int(data["round_s"]) if data.get("round_s") else None,
         "thr": None if thr is None else float(thr),
         "sel": sel_i,
         "at": at_t,

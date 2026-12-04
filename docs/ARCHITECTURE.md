@@ -12,12 +12,13 @@ written here, so the doc and the guardrails stay honest.
 | `app.py` | Entry point only: page config, theme injection, the `st.Page` bodies (`_PAGE_FNS`) handed to `shell.navigation`, and `_match` - the only pipeline that loads a demo. |
 | `context.py` | Cached `core` calls (`get_demo`, `get_shots`, `get_duels`, `get_timeline`, `get_round_replay`) and the `Ctx` dataclass every page renders from. |
 | `shell.py` | App shell: `st.navigation` + the `st.page_link` rail + the language box (`navigation`), the URL state (`?m=&tab=`), `go_page`/`go_match`, demo loading, the match header (`map · score`, the demo info popover), the player row (incl. the identity menu), the ask card / remember logic, the library panel. |
-| `filters_ui.py` | URL state (`_URL_KEYS`), presets, callbacks, the one-row filter bar (rounds and weapons in popovers, picked through `ui/chips.py`), the Duels page's kill/death control (`result_control`). |
+| `filters_ui.py` | URL state (`_URL_KEYS`), presets, callbacks, the one-row filter bar (rounds and weapons in popovers, picked through `ui/chips.py`; per tab: none on Shooting / 2D replay, only Rounds and Side on Utility - `_UNFILTERED`, `_NO_GUN_FILTERS`, a hidden filter is not applied and stays stored), the Duels page's kill/death control (`result_control`). |
 | `views/matches.py` | The Matches page: the unified table (filters, Refresh, Add match, row actions, the single / multi download + on-the-spot analysis flow). |
 | `views/_shared.py` | Helpers shared by the pages (`steam_cfg`, `show_error`). |
 | `views/dashboard.py` | The Dashboard page: the saved player's cross-match view (filters, summary tiles with deltas, insights, trend, breakdowns, distribution, recent matches, CSV export) - all numbers come from `core/aggregate.py`, the page never parses demos. |
 | `views/settings.py` | The Settings page: language note, analysis sliders (`persist_state="session"`), accounts + Steam helper, Library and storage, privacy + the version / issues line. |
 | `views/overview.py` | Overview page (one grid for both teams). |
+| `views/utility.py` | Utility page (per team: a share bar of the grenade kinds and a `utility` grid). |
 | `views/shooting.py` | Shooting page: Top-3 issues (inline badge severities), graded metric tiles (`_SPEC` norms), hit placement / speed split / risk charts, the weapons grid. |
 | `views/duels.py` | Duels page: the duels grid; a row opens that duel in the 2D replay (`handover` -> `state.open_in_replay`). |
 | `views/replay.py` | The 2D replay page (`@st.fragment`); its duel panel is where a duel is read (speed, aim error, key lanes). |
@@ -26,19 +27,21 @@ written here, so the doc and the guardrails stay honest.
 | `core/matchlist.py` | The unified match list: provider records + library entries + summaries merged into `MatchRow`s (no Streamlit, no parsing). |
 | `core/aggregate.py` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights, best/worst) - pandas only, no Streamlit, unit-tested. |
 | `core/matchstats.py` | The per-match summary cache behind the Matches table and the Dashboard (compute from a parsed demo, read/write/drop the JSON cache, resolve "me"). Schema v2 adds the raw counts, per-side / per-weapon blocks and compact duel rows; v3 the round facts of `core/roundstats.py` and the counter-strafe counts. |
+| `core/nades.py` | The utility frames `load_demo` builds into `Demo.nades / blinds / util_hurts / held`: grenade throws by kind, `player_blind` rows, grenade / fire damage, the grenades carried at each death (inventory a tick before; `None` when the parser cannot read it). |
+| `core/utility.py` | `utility_table`: per-player grenade numbers (throws, enemies / teammates flashed, blind time, flash assists, HE / fire damage, unused utility) under the round / side filter. |
 | `core/roundstats.py` | Rating 1.0 (`rating1`) and the per-round facts of a match for one player or every player (`players_facts`, optional round / side filter), overall and per side: KAST rounds, rounds died / won, assists and flash assists, 0-5 kill rounds, 1v1-1v5 clutches (the counts behind Rating 1.0, KAST, clutches and multi-kills). |
 | `core/model.py` | Constants, the `Demo` container, pure helpers (weapons, angles, `wilson_ci`, `rank_in_lobby`). |
 | `core/filters.py` | `Filters`, round halves/pistol rounds, `apply_filters`. |
 | `core/ids.py` | SteamID resolution (`build_id_lookup` / `fix_ids`) and frame normalization (punch, alive, fire-tick speed). |
 | `core/unpack.py` | Compressed demos: `.bz2` / `.gz` / `.zip` / `.zst` stream-decompression into `cache/unpacked`, `.part` safety, ValueError contract. |
-| `core/phases.py` | The parse phases `load_demo` walks through (players, events, warmup / knife / restart exclusion, tick table, mouse, totals, round windows). |
+| `core/phases.py` | The parse phases `load_demo` walks through (players, events, warmup / knife / restart exclusion, grenade throws / damage split off the gun events, `player_blind`, tick table, mouse, totals, round windows). |
 | `core/loader.py` | `load_demo` orchestration + `PARSE_VERSION` (hash of the core package), `state.json`, per-round sides, the parsed-demo cache. |
 | `core/shots.py` | `shots_table` (one row per gun shot: speed, dist, state, hit), `hurts_table` (the hits with their round, side and the dist of their shot, for the filters) + `add_stop_quality` / `add_risk`. |
 | `core/duels.py` | `build_duels`, `duels_for`: the shots both duelists fired, aimed at each other, with the first-shot numbers. |
 | `core/openings.py` | Round structure: `round_outcomes` / `round_winners`, `openings_table`, the shared `_enemy_kill_rows` / `_round_side_keep` / `_top_weapon`. |
 | `core/impact.py` | `impact_stats`: openings, trades, multi-kills, assists from the enemy-kill rows. |
 | `core/summary.py` | `player_summary` (overview row with the scoreboard's Rating / KAST / ADR / assists / 2K+ / clutches, best / died-to weapons; `facts=False` skips that per-round pass for the cache), `weapon_stats`, `hitgroup_counts`, `_hurts_of`. |
-| `core/replay.py` | `timeline_data`, `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
+| `core/replay.py` | `timeline_data`, `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns and the round's grenades: flights from `parse_grenades` cut where they went off, smoke / fire / flash / HE / decoy effects from the detonate events; parsed once per demo file in `_nade_memo`; the round's length `round_s` from the game rules' `m_iRoundTime`, read in the same tick parse - the clock over the map), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
 | `core/checks.py` | `data_checks`, `debug_report`. |
 | `core/__init__.py` | Facade: star-imports the `__all__` of every submodule. |
 | `ui/table.py` + `.js` / `.css` | The universal grid renderer: `Col`, `table_payload` (num / text / badge / icon cells + the checkbox column), `data_table` (custom component). |

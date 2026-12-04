@@ -44,6 +44,8 @@ def _replay_labels(t, data: dict) -> dict:
         "smoke_kill": t("icon_smoke_kill"),
         "flashed_kill": t("icon_flashed_kill"),
         **{f"k_{k}": t(f"k_{k}") for k in (data.get("keys") or [])},
+        # the grenades in the legend (the Utility tab's names)
+        **{f"n_{k}": t(f"ut_kind_{k}") for k in ("flash", "smoke", "he", "molotov", "decoy")},
     }
 
 

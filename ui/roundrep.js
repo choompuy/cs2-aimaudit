@@ -429,8 +429,13 @@ export default function (component) {
   const bm = el("div", "rr-bm"), bmAt = [], clock = [];
   const addBm = (tick, glyph, title, iconKey) => {
     if (tick == null || tick < d.t0 || tick > d.t1) return;
+    // the end of the round on its defuse / explosion: one icon, both titles
+    const same = [...bm.children].find((e) => e.dataset.k === iconKey && Math.abs(+e.dataset.at - pct(tick)) < 0.01);
+    if (same) { same.title += " · " + title; return; }
     const m = el("span", "rr-bmk");
-    const ic = iconKey ? iconEl(iconKey, title, 17) : null;
+    m.dataset.k = iconKey || "";
+    m.dataset.at = pct(tick);
+    const ic = iconKey ? iconEl(iconKey, title, 14) : null;
     if (ic) m.appendChild(ic);
     else if (glyph) m.textContent = glyph;
     else return;
@@ -1308,9 +1313,11 @@ export default function (component) {
   };
   if (d.radar) { loadImg(d.radar.png, 0); if (twoPanels) loadImg(d.radar.lo, 1); }
   let W = 600, H = 420, panels = [], lvl = [], lastW = 0, lastBW = 0, lastVH = 0, lastAbove = -1, lastUnder = -1;
-  // below this width of the whole player the side panels stop floating over the
-  // map and stack under it (the overlays would cover most of a narrow map)
-  const NARROW_W = 900;
+  // below this width of the whole player everything but the panels gets smaller
+  // (fonts, the controls, the timeline, the round chips) and the panels narrower:
+  // they stay beside the map; only a phone-sized player stacks them under it
+  const CMP_W = 1100;
+  const NARROW_W = 600;
 
   // how far the player starts from the top of the page (not of the viewport: a
   // scrolled page must not give a taller map). Streamlit scrolls its stMain block.
@@ -1327,6 +1334,7 @@ export default function (component) {
     const bw = box.getBoundingClientRect().width;
     lastBW = bw;
     box.classList.toggle("narrow", bw > 0 && bw < NARROW_W);
+    box.classList.toggle("cmp", bw > 0 && bw < CMP_W);
     const r = wrap.getBoundingClientRect();
     W = Math.max(240, r.width);
     lastW = W;
@@ -1341,7 +1349,8 @@ export default function (component) {
     const above = aboveOf();
     lastAbove = above; lastUnder = under;
     const cap = Math.max(360, Math.min(900, vh - under - above - 40));
-    H = Math.max(300, Math.min(cap, Math.round(W * (narrow ? 0.85 : 0.62))));
+    const cmp = box.classList.contains("cmp");
+    H = Math.max(300, Math.min(cap, Math.round(W * (narrow ? 0.85 : cmp ? 0.75 : 0.62))));
     // full screen: everything the controls leave
     clearClock();
     if (isFull()) H = Math.max(300, vh - ctl.offsetHeight - tl.offsetHeight - roundsEl.offsetHeight - 24);
@@ -1361,6 +1370,8 @@ export default function (component) {
     let x1 = W - (narrow || !S.dpanel ? 0 : right.offsetWidth || 0);
     const lack = Math.min(W, 360) - (x1 - x0);
     if (lack > 0) { x0 = Math.max(0, x0 - lack / 2); x1 = Math.min(W, x1 + lack / 2); }
+    // the round clock: on top, in the middle of the map's free space
+    hud.style.left = Math.round((narrow ? W / 2 : ((S.panel ? left.offsetWidth || 0 : 0) + W - (S.dpanel ? right.offsetWidth || 0 : 0)) / 2)) + "px";
     if (d.radar) {
       const n = twoPanels ? 2 : 1;
       const aw = x1 - x0, size = d.radar.size, pad = 14, top = n > 1 ? 24 : 0;
@@ -1635,6 +1646,102 @@ export default function (component) {
     c.closePath();
   }
 
+  // ---------- grenades: the flights, then what they did where they landed --------
+  // Every grenade is in the colour of its thrower's side (as his tracers), with the
+  // kill-feed icon of the kind on it: a smoke or a fire shows its icon in the
+  // middle of the area for as long as it lasts, a flying grenade is its icon.
+  const ND = d.nades || { fly: [], fx: [] };
+  const nadeCol = (pi) => sideCol(sideOf(pi));
+  // the icon of a kind; the fire of a CT is an incendiary
+  const NADE_IC = { flash: "flashbang", smoke: "smokegrenade", he: "hegrenade", molotov: "molotov", decoy: "decoy" };
+  const nadeIcon = (kind, pi) => {
+    if (kind === "fire" || kind === "molotov") return sideOf(pi) === "CT" && IC.incgrenade ? "incgrenade" : "molotov";
+    return NADE_IC[kind];
+  };
+  // world units: the smoke cloud, the area a fire covers (it spreads unevenly: a
+  // disc is the usual picture), how far an HE reaches and a flash's pop
+  const NADE_R = { smoke: 144, fire: 120, he: 220, flash: 90, decoy: 28 };
+  const NADE_TRAIL_S = 0.8;  // the line behind a flying grenade
+  // a grenade of a hidden player (the eye) is hidden with him
+  const nadeShown = (pi) => pi < 0 || visible(P[pi]);
+  const pxLen = (lvl, x, y, r) => Math.abs(toPx(lvl, x + r, y)[0] - toPx(lvl, x, y)[0]);
+  const disc = (q, r) => { ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(1, r), 0, 2 * Math.PI); };
+  // the icon on the map: big enough to read, never wider than the area it marks
+  const nadeIconH = (R) => Math.round(Math.max(16, Math.min(26, 1.1 * R)));
+  function nadeMark(kind, pi, q, h, col) {
+    // the icon, or a dot when the icon set is missing
+    if (drawIcon(nadeIcon(kind, pi), q[0], q[1], col, h)) return;
+    const a = ctx.globalAlpha;
+    disc(q, 3.5);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.strokeStyle = C.bg; ctx.lineWidth = 1.5; ctx.globalAlpha = a; ctx.stroke();
+  }
+  function drawNadeFx() {
+    for (const f of ND.fx) {
+      const kind = f[0], pi = f[1], a = f[2], b = f[3];
+      if (t < a || t > b || !nadeShown(pi)) continue;
+      const q = toPx(f[6], f[4], f[5]);
+      const R = pxLen(f[6], f[4], f[5], NADE_R[kind] || 60);
+      const col = nadeCol(pi);
+      const age = (t - a) / d.tr, left = (b - t) / d.tr;
+      ctx.lineWidth = 1.5;
+      let k = 1;
+      if (kind === "smoke" || kind === "fire") {
+        // blooms, holds, thins out at the end
+        k = Math.max(0, Math.min(1, age / (kind === "smoke" ? 0.8 : 0.4), left / 1.2));
+        disc(q, R);
+        ctx.fillStyle = col; ctx.globalAlpha = (kind === "smoke" ? 0.3 : 0.24) * k; ctx.fill();
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.9 * k;
+        if (kind === "fire") { ctx.lineWidth = 2; ctx.setLineDash([5, 3]); }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = k;
+        nadeMark(kind, pi, q, nadeIconH(R), col);
+      } else if (kind === "decoy") {
+        disc(q, R * (1 + 0.25 * Math.sin(age * 9)));
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.8; ctx.stroke();
+        ctx.globalAlpha = 1;
+        nadeMark(kind, pi, q, 13, col);
+      } else {
+        // flash / HE: a ring going out and fading, the icon where it went off
+        k = (t - a) / Math.max(1, b - a);
+        disc(q, R * (0.25 + 0.75 * k));
+        if (kind === "flash") { ctx.fillStyle = col; ctx.globalAlpha = 0.3 * (1 - k); ctx.fill(); }
+        ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.globalAlpha = 1 - k; ctx.stroke();
+        ctx.globalAlpha = Math.min(1, 2 * (1 - k));
+        nadeMark(kind, pi, q, 18, col);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawNadeFlights() {
+    for (const f of ND.fly) {
+      const kind = f[0], pi = f[1], ts = f[2], xs = f[3], ys = f[4], lv = f[5], n = ts.length;
+      if (n < 2 || t < ts[0] || t > ts[n - 1] || !nadeShown(pi)) continue;
+      let i = 0;
+      while (i < n - 2 && ts[i + 1] <= t) i++;
+      const u = Math.min(1, (t - ts[i]) / Math.max(1, ts[i + 1] - ts[i]));
+      const lvl = (j) => (Array.isArray(lv) ? lv[j] : lv) || 0;
+      const col = nadeCol(pi);
+      const now = toPx(lvl(i), xs[i] + (xs[i + 1] - xs[i]) * u, ys[i] + (ys[i + 1] - ys[i]) * u);
+      const from = t - NADE_TRAIL_S * d.tr;
+      ctx.beginPath();
+      let on = false;
+      for (let j = 0; j <= i; j++) {
+        if (ts[j] < from) continue;
+        const q = toPx(lvl(j), xs[j], ys[j]);
+        if (on) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+        on = true;
+      }
+      if (on) {
+        ctx.lineTo(now[0], now[1]);
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      nadeMark(kind, pi, now, 15, col);
+    }
+  }
+
   function drawTracers() {
     const fade = 0.22 * d.tr;
     for (const sh of d.shots) {
@@ -1882,6 +1989,13 @@ export default function (component) {
     i.style.background = col; s.append(i, " " + text);
     return s;
   };
+  // a grenade in the legend: its icon (the colour is the thrower's side)
+  const nadeLeg = (k) => {
+    const s = el("span");
+    const ic = iconEl(NADE_IC[k], lab["n_" + k] || k, 14, C.text2);
+    s.append(ic || document.createTextNode("●"), document.createTextNode(" " + (lab["n_" + k] || k)));
+    return s;
+  };
   const deadLeg = el("span");
   deadLeg.append(iconEl("skull", lab.dead || "dead", 14) || document.createTextNode("\u2715 "), document.createTextNode(" " + (lab.dead || "dead")));
   leg.append(
@@ -1891,6 +2005,7 @@ export default function (component) {
     el("span", null, "\u2726 " + (lab.hit || "hit")),
     mark("rr-legline", C.ct, lab.leg_ct || "CT kill"),
     mark("rr-legline", C.t, lab.leg_t || "T kill"),
+    ...["smoke", "molotov", "flash", "he"].map((k) => nadeLeg(k)),
   );
   const help = el("details", "rr-help");
   help.append(el("summary", null, lab.howto_title || "?"), leg);
@@ -1940,12 +2055,192 @@ export default function (component) {
     if (builtSel !== sel) { builtSel = sel; buildDuelPanel(); }
   }
 
+  // ---------- the round clock over the map: the time left, then the bomb ----------
+  // Like the game's own, numbers and icons only: the round's time left (red in the
+  // last 10 s; the freeze counts down first, grey); while a T plants, his time left
+  // under it; once the bomb is down, the time to the explosion in red; while a CT
+  // defuses, his time left under it (the kit icon when he has one: 5 s, else 10 s;
+  // red when it ends after the explosion); then how the round ended.
+  const RT = typeof d.rt === "number" && d.rt > 0 ? d.rt : null;
+  const C4_S = 40;      // mp_c4timer: the same in every official mode
+  const PLANT_S = 3.2;  // arming the bomb, when the demo does not show it ended
+  const bev = (kind) => (d.bomb || []).filter((b) => b[1] === kind);
+  const plantT = bev("plant").length ? bev("plant")[0][0] : null;
+  const planter = plantT != null ? bev("plant")[0][2] : -1;
+  const boomT = bev("boom").length ? bev("boom")[0][0] : null;
+  const defT = bev("defuse").length ? bev("defuse")[0][0] : null;
+  // the explosion: when it happened, else when it would have
+  const blowT = boomT != null ? boomT : plantT != null ? plantT + C4_S * d.tr : null;
+  const defStarts = bev("defuse_start");
+  const plantStarts = bev("plant_start");
+  const hud = el("div", "rr-hud");
+  const hudMain = el("div", "rr-hud-m");
+  const hudIco = el("span", "rr-hud-i");
+  const hudT = el("b", "rr-hud-t");
+  const hudSub = el("span", "rr-hud-s");
+  hudMain.append(hudIco, hudT, hudSub);
+  const hudBar = el("div", "rr-hud-bar");
+  const hudFill = el("i");
+  hudBar.appendChild(hudFill);
+  // one row under the clock: who plants / defuses, his icon, his time left
+  const hudDef = el("div", "rr-hud-d");
+  const hudDefIco = el("span", "rr-hud-i");
+  const hudDefTxt = el("span", "rr-hud-dn");
+  const hudDefT = el("b", "rr-hud-t");
+  const hudDefBar = el("div", "rr-hud-bar");
+  const hudDefFill = el("i");
+  hudDefBar.appendChild(hudDefFill);
+  hudDef.append(hudDefIco, hudDefTxt, hudDefT, hudDefBar);
+  hud.append(hudMain, hudBar, hudDef);
+  wrap.appendChild(hud);
+  const secTxt = (x) => (x < 10 ? Math.max(0, x).toFixed(1) : fmtT(x));
+  let hudIcoKey = null, hudDefIcoKey = null;
+  const setIco = (slot, key, cur, color) => {
+    if (key === cur) { if (slot.firstChild) slot.firstChild.style.setProperty("--icol", color); return key; }
+    slot.replaceChildren();
+    const ic = key ? iconEl(key, null, 16, color) : null;
+    if (ic) slot.appendChild(ic);
+    slot.hidden = !ic;
+    return key;
+  };
+  // the defuse going on at t: [start tick, player index, seconds it takes] or null
+  function defuseAt() {
+    for (let i = defStarts.length - 1; i >= 0; i--) {
+      const a = defStarts[i][0], pi = defStarts[i][2];  // [tick, kind, player]
+      if (a > t) continue;
+      const p = pi >= 0 ? P[pi] : null;
+      const need = p && valAt(p.kit, a, 0) === 1 ? 5 : 10;
+      if (defT != null && t >= defT) return null;
+      // still on it: the defusing flag when the demo has it, else the time it takes
+      const on = p && p.dg ? valAt(p.dg, t, 0) === 1 : (t - a) / d.tr <= need;
+      return on && (t - a) / d.tr <= need + 0.5 ? [a, pi, need] : null;
+    }
+    return null;
+  }
+  // the plant going on at t: [start tick, player index, seconds it takes] or null.
+  // One that ended in the plant takes as long as it did; one given up ends when
+  // he dies or puts the bomb away
+  function plantingAt() {
+    if (plantT != null && t >= plantT) return null;
+    for (let i = plantStarts.length - 1; i >= 0; i--) {
+      const a = plantStarts[i][0], pi = plantStarts[i][2];
+      if (a > t) continue;
+      const done = plantT != null && plantT >= a && (plantT - a) / d.tr <= 6;
+      const need = done ? (plantT - a) / d.tr : PLANT_S;
+      if ((t - a) / d.tr > need) return null;
+      const p = pi >= 0 ? P[pi] : null;
+      if (p && !done) {
+        const s = state(p, t);
+        if ((s && !s.al) || (p.w && p.w.length && weaponAt(p, t) !== "c4")) return null;
+      }
+      return [a, pi, need];
+    }
+    return null;
+  }
+  function updateHud() {
+    const ended = d.out && d.out.end != null && t >= d.out.end;
+    let key = null, txt = "", sub = "", col = "", frac = -1, barCol = "";
+    if (defT != null && t >= defT) {
+      // defused: how much time the bomb had left
+      key = "defuse"; txt = blowT != null ? secTxt((blowT - defT) / d.tr) : ""; col = C.ct;
+    } else if (boomT != null && t >= boomT) {
+      key = "bomb_explode"; txt = ""; col = C.bad;
+    } else if (plantT != null && t >= plantT && blowT != null) {
+      const left = (blowT - t) / d.tr;
+      key = "bomb"; txt = secTxt(left); col = C.bad;
+      frac = left / Math.max(1, (blowT - plantT) / d.tr); barCol = C.bad;
+    } else if (t < (d.start != null ? d.start : T0)) {
+      txt = fmtT(((d.start != null ? d.start : T0) - t) / d.tr + 0.999); col = C.text2;
+    } else if (RT) {
+      const left = RT - (Math.min(t, ended ? d.out.end : t) - T0) / d.tr;
+      txt = fmtT(Math.max(0, left) + 0.999); col = left <= 10 ? C.bad : "";
+    } else {
+      txt = fmtT((t - T0) / d.tr);
+    }
+    if (ended && d.out.win) sub = d.out.win === "CT" ? (lab.won_ct || "CT") : (lab.won_t || "T");
+    hudIcoKey = setIco(hudIco, key, hudIcoKey, col || C.text);
+    hudT.textContent = txt;
+    hudT.hidden = !txt;
+    hudT.style.color = col || "";
+    hudSub.textContent = sub;
+    hudSub.hidden = !sub;
+    hudSub.style.color = ended && d.out.win ? sideCol(d.out.win) : "";
+    hudBar.hidden = frac < 0;
+    if (frac >= 0) { hudFill.style.width = (Math.max(0, Math.min(1, frac)) * 100) + "%"; hudFill.style.background = barCol; }
+    // under the clock: a plant before the bomb is down, a defuse between the plant
+    // and the explosion (never after it)
+    const pl = plantingAt();
+    const df = !pl && plantT != null && t >= plantT && (blowT == null || t < blowT) ? defuseAt() : null;
+    const row = pl || df;
+    hudDef.hidden = !row;
+    hudDef.classList.toggle("pl", !!pl);
+    if (row) {
+      const [a, pi, need] = row;
+      const left = need - (t - a) / d.tr;
+      const late = !!df && blowT != null && a + need * d.tr > blowT;
+      const rc = pl ? C.t : late ? C.bad : C.ct;
+      // planting: the bomb; defusing: the kit when he has one (none: 10 s)
+      hudDefIcoKey = setIco(hudDefIco, pl ? "c4" : need === 5 ? "defuse" : null, hudDefIcoKey, rc);
+      hudDefTxt.textContent = pi >= 0 && P[pi] ? P[pi].name : "?";
+      hudDefT.textContent = secTxt(left);
+      hudDefT.style.color = rc;
+      hudDefFill.style.width = (Math.max(0, Math.min(1, left / need)) * 100) + "%";
+      hudDefFill.style.background = rc;
+    }
+  }
+
+  // ---------- the bomb on the map: where it was planted, red while it ticks ----------
+  let bombAt;  // {x, y, lvl} of the planter at the plant; null when unknown
+  const bombPos = () => {
+    if (bombAt !== undefined) return bombAt;
+    const s = planter >= 0 && P[planter] ? state(P[planter], plantT) : null;
+    bombAt = s && s.x != null && s.y != null ? s : null;
+    return bombAt;
+  };
+  function drawBomb() {
+    if (plantT == null || t < plantT || !bombPos()) return;
+    const b = bombAt, q = toPx(b.lvl, b.x, b.y);
+    if (boomT != null && t >= boomT) {
+      // the blast: a red flash going out, then the mark of it
+      const k = Math.min(1, (t - boomT) / (1.2 * d.tr));
+      if (k < 1) {
+        disc(q, pxLen(b.lvl, b.x, b.y, 500) * (0.15 + 0.85 * k));
+        ctx.fillStyle = C.bad; ctx.globalAlpha = 0.35 * (1 - k); ctx.fill();
+        ctx.strokeStyle = C.bad; ctx.lineWidth = 2.5; ctx.globalAlpha = 1 - k; ctx.stroke();
+      }
+      ctx.globalAlpha = 0.85;
+      if (!drawIcon("bomb_explode", q[0], q[1], C.bad, 18)) { disc(q, 5); ctx.fillStyle = C.bad; ctx.fill(); }
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (defT != null && t >= defT) {
+      ctx.globalAlpha = 0.85;
+      if (!drawIcon("bomb", q[0], q[1], C.ct, 16)) { disc(q, 5); ctx.fillStyle = C.ct; ctx.fill(); }
+      ctx.globalAlpha = 1;
+      return;
+    }
+    // ticking: a red ring beats like the bomb does, faster as the time runs out
+    const left = blowT != null ? Math.max(0, (blowT - t) / d.tr) : C4_S;
+    const per = left > 20 ? 1 : left > 10 ? 0.5 : left > 5 ? 0.3 : 0.15;
+    const ph = (((t - plantT) / d.tr) % per) / per;
+    disc(q, 9 + 9 * ph);
+    ctx.strokeStyle = C.bad; ctx.lineWidth = 2; ctx.globalAlpha = 0.9 * (1 - ph); ctx.stroke();
+    disc(q, 10);
+    ctx.fillStyle = C.bad; ctx.globalAlpha = 0.22; ctx.fill();
+    ctx.globalAlpha = 1;
+    if (!drawIcon("bomb", q[0], q[1], C.bad, 16)) { disc(q, 5); ctx.fillStyle = C.bad; ctx.fill(); }
+  }
+
   function draw() {
     drawBg();
+    drawNadeFx();  // under the players: a smoke must not hide who stands in it
+    drawBomb();
     drawTracers();
+    drawNadeFlights();
     drawPlayers();
     drawImpacts();
     drawDuelPanel();
+    updateHud();
     updateLeft();
     cardEls.forEach((c, i) => c.classList.toggle("up", !!(d.duels[i] && d.duels[i].b > t)));
     timeNow.textContent = fmtT((t - T0) / d.tr);

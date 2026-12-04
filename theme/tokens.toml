@@ -116,6 +116,13 @@ chart-3 = "blue-400"
 chart-4 = "teal-400"
 chart-5 = "yellow-400"
 chart-6 = "grey-400"
+# the grenade kinds (Utility tab): flash bright, smoke cool, HE green like its body,
+# fire hot, decoy context; always with the kind's name or count next to it
+nade-flash = "yellow-400"
+nade-smoke = "blue-400"
+nade-he = "teal-400"
+nade-molotov = "orange-400"
+nade-decoy = "grey-400"
 chart-grid = "border-subtle"
 chart-axis = "text-secondary"
 

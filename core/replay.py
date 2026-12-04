@@ -283,23 +283,31 @@ ECONOMY_PROPS = [
     "inventory",
     "is_defusing",
 ]
+# the round's length in seconds (mp_roundtime: 1:55 in competitive), a game-rules prop
+# that rides on every player row of the same parse
+ROUND_TIME_PROP = "CCSGameRulesProxy.CCSGameRules.m_iRoundTime"
 
 
 def _round_frames(parser, lo: int, hi: int, max_samples: int):
     """Every player's frames on the uniform grid (<= max_samples points,
-    the UI interpolates): {sid: df}, the grid step and the key columns."""
+    the UI interpolates): {sid: df}, the grid step, the key columns and the round's
+    length in seconds (None when the parser cannot read it)."""
     step = max(1, -(-(hi - lo + 1) // max_samples))
     grid = list(range(lo, hi + 1, step))
+    full = (
+        POS
+        + BTN_NAMED
+        + ["buttons"]
+        + STATE_KEY_PROPS
+        + ALIVE_PROPS
+        + ["health", "active_weapon_name", "flash_duration"]
+        + ECONOMY_PROPS
+    )
     df = _parse_ticks_tiered(
         parser,
         (
-            POS
-            + BTN_NAMED
-            + ["buttons"]
-            + STATE_KEY_PROPS
-            + ALIVE_PROPS
-            + ["health", "active_weapon_name", "flash_duration"]
-            + ECONOMY_PROPS,
+            full + [ROUND_TIME_PROP],
+            full,
             POS
             + BTN_NAMED
             + ["buttons"]
@@ -327,12 +335,18 @@ def _round_frames(parser, lo: int, hi: int, max_samples: int):
         name_to_sid,
     )
     df = _norm_alive(_decode_buttons(df))
+    round_s = None
+    if ROUND_TIME_PROP in df.columns:
+        rt = pd.to_numeric(df.pop(ROUND_TIME_PROP), errors="coerce").dropna()
+        rt = rt[rt > 0]
+        if len(rt):
+            round_s = int(rt.mode().iloc[0])
     frames: dict[str, pd.DataFrame] = {}
     for sid, d in df.groupby("steamid", sort=False):
         frames[str(sid)] = (
             d.drop_duplicates("tick").sort_values("tick").reset_index(drop=True)
         )
-    return frames, int(step), [k for k in BUTTONS if k in df.columns]
+    return frames, int(step), [k for k in BUTTONS if k in df.columns], round_s
 
 
 def _round_events(demo: Demo, lo: int, hi: int):
@@ -408,6 +422,145 @@ def _replay_span(demo, round_no, windows, lo, hi, tickrate) -> tuple[int, int]:
     return t0, min(hi, t1)
 
 
+# ---- grenades on the replay: the flights (parse_grenades: the projectile entity's
+# position on every tick) and what they did where they landed (the *_detonate /
+# startburn events, ended by *_expired / inferno_expire)
+_NADE_PROJECTILE = {
+    "CFlashbangProjectile": "flash",
+    "CSmokeGrenadeProjectile": "smoke",
+    "CHEGrenadeProjectile": "he",
+    "CMolotovProjectile": "molotov",  # the incendiary flies as one too
+    "CDecoyProjectile": "decoy",
+}
+# effect kind: (start event, end event or None, seconds when the end is missing)
+_NADE_FX = {
+    "smoke": ("smokegrenade_detonate", "smokegrenade_expired", 20.0),
+    "fire": ("inferno_startburn", "inferno_expire", 7.0),
+    "flash": ("flashbang_detonate", None, 0.5),
+    "he": ("hegrenade_detonate", None, 0.6),
+    "decoy": ("decoy_started", "decoy_detonate", 15.0),
+}
+# the effect of a flying kind (_NADE_PROJECTILE -> _NADE_FX)
+_FLY_FX = {"flash": "flash", "smoke": "smoke", "he": "he", "molotov": "fire", "decoy": "decoy"}
+# a flight point every NADE_STEP ticks (the browser interpolates between them)
+NADE_STEP = 4
+_nade_memo: dict = {}
+
+
+def _sid_col(df: pd.DataFrame, col: str, flookup, name_to_sid) -> pd.Series:
+    names = df["name"] if "name" in df.columns else (
+        df["user_name"] if "user_name" in df.columns else None
+    )
+    return fix_ids(df[col], flookup, names, name_to_sid).astype(str)
+
+
+def _match_nades(path: str, tickrate: int) -> tuple[pd.DataFrame, list]:
+    """(the projectile positions, the effects) of the whole match, parsed once per demo
+    file: parse_grenades reads the whole demo (about a second and a half), so every
+    round of the replay shares one pass. Empty when the parser cannot read them."""
+    try:
+        key = (os.path.realpath(path), os.path.getmtime(path))
+    except OSError:
+        key = (str(path), None)
+    if key in _nade_memo:
+        return _nade_memo[key]
+    parser = DemoParser(path)
+    flookup, name_to_sid = build_id_lookup(parser.parse_player_info())
+    fly = pd.DataFrame(columns=["tick", "ent", "sid", "kind", "x", "y", "z"])
+    try:
+        g = parser.parse_grenades()
+    except Exception:  # noqa: BLE001 - an old parser / a broken demo: no flights
+        g = None
+    need = {"grenade_type", "grenade_entity_id", "x", "y", "z", "tick", "steamid"}
+    if g is not None and len(g) and need <= set(g.columns):
+        kind = g["grenade_type"].map(_NADE_PROJECTILE)
+        g = g[kind.notna() & g["x"].notna() & g["y"].notna()]
+        if len(g):
+            fly = pd.DataFrame(
+                {
+                    "tick": g["tick"].astype("int64"),
+                    "ent": g["grenade_entity_id"].astype("int64"),
+                    "sid": _sid_col(g, "steamid", flookup, name_to_sid),
+                    "kind": kind[g.index],
+                    "x": g["x"].astype(float),
+                    "y": g["y"].astype(float),
+                    "z": g["z"].astype(float),
+                }
+            ).sort_values(["ent", "tick"]).reset_index(drop=True)
+    fx: list = []
+    names = sorted({e for a, b, _ in _NADE_FX.values() for e in (a, b) if e})
+    try:
+        ev = dict(parser.parse_events(names))
+    except Exception:  # noqa: BLE001
+        ev = {}
+    for kind, (start, end, life_s) in _NADE_FX.items():
+        a = ev.get(start)
+        if a is None or not len(a) or not {"tick", "x", "y"} <= set(a.columns):
+            continue
+        a = a.sort_values("tick")
+        sids = (
+            _sid_col(a, "user_steamid", flookup, name_to_sid)
+            if "user_steamid" in a.columns else pd.Series(str(NA), index=a.index)
+        )
+        b = ev.get(end) if end else None
+        ends: dict = {}
+        if b is not None and len(b) and {"tick", "entityid"} <= set(b.columns):
+            for e, grp in b.groupby("entityid"):
+                ends[e] = sorted(int(x) for x in grp["tick"])
+        for r, sid in zip(a.itertuples(index=False), sids, strict=True):
+            t0 = int(r.tick)
+            later = [x for x in ends.get(getattr(r, "entityid", None), ()) if x >= t0]
+            t1 = later[0] if later else t0 + int(life_s * tickrate)
+            z = getattr(r, "z", np.nan)
+            fx.append((kind, sid, t0, t1, float(r.x), float(r.y), float(z)))
+    _nade_memo.clear()  # one demo at a time: the replay shows one match
+    _nade_memo[key] = (fly, fx)
+    return fly, fx
+
+
+def _round_nades(path: str, lo: int, hi: int, tickrate: int) -> dict:
+    """The grenades of the replay window: "fly" [(kind, sid, ticks, xs, ys, zs)] every
+    NADE_STEP ticks and the landing point, "fx" [(kind, sid, start, end, x, y, z)]."""
+    fly, fx = _match_nades(path, tickrate)
+    out_fly = []
+    f = fly[fly["tick"].between(lo, hi)] if len(fly) else fly
+    pops: dict = {}  # (fx kind, sid) -> the ticks its grenades went off
+    for kind, sid, t0, *_ in fx:
+        pops.setdefault((kind, sid), []).append(t0)
+    for _ent, g in f.groupby("ent", sort=False):
+        # an entity id comes back for a later grenade: a gap starts a new flight
+        part = (g["tick"].diff().fillna(1) > 2 * NADE_STEP).cumsum()
+        for _p, h in g.groupby(part, sort=False):
+            # the projectile stays where it landed until the effect ends: the flight
+            # ends where it went off (its event), else where it stopped moving
+            kind, sid = str(h["kind"].iloc[0]), str(h["sid"].iloc[0])
+            a, b = int(h["tick"].iloc[0]), int(h["tick"].iloc[-1])
+            went = [x for x in pops.get((_FLY_FX[kind], sid), ()) if a <= x <= b + NADE_STEP]
+            if went:
+                h = h[h["tick"] <= min(went)]
+            else:
+                moved = np.hypot(h["x"].diff(), h["y"].diff()).fillna(0.0) > 0.5
+                if moved.any():
+                    h = h[h["tick"] <= int(h["tick"][moved].max())]
+            if len(h) < 2:
+                continue
+            keep = np.zeros(len(h), dtype=bool)
+            keep[::NADE_STEP] = True
+            keep[-1] = True
+            h = h[keep]
+            out_fly.append(
+                (
+                    str(h["kind"].iloc[0]), str(h["sid"].iloc[0]),
+                    h["tick"].astype(int).tolist(),
+                    h["x"].round(0).astype(int).tolist(),
+                    h["y"].round(0).astype(int).tolist(),
+                    h["z"].round(0).astype(int).tolist(),
+                )
+            )
+    out_fx = [r for r in fx if r[2] <= hi and r[3] >= lo]
+    return {"fly": out_fly, "fx": out_fx}
+
+
 def round_replay_data(
     demo: Demo,
     round_no: int,
@@ -432,7 +585,7 @@ def round_replay_data(
         raise ValueError("no_round_data")
 
     t0, hi = _replay_span(demo, round_no, windows, lo, hi, tickrate)
-    frames, step, keys = _round_frames(DemoParser(demo.path), t0, hi, max_samples)
+    frames, step, keys, round_s = _round_frames(DemoParser(demo.path), t0, hi, max_samples)
     # no lead where the demo has nothing before the round (whole steps: same grid)
     seen = [int(f["tick"].min()) for f in frames.values() if len(f)]
     if seen:
@@ -451,6 +604,8 @@ def round_replay_data(
         "kills": out_kills,
         "hits": out_hits,
         "kd0": _kd_before(demo, lo),
+        "nades": _round_nades(demo.path, t0, hi, tickrate),
+        "round_s": round_s,
         "info": dict((getattr(demo, "round_info", None) or {}).get(round_no) or {}),
     }
 

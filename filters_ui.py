@@ -30,6 +30,9 @@ _URL_LISTS = ("weapons", "classes", "rounds")
 # the tab that always reads the whole match: no panel, and the filters set on the other
 # tabs (they stay stored) are not applied either, so nothing narrows it unseen
 _UNFILTERED = "shooting"
+# the tabs that are no gun numbers: only Rounds and Side apply there, the weapon and
+# distance filters are neither shown nor applied (they stay stored for the other tabs)
+_NO_GUN_FILTERS = ("utility",)
 
 
 def load_url_state() -> None:
@@ -72,6 +75,11 @@ def _filter_data(ctx):
     # narrows itself by picking weapons in its own table
     show_panel = tab_now not in ("replay", _UNFILTERED)
     return demo_weapons, present_classes, n_rounds, has_sides, halves, show_result, show_panel
+
+
+def _gun_filters() -> bool:
+    """Do the weapon and distance filters apply on the current tab?"""
+    return state.MATCH_TAB.get() not in _NO_GUN_FILTERS
 
 
 def _preset_options(n_rounds, halves) -> list[str]:
@@ -147,11 +155,12 @@ _SKIP_POP = "_flt_skip_pop"
 def _reset_filters(n_rounds):
     def _do_reset():
         st.session_state[_SKIP_POP] = True
-        st.session_state["flt_weapons"] = []
-        st.session_state["flt_classes"] = []
+        if _gun_filters():  # a hidden filter stays as the other tabs set it
+            st.session_state["flt_weapons"] = []
+            st.session_state["flt_classes"] = []
+            st.session_state["flt_dist"] = "all"
         st.session_state["flt_res"] = "both"
         st.session_state["flt_side"] = "all"
-        st.session_state["flt_dist"] = "all"
         st.session_state["flt_rounds"] = []
         st.session_state["flt_preset"] = "all"
 
@@ -165,12 +174,11 @@ def _dist_label(t, v: str) -> str:
 def _any_active(has_sides, show_result) -> bool:
     """Is any filter of this tab narrowing the view?"""
     ss = st.session_state
+    gun = _gun_filters()
     return bool(
-        ss.get("flt_weapons")
-        or ss.get("flt_classes")
+        (gun and (ss.get("flt_weapons") or ss.get("flt_classes") or ss.get("flt_dist") != "all"))
         or (has_sides and ss.get("flt_side") != "all")
         or ss.get("flt_preset") != "all"
-        or ss.get("flt_dist") != "all"
         or (show_result and ss.get("flt_res") != "both")
     )
 
@@ -214,15 +222,16 @@ def _round_kwargs(preset, n_rounds, halves) -> dict:
 
 def _resolve_filters(ctx, preset, n_rounds, halves, has_sides, show_result):
     """core.Filters from the session state (the pages below read the filtered frames)."""
+    gun = _gun_filters()
     filters = core.Filters(
-        weapons=set(st.session_state.get("flt_weapons") or []) or None,
-        classes=set(st.session_state.get("flt_classes") or []) or None,
+        weapons=(set(st.session_state.get("flt_weapons") or []) or None) if gun else None,
+        classes=(set(st.session_state.get("flt_classes") or []) or None) if gun else None,
         side=(
             st.session_state.get("flt_side")
             if has_sides and st.session_state.get("flt_side") != "all"
             else None
         ),
-        dist=_DIST_RANGES.get(st.session_state.get("flt_dist", "all")),
+        dist=_DIST_RANGES.get(st.session_state.get("flt_dist", "all")) if gun else None,
         **_round_kwargs(preset, n_rounds, halves),
     )
     shots_f, duels_f, hurts_f = context.filtered(ctx, filters)
@@ -322,34 +331,8 @@ def _controls(ctx, demo_weapons, present_classes, preset_opts, has_sides, n_roun
                 label_visibility="collapsed",
                 persist_state="session",
             )
-        st.selectbox(
-            t("flt_dist"),
-            list(_DIST_KEYS),
-            format_func=lambda v: _dist_label(t, v),
-            key="flt_dist",
-            help=t("flt_dist_help"),
-            label_visibility="collapsed",
-            persist_state="session",
-            width=190,
-        )
-        with st.popover(
-            _weapons_label(t),
-            icon=":material/swords:",
-            key="flt_weapons_pop",
-            help=t("flt_weapons_help"),
-        ):
-            if not skip_bodies:
-                st.pills(
-                    t("flt_classes"),
-                    present_classes,
-                    selection_mode="multi",
-                    format_func=lambda c: t(f"wc_{c}"),
-                    key="flt_classes",
-                    help=t("flt_classes_help"),
-                    persist_state="session",
-                )
-                st.caption(t("flt_weapons"))
-                _weapon_chips(t, demo_weapons)
+        if _gun_filters():
+            _gun_controls(t, demo_weapons, present_classes, skip_bodies)
         # always there: the row must not jump when a filter is set
         st.button(
             t("flt_reset"),
@@ -360,6 +343,38 @@ def _controls(ctx, demo_weapons, present_classes, preset_opts, has_sides, n_roun
             disabled=not active,
             width="content",
         )
+
+
+def _gun_controls(t, demo_weapons, present_classes, skip_bodies) -> None:
+    """Distance and weapons: the tabs of gun numbers only (see _NO_GUN_FILTERS)."""
+    st.selectbox(
+        t("flt_dist"),
+        list(_DIST_KEYS),
+        format_func=lambda v: _dist_label(t, v),
+        key="flt_dist",
+        help=t("flt_dist_help"),
+        label_visibility="collapsed",
+        persist_state="session",
+        width=190,
+    )
+    with st.popover(
+        _weapons_label(t),
+        icon=":material/swords:",
+        key="flt_weapons_pop",
+        help=t("flt_weapons_help"),
+    ):
+        if not skip_bodies:
+            st.pills(
+                t("flt_classes"),
+                present_classes,
+                selection_mode="multi",
+                format_func=lambda c: t(f"wc_{c}"),
+                key="flt_classes",
+                help=t("flt_classes_help"),
+                persist_state="session",
+            )
+            st.caption(t("flt_weapons"))
+            _weapon_chips(t, demo_weapons)
 
 
 def result_control(t) -> None:

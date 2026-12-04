@@ -87,6 +87,7 @@ def test_table_schema():
         ("weapons", 10, 10),
         ("duels", 9, 18),
         ("matches", 11, 11),
+        ("utility", 10, 21),
     ):
         cols = schema.build_cols(tid, t=lambda k, **kw: k)
         cols_all = schema.build_cols(tid, all_columns=True, t=lambda k, **kw: k)

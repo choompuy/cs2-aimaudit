@@ -146,8 +146,10 @@ def build_payload() -> dict:
     )
     data["info"] = {
         "winner": "T", "reason": "bomb", "end": t0 + 4 * 560,
-        "bomb": [(t0 + 4 * 200, "plant", sids[2]), (t0 + 4 * 560, "boom", "")],
+        "bomb": [(t0 + 4 * 200 - 192, "plant_start", sids[2]), (t0 + 4 * 200, "plant", sids[2]), (t0 + 4 * 450, "defuse_start", sids[0]),
+                 (t0 + 4 * 560, "boom", "")],
     }
+    data["round_s"] = 115
     return round_payload(
         data,
         names=names,

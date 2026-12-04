@@ -13,6 +13,7 @@ from demoparser2 import DemoParser
 import store
 from core.ids import fix_ids
 from core.model import NA, SIDE_PROPS, TEAMS, Demo, _round_col, _safe_int
+from core.nades import blind_rows, held_at_death, nade_throws, util_damage
 from core.phases import (
     _build_rounds,
     _drop_warmup,
@@ -109,10 +110,13 @@ def load_demo(path: str, progress=None) -> Demo:
         live_start,
         fe_rows,
     ) = _exclude_preliminary(ev, deaths, fires, hurts, warmup_rows)
-    fires, hurts = _filter_gun_events(players, deaths, fires, hurts)
+    fires, hurts, nade_fires, nade_hurts = _filter_gun_events(
+        players, deaths, fires, hurts
+    )
+    blinds_raw = ev.get("player_blind")
 
     td, _ticks_list, tickrate = _parse_tick_table(
-        p, fires, flookup, name_to_sid, header, say
+        p, fires, flookup, name_to_sid, header, say, blinds=blinds_raw
     )
     mouse = _parse_mouse(p, fires, flookup, name_to_sid)
     totals = _parse_totals(p, deaths, fires, hurts, flookup, name_to_sid)
@@ -122,6 +126,11 @@ def load_demo(path: str, progress=None) -> Demo:
     _round_by_window(round_windows, deaths, fires, hurts)
     # per-round sides (halftime swap), see _parse_round_sides
     sides = _parse_round_sides(p, [deaths, fires, hurts], flookup, name_to_sid)
+    # the utility frames (core.nades): only the ticks of the played rounds count
+    nades = nade_throws(nade_fires, round_windows)
+    util_hurts = util_damage(nade_hurts, round_windows)
+    blinds = blind_rows(blinds_raw, round_windows)
+    held = held_at_death(p, deaths, flookup, name_to_sid, round_windows)
     return Demo(
         path,
         header,
@@ -137,6 +146,10 @@ def load_demo(path: str, progress=None) -> Demo:
         mouse=mouse,
         round_windows=round_windows,
         round_info=round_info,
+        nades=nades,
+        util_hurts=util_hurts,
+        blinds=blinds,
+        held=held,
     )
 
 

@@ -39,6 +39,7 @@ from core.model import (
     norm_weapon,
     round_of_tick,
 )
+from core.nades import DMG_KIND, NADE_KIND
 
 __all__ = ["tickrate_from_header"]
 
@@ -117,6 +118,8 @@ def _parse_events_frames(p, flookup, name_to_sid):
         "player_death",
         "weapon_fire",
         "player_hurt",
+        # the flashes (the Utility page; the flashed-shot state reads it too)
+        "player_blind",
         # begin_new_match marks the live start, round_freeze_end bounds the rounds
         "begin_new_match",
         "round_freeze_end",
@@ -152,6 +155,18 @@ def _parse_events_frames(p, flookup, name_to_sid):
     hurts = ev.get("player_hurt", pd.DataFrame())
     if fires.empty:
         raise ValueError("no_events")
+    blinds = ev.get("player_blind")
+    if blinds is not None and len(blinds):
+        blinds = blinds.copy()
+        for c, nc in (("attacker_steamid", "attacker_name"), ("user_steamid", "user_name")):
+            if c in blinds:
+                blinds[c] = fix_ids(
+                    blinds[c],
+                    flookup,
+                    blinds[nc] if nc in blinds.columns else None,
+                    name_to_sid,
+                )
+        ev["player_blind"] = blinds
     for df, pairs in (
         (
             deaths,
@@ -407,8 +422,14 @@ def _round_by_window(windows, *frames) -> None:
 
 
 def _filter_gun_events(players, deaths, fires, hurts):
-    """Phase 4: gun-only fires and the hurts cleanup."""
+    """Phase 4: gun-only fires and the hurts cleanup. Returns (fires, hurts, nade_fires,
+    nade_hurts): the grenade throws and the grenade damage (overkill capped) the gun
+    frames leave out, for core.nades."""
     teams = dict(zip(players["sid"], players["team"], strict=True))
+    nade_fires = fires.iloc[:0]
+    nade_hurts = hurts.iloc[:0]
+    if not fires.empty and "weapon" in fires.columns:
+        nade_fires = fires[fires["weapon"].map(norm_weapon).isin(NADE_KIND)].copy()
     # boolean-mask filtering an ALREADY-empty DataFrame drops all its columns in pandas,
     # so every filter is guarded
     if not fires.empty:
@@ -418,6 +439,7 @@ def _filter_gun_events(players, deaths, fires, hurts):
         raise ValueError("no_events")
     if len(hurts) and "attacker_steamid" in hurts.columns:
         _cap_damage(hurts)
+        nade_hurts = hurts[hurts["weapon"].map(norm_weapon).isin(DMG_KIND)].copy()
         hurts = hurts[
             hurts["weapon"].map(is_gun)
             & (hurts["attacker_steamid"] != NA)
@@ -431,10 +453,10 @@ def _filter_gun_events(players, deaths, fires, hurts):
             hurts.assign(weapon=hurts["weapon"].map(norm_weapon)), fires
         )
         hurts["hitgroup"] = hurts["hitgroup"].map(hg_key)
-    return fires, hurts
+    return fires, hurts, nade_fires, nade_hurts
 
 
-def _flash_left(p, td, flookup, name_to_sid, tickrate) -> pd.Series:
+def _flash_left(p, td, flookup, name_to_sid, tickrate, blinds=None) -> pd.Series:
     """Seconds of blindness LEFT on every row of ``td``. flash_duration holds the whole
     length until the fade is over, so the rest is counted from its player_blind event; a
     value without its event is unknown -> NaN."""
@@ -443,10 +465,12 @@ def _flash_left(p, td, flookup, name_to_sid, tickrate) -> pd.Series:
     rows = td.loc[fd > 0, ["tick", "steamid"]].dropna()
     if not len(rows):
         return left
-    try:
-        ev = dict(p.parse_events(["player_blind"])).get("player_blind")
-    except Exception:  # noqa: BLE001 - old parser / no such event
-        ev = None
+    ev = blinds
+    if ev is None:
+        try:
+            ev = dict(p.parse_events(["player_blind"])).get("player_blind")
+        except Exception:  # noqa: BLE001 - old parser / no such event
+            ev = None
     need = {"tick", "user_steamid", "blind_duration"}
     if ev is None or not len(ev) or not need <= set(ev.columns):
         # flashed shots cannot be told from the fade: unknown, not "0% flashed"
@@ -478,7 +502,7 @@ def _flash_left(p, td, flookup, name_to_sid, tickrate) -> pd.Series:
     return left
 
 
-def _parse_tick_table(p, fires, flookup, name_to_sid, header, say):
+def _parse_tick_table(p, fires, flookup, name_to_sid, header, say, blinds=None):
     """Phase 5: positions / buttons / punch / shooter state at every fire tick and tick-1,
     with speed. Returns (td, ticks_list, tickrate)."""
     # tick-1 for the exact one-tick position delta
@@ -528,7 +552,7 @@ def _parse_tick_table(p, fires, flookup, name_to_sid, header, say):
             )
     tickrate = tickrate_from_header(header)
     if "flash_duration" in td.columns:
-        td["flash_left"] = _flash_left(p, td, flookup, name_to_sid, tickrate)
+        td["flash_left"] = _flash_left(p, td, flookup, name_to_sid, tickrate, blinds)
     td = _add_speed(td, tickrate)
     return td, ticks_list, tickrate
 
@@ -695,6 +719,7 @@ def _build_rounds(p, deaths, fires, hurts, fe_rows, live_start, tickrate):
 _ROUND_MARK_EVENTS = (
     "round_officially_ended",
     "round_end",
+    "bomb_beginplant",
     "bomb_planted",
     "bomb_begindefuse",
     "bomb_defused",
@@ -720,6 +745,7 @@ def _round_info_from_events(ev: dict, windows: dict, live_start) -> dict:
 
     bombs: list[tuple[int, str, str]] = []
     for name, kind in (
+        ("bomb_beginplant", "plant_start"),
         ("bomb_planted", "plant"),
         ("bomb_begindefuse", "defuse_start"),
         ("bomb_defused", "defuse"),

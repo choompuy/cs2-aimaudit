@@ -98,6 +98,8 @@ def _match(ctx) -> None:
             views.shooting.render(ctx)
         elif tab == "duels":
             views.duels.render(ctx)
+        elif tab == "utility":
+            views.utility.render(ctx)
         elif tab == "map":
             views.map.render(ctx)
         elif tab == "replay":

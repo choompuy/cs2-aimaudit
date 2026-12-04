@@ -645,3 +645,119 @@ max_height = 0
 
 [table.dash_mk.override.dlabel]
 label = "col_kills_round"
+
+# ------------------------------------------------------------------ utility
+# The Utility tab (views/utility.py): one table per team like the Overview, the
+# rows best utility damage first. Counts follow the Side / Rounds filters.
+[table.utility]
+columns = [
+  "player", "u_thrown", "u_flash", "u_smoke", "u_he", "u_molotov", "u_decoy",
+  "u_upr", "u_ef", "u_efpf", "u_blind", "u_fa", "u_tf", "u_tblind", "u_ud",
+  "u_he_dmg", "u_fire_dmg", "u_he_avg", "u_tud", "u_unused_n", "u_unused",
+]
+basic = [
+  "player", "u_thrown", "u_ef", "u_efpf", "u_blind", "u_fa", "u_ud",
+  "u_he_avg", "u_tf", "u_unused",
+]
+stripe = { field = "team_raw", map = { T = "warning", CT = "info" } }
+extra = ["player_raw", "team_raw"]
+selectable = true
+
+[metric.u_thrown]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+help = "col_u_thrown_help"
+
+[metric.u_flash]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_smoke]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_he]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_molotov]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_decoy]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_upr]
+fmt = "{:.2f}"
+best = "high"
+help = "col_u_upr_help"
+
+[metric.u_ef]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+help = "col_u_ef_help"
+
+[metric.u_efpf]
+fmt = "{:.2f}"
+best = "high"
+help = "col_u_efpf_help"
+
+[metric.u_blind]
+fmt = "{:.1f} s"
+best = "high"
+help = "col_u_blind_help"
+
+[metric.u_fa]
+fmt = "{:.0f}"
+best = "high"
+help = "col_u_fa_help"
+
+[metric.u_tf]
+fmt = "{:.0f}"
+best = "low"
+help = "col_u_tf_help"
+
+[metric.u_tblind]
+fmt = "{:.1f} s"
+best = "low"
+help = "col_u_tblind_help"
+
+[metric.u_ud]
+fmt = "{:.0f}"
+bar = "rel"
+tone = "context"
+best = "high"
+help = "col_u_ud_help"
+
+[metric.u_he_dmg]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_fire_dmg]
+fmt = "{:.0f}"
+best = "high"
+
+[metric.u_he_avg]
+fmt = "{:.1f}"
+best = "high"
+help = "col_u_he_avg_help"
+
+[metric.u_tud]
+fmt = "{:.0f}"
+best = "low"
+help = "col_u_tud_help"
+
+[metric.u_unused_n]
+fmt = "{:.0f}"
+best = "low"
+help = "col_u_unused_n_help"
+
+[metric.u_unused]
+fmt = "${:.0f}"
+best = "low"
+help = "col_u_unused_help"

@@ -49,7 +49,7 @@ def test_used_keys_exist():
 
 # strings that are the same in both languages
 SAME_IN_RU = {
-    "col_adr", "col_hs", "col_kast", "col_mk_multi", "dash_kast", "dash_rec_adr", "dash_rec_kast",
+    "col_adr", "col_hs", "col_kast", "col_mk_multi", "col_u_he", "ut_kind_he", "dash_kast", "dash_rec_adr", "dash_rec_kast",
     "dash_res_u", "dash_sid_label", "first_none", "k_BACK",
     "k_FORWARD", "k_LEFT", "k_RIGHT", "kind_faceit", "none_val", "m_k2", "m_k3", "m_k4",
     "rr_pt_hp", "rr_pt_money", "rr_u_s", "weapon_none",

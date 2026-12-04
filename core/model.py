@@ -462,6 +462,11 @@ class Demo:
     # {round: (t0, t1)} tick windows of the played rounds
     round_info: dict = field(default_factory=dict)
     # {round: how it ended}, see build_round_info
+    # the utility frames (core.nades), None on a demo parsed before they existed:
+    nades: pd.DataFrame | None = None  # grenades thrown: tick, round, sid, kind
+    util_hurts: pd.DataFrame | None = None  # grenade damage: attacker, victim, dmg, kind
+    blinds: pd.DataFrame | None = None  # flashes: attacker, victim, dur, entity
+    held: pd.DataFrame | None = None  # grenades carried at death (None: unknown)
 
     def side_at(self, round_no: int, sid: str) -> str:
         """Player's side in a given round (falls back to the static team)."""
@@ -677,7 +682,7 @@ def build_round_info(
     bomb_known: bool = False,
 ) -> dict[int, dict]:
     """round -> how it ended, from the demo's ``round_end`` rows and bomb events [(tick,
-    plant / defuse_start / defuse / boom, sid)]. Without a ``round_end`` (many demos)
+    plant_start / plant / defuse_start / defuse / boom, sid)]. Without a ``round_end`` (many demos)
     winner and reason are '' and round_outcomes infers them. ``bomb_known``: the demo
     reports bomb events at all."""
     out: dict[int, dict] = {}

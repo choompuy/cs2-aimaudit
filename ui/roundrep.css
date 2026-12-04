@@ -57,8 +57,8 @@
 }
 .rr-left { left: 0; width: clamp(270px, 28%, 320px); }
 .rr-right { right: 0; width: clamp(230px, 22%, 300px); }
-/* Under 900px (the JS puts .narrow on .rr) the panels no longer float over the
-   map - they would cover most of it - but stack under it, inside the same
+/* Under 600px - a phone (the JS puts .narrow on .rr) - the panels no longer float
+   over the map - they would cover all of it - but stack under it, inside the same
    frame: the players in a column per team side by side, the duels in a grid. */
 .rr.narrow .rr-left, .rr.narrow .rr-right {
   position: static;
@@ -461,28 +461,32 @@
 .rr-tl { padding: 0 0 0.1rem; }
 /* one row above the timeline: the round clock, the bomb events and the end of the
    round */
-.rr-bm { position: relative; height: 1.35rem; color: var(--text-secondary); }
-.rr-tm {
+/* a label and an icon sit on the same middle line, centred on their moment */
+.rr-bm { position: relative; height: 1.2rem; color: var(--text-secondary); }
+.rr-tm, .rr-bmk {
   position: absolute;
-  bottom: 0.1rem;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 1;
+}
+.rr-tm {
   font-size: var(--rr-sm);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .rr-tm[hidden] { display: none; }
-.rr-tm.first { transform: none; }
-.rr-tm.last { transform: translateX(-100%); }
+.rr-tm.first { transform: translate(0, -50%); }
+.rr-tm.last { transform: translate(-100%, -50%); }
 .rr-bmk {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 1rem;
-  line-height: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .rr-track {
   position: relative;
-  height: 2.25rem;
+  height: 1.25rem;
   border-radius: var(--radius-md);
   background: var(--surface-2);
   cursor: pointer;
@@ -493,8 +497,8 @@
 /* a kill: a bar in the killer's colour with a head on top */
 .rr-mark {
   position: absolute;
-  top: 5px;
-  height: 18px;
+  top: 4px;
+  height: 10px;
   width: 2px;
   margin-left: -1px;
   border-radius: 2px;
@@ -504,10 +508,10 @@
 .rr-mark::before {
   content: "";
   position: absolute;
-  top: -2px;
-  left: -3px;
-  width: 8px;
-  height: 8px;
+  top: -1px;
+  left: -2px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--mk);
 }
@@ -515,8 +519,8 @@
 .rr-mark.t { background: var(--rr-t); --mk: var(--rr-t); }
 .rr-seg {
   position: absolute;
-  bottom: 3px;
-  height: 4px;
+  bottom: 2px;
+  height: 3px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--text-secondary) 45%, transparent);
 }
@@ -553,7 +557,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 2.75rem;
+  height: 2.35rem;
   padding: 0 0.2rem;
   border: 0;
   border-radius: var(--radius-md);
@@ -719,3 +723,63 @@
 }
 .rr-spdi:hover, .rr-spdi:focus-visible { background: var(--rr-on); color: var(--rr-ink); outline: none; }
 .rr-spdi.on { color: var(--rr-ink); background: var(--rr-on); font-weight: var(--font-weight-bold); }
+
+/* ---------- the round clock over the map ------------------------------------ */
+.rr-hud {
+  position: absolute;
+  top: 0.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+  min-width: 4.5rem;
+  padding: 0.25rem 0.6rem 0.3rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-app) 78%, transparent);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.rr-hud-m, .rr-hud-d { display: flex; align-items: center; justify-content: center; gap: 0.35rem; white-space: nowrap; }
+.rr-hud-i { display: inline-flex; }
+.rr-hud-i[hidden], .rr-hud-s[hidden], .rr-hud-bar[hidden], .rr-hud-d[hidden] { display: none; }
+.rr-hud-m .rr-hud-t { font-size: 1.25rem; line-height: 1.4rem; font-weight: var(--font-weight-bold); }
+.rr-hud-t[hidden] { display: none; }
+.rr-hud-s { font-size: var(--rr-sm); color: var(--text-secondary); }
+.rr-hud-d { flex-wrap: wrap; font-size: var(--rr-sm); color: var(--text-secondary); padding-top: 0.15rem; border-top: 1px solid var(--border-subtle); }
+.rr-hud-dn { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+.rr-hud-d .rr-hud-t { font-size: var(--rr-md); font-weight: var(--font-weight-bold); }
+.rr-hud-bar { height: 3px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.rr-hud-d .rr-hud-bar { flex: 1 0 100%; }
+.rr-hud-bar i { display: block; height: 100%; width: 0; }
+
+/* ---------- compact (a player under 1100px, the JS puts .cmp on .rr) ----------
+   The panels keep their cards and stay beside the map, only narrower; everything
+   else gets smaller: the fonts, the controls, the timeline and the round chips. */
+.rr.cmp { --rr-sm: 0.6875rem; --rr-md: 0.75rem; }
+.rr.cmp:not(.narrow) .rr-left { width: clamp(240px, 32%, 300px); }
+.rr.cmp:not(.narrow) .rr-right { width: clamp(180px, 24%, 260px); }
+.rr.cmp .rr-ctl { gap: 0.35rem 0.75rem; padding: 0.4rem 0 0.25rem; }
+.rr.cmp .rr-sbtn { min-width: 1.85rem; height: 1.85rem; padding: 0 0.5rem; }
+.rr.cmp .rr-sbtn.ic { padding: 0; }
+.rr.cmp .rr-sbtn svg { width: 1rem; height: 1rem; }
+.rr.cmp .rr-sbtn.play { min-width: 2.6rem; }
+.rr.cmp .rr-glab { min-width: 3.8rem; }
+.rr.cmp .rr-grp.dl { flex: 1 1 auto; }
+.rr.cmp .rr-sbtn.spd, .rr.cmp .rr-spdmenu { width: 3.4rem; min-width: 3.4rem; }
+.rr.cmp .rr-time { min-width: 5.2rem; padding-left: 0.3rem; gap: 0.3rem; }
+.rr.cmp .rr-time b { min-width: 2.1rem; font-size: 1.05rem; }
+.rr.cmp .rr-bm { height: 1rem; }
+.rr.cmp .rr-bmk .rr-ico { height: 12px; width: calc(12px * var(--ar, 1)); }
+.rr.cmp .rr-track { height: 1rem; }
+.rr.cmp .rr-mark { top: 3px; height: 8px; }
+.rr.cmp .rr-mark::before { top: -1px; left: -1.5px; width: 5px; height: 5px; }
+.rr.cmp .rr-seg { bottom: 1px; height: 2px; }
+.rr.cmp .rr-rounds { gap: 0.2rem; padding: 0.3rem 2px 0.2rem; }
+.rr.cmp .rr-rd { flex-basis: 1.6rem; height: 1.95rem; gap: 2px; padding: 0 0.1rem; }
+.rr.cmp .rr-rd .rr-ico { height: 11px; width: calc(11px * var(--ar, 1)); }
+.rr.cmp .rr-rgslot { height: 0.7rem; }
+.rr.cmp .rr-hud-m .rr-hud-t { font-size: 1.05rem; line-height: 1.2rem; }

@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 import core
-from core.replay import _kd_before
+from core.replay import ROUND_TIME_PROP, _kd_before
 from fakes import FakeParser, IDS, S1, S2, S3, S4, _tiny_png, f64_sid, make_match
 from ui.roundrep import round_payload
 
@@ -200,6 +200,9 @@ _rr_info["events"].update(_rr_events)
 _rr_info["events"]["round_end"] = pd.DataFrame(
     {"tick": [700], "winner": [3], "reason": [7], "message": ["#SFUI_Notice_Bomb_Defused"]}
 )
+_rr_info["events"]["bomb_beginplant"] = pd.DataFrame(
+    {"tick": [100 + 180], "user_steamid": pd.array([int(S1)], dtype="uint64")}
+)
 _rr_info["events"]["bomb_planted"] = pd.DataFrame(
     {"tick": [300], "user_steamid": pd.array([int(S1)], dtype="uint64")}
 )
@@ -280,8 +283,8 @@ def test_round_end(demo):
         _di.round_info.get(1, {}).get("winner") == "CT"
         and _di.round_info[1]["reason"] == "defuse"
         and _di.round_info[1]["end"] == 700
-        and [b[1] for b in _di.round_info[1]["bomb"]] == ["plant", "defuse"]
-    ), "load_demo: round_info carries the winner, how (defuse) and the bomb story"
+        and [b[1] for b in _di.round_info[1]["bomb"]] == ["plant_start", "plant", "defuse"]
+    ), "load_demo: round_info carries the winner, how (defuse) and the bomb story (from the start of the plant)"
     assert core.round_winners(_di) == {1: "CT"}, "round_winners: the demo's own round_end wins over the elimination guess"
     def _no_round_end(demo, bombs, known=True):
         d = _copy.copy(demo)
@@ -353,6 +356,16 @@ def test_round_replay_data():
     assert _kd_before(_kdd, 100) == {"b": [0, 2], "a": [2, 1], "c": [0, 1], "d": [0, 1]}, "_kd_before: enemy kills / all deaths before the round; suicide, team kill, world, later rounds out"
     assert _kd_before(_kdd, 5) == {}, "_kd_before: nothing before the first tick"
     assert isinstance(_rrd.get("kd0"), dict), "round_replay_data: carries the match kills / deaths before the round (kd0)"
+    assert _rrd["round_s"] is None, "round_replay_data: no round-time prop in the demo -> unknown, not a guess"
+    _rt = make_match()
+    _rt["ticks"] = pd.DataFrame(_rr_rows).assign(**{ROUND_TIME_PROP: 115})
+    _rt["events"].update(_rr_events)
+    FakeParser.demos["rr_rt.dem"] = _rt
+    assert core.round_replay_data(core.load_demo("rr_rt.dem"), 1)["round_s"] == 115, "round_replay_data: the round's length from the game rules"
+    _rt["unsupported"] = {ROUND_TIME_PROP}
+    FakeParser.demos["rr_rt2.dem"] = _rt
+    _rrt2 = core.round_replay_data(core.load_demo("rr_rt2.dem"), 1)
+    assert _rrt2["round_s"] is None and "health" in _rrt2["frames"][S1].columns, "round_replay_data: an old parser without the prop keeps everything else"
     _rr_small = core.round_replay_data(_rrdemo, 1, max_samples=50)
     assert (
         _rr_small["step"] > 1
@@ -602,7 +615,7 @@ def test_duel_telemetry():
     _pi_i = {p["sid"]: i for i, p in enumerate(_rpl_i["players"])}
     assert (
         _rpl_i["out"] == {"win": "CT", "why": "defuse", "end": 700, "inferred": False}
-        and _rpl_i["bomb"] == [[300, "plant", _pi_i[S1]], [690, "defuse", _pi_i[S2]]]
+        and _rpl_i["bomb"] == [[280, "plant_start", _pi_i[S1]], [300, "plant", _pi_i[S1]], [690, "defuse", _pi_i[S2]]]
     ), "payload: how the round ended (winner, reason, end tick) + the bomb events with player indices"
     assert (
         round_payload(_rrd, names=_rnames, side_of=_rside,
@@ -695,3 +708,91 @@ def test_economy():
             os.environ.pop("AIMAUDIT_RADAR_DIR", None)
         else:
             os.environ["AIMAUDIT_RADAR_DIR"] = _old_env1
+
+
+def test_replay_grenades(monkeypatch, tmp_path):
+    """The 2D replay's grenades (core.replay._round_nades): a flight ends where the
+    grenade went off, a reused entity id is two flights, an effect lasts until its
+    end event (else a default life), and the payload rows carry player indexes."""
+    import core.replay as rp
+    from ui.roundrep import _nade_rows
+
+    a_sid, b_sid = "76561198000000001", "76561198000000002"
+    TR = 64
+
+    def flight(ent, sid, kind, t0, n, land=0):
+        # moves n ticks, then lies `land` ticks where it stopped
+        # (the two ids collapse to one float64: the name tells them apart, like the parser's)
+        nm = "a" if sid == a_sid else "b"
+        rows = [(kind, ent, 100.0 + i, 200.0 + 2 * i, 0.0, t0 + i, int(sid), nm) for i in range(n)]
+        rows += [(kind, ent, 100.0 + n - 1, 200.0 + 2 * (n - 1), 0.0, t0 + n + i, int(sid), nm) for i in range(land)]
+        return rows
+
+    g = pd.DataFrame(
+        flight(7, a_sid, "CSmokeGrenadeProjectile", 1000, 100, land=600)  # rolls, then sits
+        + flight(9, b_sid, "CHEGrenadeProjectile", 1100, 100, land=300)   # its detonate cuts it
+        + flight(9, b_sid, "CFlashbangProjectile", 5000, 40, land=100)    # id 9 again; no event
+        + [("CSmokeGrenade", 3, 1.0, 1.0, 0.0, 1000, int(a_sid), "a")],   # a held one: no flight
+        columns=["grenade_type", "grenade_entity_id", "x", "y", "z", "tick", "steamid", "name"],
+    )
+
+    def ev(rows):
+        return pd.DataFrame(rows, columns=["entityid", "tick", "user_steamid", "user_name", "x", "y", "z"])
+
+    events = {
+        "smokegrenade_detonate": ev([(7, 1150, int(a_sid), "a", 199.0, 398.0, 0.0)]),
+        "smokegrenade_expired": ev([(7, 2300, int(a_sid), "a", 199.0, 398.0, 0.0)]),
+        "hegrenade_detonate": ev([(9, 1160, int(b_sid), "b", 160.0, 320.0, 0.0)]),
+        "inferno_startburn": ev([(11, 1200, int(b_sid), "b", 50.0, 60.0, 0.0)]),  # no expire event
+    }
+
+    class P:
+        def __init__(self, path):
+            pass
+
+        def parse_player_info(self):
+            return pd.DataFrame({"steamid": [int(a_sid), int(b_sid)], "name": ["a", "b"]})
+
+        def parse_grenades(self):
+            return g
+
+        def parse_events(self, names):
+            return [(n, events.get(n, pd.DataFrame())) for n in names]
+
+    monkeypatch.setattr(rp, "DemoParser", P)
+    demo = tmp_path / "n.dem"
+    demo.write_bytes(b"x")
+    rp._nade_memo.clear()
+    out = rp._round_nades(str(demo), 900, 6000, TR)
+    fly = {(k, s): ts for k, s, ts, *_ in out["fly"]}
+    assert set(fly) == {("smoke", a_sid), ("he", b_sid), ("flash", b_sid)}
+    assert fly[("smoke", a_sid)][-1] == 1150, "the smoke lies where it stopped until it pops"
+    assert fly[("smoke", a_sid)][0] == 1000 and all(
+        b - a <= rp.NADE_STEP for a, b in zip(fly[("smoke", a_sid)], fly[("smoke", a_sid)][1:], strict=False)
+    )
+    assert fly[("he", b_sid)][-1] == 1160, "the HE flight ends at its detonation"
+    assert fly[("flash", b_sid)][0] == 5000, "a reused entity id starts a new flight"
+    assert fly[("flash", b_sid)][-1] == 5039, "no event: the flight ends where it stopped"
+    fx = {k: (s, a, b) for k, s, a, b, *_ in out["fx"]}
+    assert fx["smoke"] == (a_sid, 1150, 2300), "the smoke lasts until it expires"
+    assert fx["he"][1:] == (1160, 1160 + int(0.6 * TR))
+    assert fx["fire"][1:] == (1200, 1200 + int(7.0 * TR)), "no expire event: the default life"
+    # outside the window: nothing
+    assert rp._round_nades(str(demo), 6000, 7000, TR) == {"fly": [], "fx": []}
+
+    pi = {a_sid: 0, b_sid: 1}.get
+    rows = _nade_rows({"nades": out}, lambda s: pi(s, -1), None, False)
+    assert {r[0]: r[1] for r in rows["fly"]} == {"smoke": 0, "he": 1, "flash": 1}
+    assert all(r[5] == 0 for r in rows["fly"]) and all(r[6] == 0 for r in rows["fx"])
+    radar = {"lower": (-1000, -100)}
+    low = {"nades": {"fly": [], "fx": [("smoke", a_sid, 1, 2, 0.0, 0.0, -500.0)]}}
+    assert _nade_rows(low, lambda s: pi(s, -1), radar, True)["fx"][0][6] == 1, "lower level"
+    # a parser without parse_grenades (old demoparser2): no flights, no crash
+    class Old(P):
+        def parse_grenades(self):
+            raise AttributeError("parse_grenades")
+
+    monkeypatch.setattr(rp, "DemoParser", Old)
+    rp._nade_memo.clear()
+    assert rp._round_nades(str(demo), 900, 6000, TR)["fly"] == []
+    rp._nade_memo.clear()

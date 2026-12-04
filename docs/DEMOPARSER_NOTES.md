@@ -397,7 +397,9 @@ Sources: two real demos parsed with `tools/inspect_rounds.py`
   (`src/parser/test_demo.dem`, de_mirage) DOES carry `round_end` (columns
   `winner` 2=T / 3=CT, `reason`, `message` such as
   `#SFUI_Notice_Target_Bombed`) plus `bomb_planted` / `bomb_begindefuse` /
-  `bomb_defused` / `bomb_exploded`. Event sets differ per server, so
+  `bomb_defused` / `bomb_exploded` (`core.load_demo` also asks for
+  `bomb_beginplant`, the start of a plant, for the replay's round clock).
+  Event sets differ per server, so
   `core.load_demo` reads them in ONE guarded pass and `core.round_outcomes`
   uses `round_end` when it is there and otherwise INFERS the result from the
   bomb events and the kills (exploded -> T by the bomb, defused -> CT by the

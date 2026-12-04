@@ -122,7 +122,9 @@ assert.strictEqual($(".rr-left").dataset.dens, "cmp");
 assert.strictEqual(where("zeta"), "pl2");
 await screen(1100, 1180, 600);    // a short one: the name line only
 assert.strictEqual($(".rr-left").dataset.dens, "mini");
-await screen(700, 700, 800);      // narrow: the panels stack under the map, a card is whole
+await screen(700, 700, 800);      // a smaller player: compact, the panels stay beside the map
+assert.ok($(".rr").classList.contains("cmp") && !$(".rr").classList.contains("narrow"));
+await screen(500, 500, 800);      // a phone: the panels stack under the map, a card is whole
 assert.ok($(".rr").classList.contains("narrow"));
 assert.strictEqual($(".rr-left").dataset.dens, "full");
 assert.strictEqual(where("zeta"), "pl3");
@@ -131,7 +133,38 @@ assert.strictEqual($(".rr-left").dataset.dens, "full");
 assert.strictEqual(where("zeta"), "pl3");
 assert.deepStrictEqual(kdOf("zeta"), [7, 12]);   // a relayout keeps the live numbers
 await screen(760, 1180, 768);
-ok("density follows the screen: full / cmp / mini by height, stacked panels under 900px");
+ok("density follows the screen: full / cmp / mini by height, compact under 1100px, stacked panels under 600px");
+
+// the round clock over the map: the time left, then the bomb, the defuse under it
+{
+  const bombAt = (k) => payload.bomb.find((b) => b[1] === k)[0];
+  const at = (tick) => seekFrac((tick - payload.t0) / (payload.t1 - payload.t0) + 1e-4);
+  at(payload.start + payload.tr * 5);
+  assert.strictEqual($(".rr-hud-m .rr-hud-t").textContent, "1:50", "115 s round, 5 s in");
+  assert.ok($(".rr-hud-d").hidden && $(".rr-hud > .rr-hud-bar").hidden);
+  assert.ok($(".rr-hud-s").hidden, "numbers only: no words under the clock");
+  at(bombAt("plant_start") + payload.tr * 1);
+  const planter = payload.players[payload.bomb.find((b) => b[1] === "plant_start")[2]];
+  assert.ok(!$(".rr-hud-d").hidden && $(".rr-hud-d").classList.contains("pl"), "a T plants: his time left under the clock");
+  assert.strictEqual($(".rr-hud-d .rr-hud-dn").textContent, planter.name);
+  assert.strictEqual($(".rr-hud-d .rr-hud-t").textContent, "2.0", "the plant takes as long as it did (3 s)");
+  at(bombAt("plant") + payload.tr * 5);
+  assert.strictEqual($(".rr-hud-m .rr-hud-t").textContent, "0:17", "to the explosion (the demo's boom tick)");
+  assert.strictEqual($(".rr-hud-m .rr-hud-t").style.color, "rgb(239, 83, 80)", "a planted bomb is red");
+  assert.ok(!$(".rr-hud > .rr-hud-bar").hidden && $(".rr-hud-i .rr-ico"), "the bomb icon and its bar");
+  assert.ok($(".rr-hud-d").hidden && $(".rr-hud-s").hidden, "no plant row, no words");
+  at(bombAt("defuse_start") + payload.tr * 2);
+  assert.ok(!$(".rr-hud-d").hidden, "a CT on the bomb: his time left under the clock");
+  assert.strictEqual($(".rr-hud-d .rr-hud-t").textContent, "8.0", "no kit: 10 s");
+  const defuser = payload.players[payload.bomb.find((b) => b[1] === "defuse_start")[2]];
+  assert.strictEqual($(".rr-hud-d .rr-hud-dn").textContent, defuser.name, "the defuser by name, no words");
+  assert.ok(!$(".rr-hud-d").classList.contains("pl") && !$(".rr-hud-d .rr-ico"), "no kit: no kit icon");
+  assert.strictEqual($(".rr-hud-d .rr-hud-t").style.color, "rgb(239, 83, 80)", "it would end after the explosion: red");
+  at(bombAt("boom") + 2);
+  assert.ok($(".rr-hud-d").hidden, "after the explosion: no defuse");
+  seekFrac(0);
+  ok("round clock: time left, the plant, the bomb countdown, the defuse with its time left");
+}
 
 // a card and the map point at the same player; the Names toggle hides the labels of the map
 {
@@ -239,7 +272,13 @@ if (payload.rounds.length > 1) {
 // the round result banner is gone: the round chips + the timeline markers carry it
 assert.strictEqual($(".rr-out"), null);
 if (payload.bomb.length) {
-  assert.strictEqual($$(".rr-bmk").length, payload.bomb.length + (payload.out.end != null ? 1 : 0));
+  const marked = payload.bomb.filter((b) => ["plant", "defuse", "boom"].includes(b[1])).length;
+  // the end of a round won by the bomb shares the explosion's / defuse's icon
+  const kinds = payload.bomb.map((b) => b[1]);
+  const shared = payload.out.end != null && ((payload.out.why === "bomb" && kinds.includes("boom")) ||
+    (payload.out.why === "defuse" && kinds.includes("defuse")));
+  assert.strictEqual($$(".rr-bmk").length, marked + (payload.out.end != null && !shared ? 1 : 0));
+  if (shared) assert.ok($$(".rr-bmk").some((m) => m.title.split(" · ").length >= 2 && /won|win/i.test(m.title)), "one icon, both titles");
   ok("bomb events + the round end are marked on the timeline (" + $$(".rr-bmk").length + ")");
 }
 // rounds bar chips carry how the round ended (the icon when the set has
@@ -438,7 +477,8 @@ if (Object.keys(payload.icons || {}).length) {
 
   // the round chips and the timeline markers
   assert.ok($$(".rr-rd .rr-ico").length > 0, "round chip icons missing");
-  assert.ok($$(".rr-bmk .rr-ico").length >= 3, "timeline marker icons missing");
+  // plant + explosion (the end of the round shares the explosion's icon)
+  assert.ok($$(".rr-bmk .rr-ico").length >= 2, "timeline marker icons missing");
   ok("round chips and bomb timeline markers carry icons");
 
   // the duel panel names the weapon with its silhouette

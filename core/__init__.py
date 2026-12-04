@@ -17,6 +17,7 @@ from core.duels import *  # noqa: F403
 from core.openings import *  # noqa: F403
 from core.impact import *  # noqa: F403
 from core.summary import *  # noqa: F403
+from core.utility import *  # noqa: F403
 from core.replay import *  # noqa: F403
 from core.checks import *  # noqa: F403
 from core import matchstats  # noqa: F401 - core.matchstats

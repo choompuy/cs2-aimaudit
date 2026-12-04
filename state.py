@@ -7,7 +7,7 @@ import streamlit as st
 
 # ------------------------------------------------------------ value domains
 NAV_PAGES = ("dashboard", "matches", "settings", "guide")
-MATCH_TABS = ("overview", "shooting", "duels", "map", "replay")
+MATCH_TABS = ("overview", "shooting", "duels", "utility", "map", "replay")
 
 
 class Key:
