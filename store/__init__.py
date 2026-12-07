@@ -20,3 +20,4 @@ from store.jsonio import *  # noqa: F403
 from store.library import *  # noqa: F403
 from store.caches import *  # noqa: F403
 from store.importdata import *  # noqa: F403
+from store.benchmarks import *  # noqa: F403

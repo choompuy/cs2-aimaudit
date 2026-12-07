@@ -13,6 +13,7 @@ from core.model import (
     _safe_int,
     _speed,
     _zone,
+    aim_bias,
     angle_err,
     head_ang,
     is_gun,
@@ -27,7 +28,9 @@ __all__ = ["build_duels", "duels_for"]
 class _DuelCtx:
     """Per-demo context the duel helpers share: fires, enemies, aim rule."""
 
-    __slots__ = ("demo", "rows", "fires_by", "enemies_of", "win", "aim_deg")
+    __slots__ = (
+        "demo", "rows", "fires_by", "fires_weapon", "enemies_of", "win", "aim_deg",
+    )
 
     def __init__(self, demo: Demo, window_s: float, aim_deg: float):
         self.demo = demo
@@ -35,6 +38,14 @@ class _DuelCtx:
         self.fires_by = {
             k: g["tick"].astype(int).to_numpy()
             for k, g in demo.fires.groupby("user_steamid")
+        }
+        # (sid, tick) -> the weapon of that fire (the victim's own gun of the duel)
+        self.fires_weapon = {
+            (sid, int(t)): norm_weapon(w)
+            for sid, t, w in zip(
+                demo.fires["user_steamid"], demo.fires["tick"], demo.fires["weapon"],
+                strict=True,
+            )
         }
         self.enemies_of = {
             sid: [
@@ -86,6 +97,14 @@ class DuelShots(NamedTuple):
     kf: int | None
     vf: int | None
     low_conf: bool
+
+    @property
+    def last_fire(self) -> int | None:
+        """The latest RAW window shot of either side (the position snapshot a
+        death-time measure reads: everyone has a tick row at a fire tick)."""
+        ticks = list(self.kw_raw) + list(self.vw_raw)
+        return int(max(ticks)) if ticks else None
+
 
 
 def _shots_in_window(ctx: _DuelCtx, sid: str, t: int) -> np.ndarray:
@@ -150,6 +169,34 @@ def _would_head(err: float, ang: float) -> bool:
     return bool(np.isfinite(err) and np.isfinite(ang) and err <= ang / 2)
 
 
+def _first_hit(ctx: _DuelCtx, sh: str, opp: str, tick: int | None) -> bool:
+    """Did `sh`'s shot at `tick` damage `opp` (the first shot of his side)?"""
+    if tick is None:
+        return False
+    d = ctx.demo.hurts
+    if not len(d) or not {"attacker_steamid", "user_steamid", "tick"} <= set(d.columns):
+        return False
+    m = (
+        (d["attacker_steamid"] == sh)
+        & (d["user_steamid"] == opp)
+        & (d["tick"].astype(int) >= tick)
+        & (d["tick"].astype(int) <= tick + 3)  # HIT_WINDOW: the shot behind the hurt
+    )
+    return bool(m.any())
+
+
+def _window_weapon(ctx: _DuelCtx, sid: str, shots: np.ndarray) -> str:
+    """The gun `sid` fired most among his raw window shots ('' when none)."""
+    votes: dict[str, int] = {}
+    for t in shots:
+        w = ctx.fires_weapon.get((sid, int(t)))
+        if w:
+            votes[w] = votes.get(w, 0) + 1
+    if not votes:
+        return ""
+    return max(votes, key=votes.get)
+
+
 def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
     """The build_duels output row for one enemy-kill event."""
     demo = ctx.demo
@@ -164,6 +211,16 @@ def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
         angle_err(ctx.rows.get((vf, v)), ctx.rows.get((vf, k)))
         if vf is not None
         else np.nan
+    )
+    k_dyaw, k_dpitch = (
+        aim_bias(ctx.rows.get((kf, k)), ctx.rows.get((kf, v)))
+        if kf is not None
+        else (np.nan, np.nan)
+    )
+    v_dyaw, v_dpitch = (
+        aim_bias(ctx.rows.get((vf, v)), ctx.rows.get((vf, k)))
+        if vf is not None
+        else (np.nan, np.nan)
     )
     k_ang = head_ang(_duel_dist(ctx, r, k, v, kf))
     v_ang = head_ang(_duel_dist(ctx, r, v, k, vf))
@@ -181,6 +238,7 @@ def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
         "victim_side": demo.side_at(rd, v),
         "weapon": norm_weapon(r.weapon),
         "weapon_class": weapon_class(r.weapon),
+        "victim_weapon": _window_weapon(ctx, v, s.vw_raw),
         "headshot": bool(getattr(r, "headshot", False)),
         "distance": getattr(r, "distance", np.nan),
         "noscope": bool(getattr(r, "noscope", False)),
@@ -199,11 +257,18 @@ def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
         "low_conf": s.low_conf,
         "killer_first_tick": kf,
         "victim_first_tick": vf,
+        "killer_first_hit": _first_hit(ctx, k, v, kf),
+        "victim_first_hit": _first_hit(ctx, v, k, vf),
+        "last_fire_tick": s.last_fire,
         "duration_s": round((t - start) / demo.tickrate, 2),
         "killer_speed": _speed(ctx.rows.get((kf, k))) if kf is not None else np.nan,
         "victim_speed": _speed(ctx.rows.get((vf, v))) if vf is not None else np.nan,
         "killer_err": k_err,
         "victim_err": v_err,
+        "killer_dyaw": k_dyaw,
+        "killer_dpitch": k_dpitch,
+        "victim_dyaw": v_dyaw,
+        "victim_dpitch": v_dpitch,
         "killer_err_hw": _err_hw(k_err, k_ang),
         "victim_err_hw": _err_hw(v_err, v_ang),
         "killer_would_head": _would_head(k_err, k_ang),
@@ -265,6 +330,11 @@ def duels_for(duels: pd.DataFrame, me: str, side: str | None = None) -> pd.DataF
                     "opponent": df[opp],
                     "weapon": df["weapon"],
                     "weapon_class": df["weapon_class"],
+                    # what the OPPONENT fought this duel with: the killer's gun is
+                    # `weapon`; the victim's is inferred from his window shots
+                    "opp_weapon": (
+                        df["victim_weapon"] if mine == "killer" else df["weapon"]
+                    ),
                     "my_side": df[f"{mine}_side"],
                     "opp_side": df[f"{opp}_side"],
                     "headshot": df["headshot"],
@@ -286,6 +356,13 @@ def duels_for(duels: pd.DataFrame, me: str, side: str | None = None) -> pd.DataF
                     "my_err": df[f"{mine}_err"],
                     "opp_speed": df[f"{opp}_speed"],
                     "opp_err": df[f"{opp}_err"],
+                    "my_dyaw": df[f"{mine}_dyaw"],
+                    "my_dpitch": df[f"{mine}_dpitch"],
+                    "opp_dyaw": df[f"{opp}_dyaw"],
+                    "opp_dpitch": df[f"{opp}_dpitch"],
+                    "my_first_hit": df[f"{mine}_first_hit"],
+                    "opp_first_hit": df[f"{opp}_first_hit"],
+                    "last_fire_tick": df["last_fire_tick"],
                     "my_err_hw": df[f"{mine}_err_hw"],
                     "opp_err_hw": df[f"{opp}_err_hw"],
                     "my_would_head": df[f"{mine}_would_head"],

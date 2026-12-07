@@ -53,6 +53,7 @@ SAME_IN_RU = {
     "dash_res_u", "dash_sid_label", "first_none", "k_BACK",
     "k_FORWARD", "k_LEFT", "k_RIGHT", "kind_faceit", "none_val", "m_k2", "m_k3", "m_k4",
     "rr_pt_hp", "rr_pt_money", "rr_u_s", "weapon_none",
+    "dc_dyaw", "dc_dpitch", "dc_part_kast",
 }
 
 
@@ -65,6 +66,11 @@ def test_ru_is_translated():
 
 def test_no_dead_keys():
     literals = set(re.findall(r"""["']([a-z_0-9]{3,})["']""", APP_CODE))
+    # ui/tables.toml labels its columns with i18n keys too (ui/schema.py
+    # translates them): they are used keys even when no Python file spells them
+    for m in re.finditer(r'(?:label|help)\s*=\s*"([a-z_0-9]+)"',
+                         (ROOT / "ui" / "tables.toml").read_text(encoding="utf-8")):
+        literals.add(m.group(1))
     prefixes = set(re.findall(r"""\bt\(f["']([a-z_0-9]+_)""", APP_CODE))
     prefixes |= set(re.findall(r"""\bt\(["']([a-z_0-9]+_)["']\s*\+""", APP_CODE))
     prefixes |= {"col_", "weapon_"}  # ui/schema.py, ui/icons.py

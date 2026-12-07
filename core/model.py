@@ -10,7 +10,8 @@ import pandas as pd
 
 __all__ = [
     "BTN_BITS", "BTN_NAMED", "BUTTONS", "Demo", "NA", "ROUND_REASONS", "SAFE_DIST",
-    "STRICT_DIST", "WEAPON_CLASSES", "allowed_speed", "angle_err", "build_round_info",
+    "STRICT_DIST", "WEAPON_CLASSES", "aim_bias", "allowed_speed", "angle_err",
+    "build_round_info",
     "build_round_windows", "classify_round_end", "head_ang", "norm_weapon",
     "rank_in_lobby", "round_of_tick", "weapon_class", "wilson_ci",
 ]
@@ -415,6 +416,41 @@ def angle_err(a, t) -> float:
     p, y = np.radians(a.pitch + pp), np.radians(a.yaw + py)
     v = np.array([np.cos(p) * np.cos(y), np.cos(p) * np.sin(y), -np.sin(p)])
     return float(np.degrees(np.arccos(np.clip(v @ d / n, -1, 1))))
+
+
+def aim_bias(a, t) -> tuple[float, float]:
+    """The aim error of `angle_err(a, t)` split into (dYaw, dPitch), signed degrees
+    between a's bullet direction (view + recoil punch) and t's head.
+
+    dYaw > 0: the head is to the LEFT of the crosshair (turn left to correct);
+    dYaw < 0: to the right. dPitch > 0: the head is ABOVE the crosshair (the aim
+    sits too low); dPitch < 0: below. (NaN, NaN) when either row is unknown."""
+
+    if a is None or t is None:
+        return (float("nan"), float("nan"))
+    eye = a.Z + EYE_STAND - DUCK_DROP * _duck_amount(a)
+    head = t.Z + HEAD_STAND - DUCK_DROP * _duck_amount(t)
+    dx, dy = float(t.X) - float(a.X), float(t.Y) - float(a.Y)
+    dh = float(head) - float(eye)
+    try:
+        pp = float(getattr(a, "punch_pitch", 0.0) or 0.0)
+        py = float(getattr(a, "punch_yaw", 0.0) or 0.0)
+        p = float(a.pitch) + (0.0 if pd.isna(pp) else pp)
+        y = float(a.yaw) + (0.0 if pd.isna(py) else py)
+    except (TypeError, ValueError):
+        return (float("nan"), float("nan"))
+    if not (np.isfinite(p) and np.isfinite(y)):
+        return (float("nan"), float("nan"))
+    # where the head is, and where the crosshair points
+    yaw_t = float(np.arctan2(dy, dx))  # yaw is CCW from +X, like the game's
+    dyaw = float(np.degrees(np.arctan2(np.sin(yaw_t - np.radians(y)),
+                                       np.cos(yaw_t - np.radians(y)))))
+    elev_t = float(np.arctan2(dh, np.hypot(dx, dy)))  # + above the horizon
+    elev_a = -p  # the game's pitch is +down: the view looks up when p < 0
+    dpitch = float(np.degrees(elev_t - np.radians(elev_a)))
+    if not (np.isfinite(dyaw) and np.isfinite(dpitch)):
+        return (float("nan"), float("nan"))
+    return (dyaw, dpitch)
 
 
 def head_ang(dist) -> float | np.ndarray:

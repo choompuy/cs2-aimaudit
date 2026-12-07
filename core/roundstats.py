@@ -49,6 +49,11 @@ def empty_facts() -> dict:
     return {
         "rounds": 0,
         "kast_rounds": 0,
+        # the KAST components, counted apart (a round can hold several)
+        "kast_k": 0,
+        "kast_a": 0,
+        "kast_s": 0,
+        "kast_t": 0,
         "died_rounds": 0,
         "rounds_won": 0,
         "assists": 0,
@@ -171,6 +176,10 @@ def round_facts(demo, me_sid: str, winners: dict, keep=None, _pre=None) -> dict:
             b["kast_rounds"] += int(
                 kills > 0 or assists > 0 or flash > 0 or not died or traded
             )
+            b["kast_k"] += int(kills > 0)
+            b["kast_a"] += int(assists > 0 or flash > 0)
+            b["kast_s"] += int(not died)
+            b["kast_t"] += int(died and traded)
             b["died_rounds"] += int(died)
             b["rounds_won"] += int(won)
             b["assists"] += assists

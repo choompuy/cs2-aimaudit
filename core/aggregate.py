@@ -28,9 +28,10 @@ from core.roundstats import rating1
 
 __all__ = [
     "METRICS", "MIN_N_DUELS", "MIN_N_MATCHES", "MIN_WINDOW_MATCHES", "BANDS",
-    "Frames", "View", "apply_view", "best_worst", "build_frames", "by_band",
-    "by_duel_type", "by_map", "by_side", "by_weapon", "clutches", "distribution",
-    "form", "insights", "multikills", "records", "summarize", "trend",
+    "ERR_BINS", "CS_SPEED", "Frames", "View", "apply_view", "best_worst",
+    "build_frames", "by_band", "by_duel_type", "by_map", "by_side", "by_weapon",
+    "clutches", "distribution", "form", "insights", "multikills", "records",
+    "summarize", "trend",
 ]
 
 # ------------------------------------------------------- metric registry
@@ -116,6 +117,19 @@ METRICS: dict[str, dict] = {
         "num": "still_shots", "den": "speed_shots", "best": "high", "fmt": "{:.0f}",
         "unit": "%",
     },
+    # v4 ------------------------------------------------------------------
+    "onhead": {
+        "label": "m_onhead", "help": "m_onhead_help", "kind": "duel_pct",
+        "col": "oh", "best": "high", "fmt": "{:.0f}", "unit": "%",
+    },
+    "settle": {
+        "label": "m_settle", "help": "m_settle_help", "kind": "list_median",
+        "col": "settle", "best": "low", "fmt": "{:.0f}", "unit": "",
+    },
+    "flick": {
+        "label": "m_swing_med", "help": "m_swing_med_help", "kind": "list_median",
+        "col": "flick", "best": "low", "fmt": "{:.0f}", "unit": "",
+    },
     "apr": {
         "label": "dash_apr", "help": "dash_apr_help", "kind": "per_round", "num": "assists",
         "best": "high", "fmt": "{:.2f}", "unit": "",
@@ -137,6 +151,22 @@ BANDS = (
     ("long", 1500.0, float("inf")),
 )
 
+# the aim-error bins of the "win rate vs error" and the loss-cause rules (deg)
+ERR_BINS = (
+    ("e1", 0.0, 1.0),
+    ("e13", 1.0, 3.0),
+    ("e36", 3.0, 6.0),
+    ("e6", 6.0, float("inf")),
+)
+# an aim error above this (deg) in a duel I opened counts as "bad aim" in the
+# loss classifier - roughly one head width at mid range
+ERR_BAD_DEG = 3.0
+# a shot at or under this speed counts as stopped (the counter-strafe rule)
+CS_SPEED = 80.0
+# a death with no living teammate within this many units is "isolated"
+# (~11 m: outside the instant trade zone)
+ISO_ZONE = 600.0
+
 _SIDES = ("CT", "T")
 _MATCH_COLS = (
     "rounds", "kills", "deaths", "shots", "hits", "first_shots", "first_hits",
@@ -144,6 +174,8 @@ _MATCH_COLS = (
     # v3 (core/roundstats + the counter-strafe counts)
     "kast_rounds", "died_rounds", "rounds_won", "assists", "flash_assists",
     "speed_shots", "still_shots",
+    # v4: the KAST components (a round can hold several)
+    "kast_k", "kast_a", "kast_s", "kast_t",
     "mk1", "mk2", "mk3", "mk4", "mk5", "mk_multi",
     "c1_att", "c1_won", "c2_att", "c2_won", "c3_att", "c3_won", "c4_att", "c4_won",
     "c5_att", "c5_won", "clutch_att", "clutch_won",
@@ -231,6 +263,17 @@ def _match_row(entry: dict, stats: dict) -> dict:
         "duration": _num(stats.get("duration")),
         "trade_kills": _num(stats.get("trade_kills")),
         "traded_deaths": _num(stats.get("traded_deaths")),
+        # v4: the shot-level and list blocks (whole-match, side-unaware)
+        "hs_hits": _num(stats.get("hs_hits")),
+        "fl_known": _num(stats.get("fl_known")),
+        "fl_shots": _num(stats.get("fl_shots")),
+        "sl_known": _num(stats.get("sl_known")),
+        "sl_shots": _num(stats.get("sl_shots")),
+        "stops": dict(stats.get("stops") or {}),
+        "hitgroups": dict(stats.get("hitgroups") or {}),
+        "flick": [float(x) for x in (stats.get("flick") or []) if x is not None],
+        "settle": [float(x) for x in (stats.get("settle") or []) if x is not None],
+        "util": dict(stats.get("util") or {}) or None,
     }
     if row["first_shots"] > 0:
         row["first_acc"] = 100.0 * row["first_hits"] / row["first_shots"]
@@ -285,6 +328,11 @@ def _duel_frame(demo_id: str, map_: str, when: datetime, rows: list) -> pd.DataF
     cols = {
         "r": [], "res": [], "w": [], "c": [], "s": [], "d": [], "dur": [], "err": [],
         "errhw": [], "spd": [], "sh": [], "first": [], "hs": [], "op": [],
+        # v4
+        "dy": [], "dp": [], "oh": [], "ow": [], "rsec": [], "lc": [], "ns": [],
+        "ts": [], "ab": [], "pn": [], "fh": [], "fl": [], "sl": [], "rk": [],
+        "tr": [], "td": [], "bp": [], "kx": [], "ky": [], "vx": [], "vy": [],
+        "iso": [],
     }
     for d in rows:
         for k in cols:
@@ -293,8 +341,15 @@ def _duel_frame(demo_id: str, map_: str, when: datetime, rows: list) -> pd.DataF
     out.insert(0, "played_at", when)
     out.insert(0, "map", map_)
     out.insert(0, "demo_id", demo_id)
-    for k in ("d", "dur", "err", "errhw", "spd", "sh"):
+    for k in ("d", "dur", "err", "errhw", "spd", "sh", "dy", "dp", "rsec", "iso",
+              "kx", "ky", "vx", "vy"):
         out[k] = pd.to_numeric(out[k], errors="coerce")
+    for k in ("hs", "op", "oh", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl",
+             "rk", "tr", "td", "bp"):
+        if k in out.columns:
+            out[k] = out[k].map(lambda v: None if v is None else bool(v)).astype(
+                "boolean"
+            )
     out["r"] = pd.to_numeric(out["r"], errors="coerce").astype("Int64")
     return out
 
@@ -317,6 +372,14 @@ def _weapon_frame(
                 "kills": _num(cell.get("kills")),
                 "deaths": _num(cell.get("deaths")),
                 "hs_kills": _num(cell.get("hs_kills")),
+                # v4
+                "err_med": _num(cell.get("err_med")),
+                "mov": _num(cell.get("mov")),
+                "rsk": _num(cell.get("rsk")),
+                "med_d": _num(cell.get("med_d")),
+                "med_s": _num(cell.get("med_s")),
+                "bul": cell.get("bul") or [],
+                "spr": cell.get("spr") or [],
             }
         )
     return pd.DataFrame(rows)
@@ -444,6 +507,48 @@ def _duels_of(duels: pd.DataFrame, ids: set, side: str) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _duel_filter(
+    duels: pd.DataFrame,
+    weapons: tuple[str, ...] = (),
+    classes: tuple[str, ...] = (),
+    dtype: str = "all",
+    bands: tuple[str, ...] = (),
+    nolow: bool = True,
+) -> pd.DataFrame:
+    """The DUEL-level part of the filter bar: weapon / weapon class, duel type
+    (opening / trade / other), distance band and the low-confidence exclusion.
+    These cuts shape every duel-based block; the match-level numbers (KAST,
+    Rating, ...) stay - a cache row is a whole match, they cannot be recomputed
+    per gun here (the single-match views show that cut already)."""
+    if not len(duels):
+        return duels
+    out = duels
+    if nolow:
+        out = out[~out["lc"].fillna(False).astype(bool)] if "lc" in out.columns else out
+    if weapons and "w" in out.columns:
+        out = out[out["w"].isin(set(weapons))]
+    if classes and "c" in out.columns:
+        out = out[out["c"].isin(set(classes))]
+    if dtype in ("opening", "trades", "other"):
+        op = out["op"].fillna(False).astype(bool) if "op" in out.columns else False
+        tr = out["tr"].fillna(False).astype(bool) if "tr" in out.columns else False
+        if dtype == "opening":
+            out = out[op]
+        elif dtype == "trades":
+            out = out[tr]
+        else:
+            out = out[~op & ~tr]
+    if bands and "d" in out.columns:
+        band = pd.Series(False, index=out.index)
+        for name in bands:
+            lo, hi = next(
+                (lo, hi) for n, lo, hi in BANDS if n == name
+            )
+            band |= (out["d"] >= lo) & (out["d"] < hi)
+        out = out[band]
+    return out.reset_index(drop=True)
+
+
 def apply_view(
     frames: Frames,
     side: str = "All",
@@ -452,11 +557,19 @@ def apply_view(
     last_n: int | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    weapons: tuple[str, ...] = (),
+    classes: tuple[str, ...] = (),
+    dtype: str = "all",
+    bands: tuple[str, ...] = (),
+    nolow: bool = True,
 ) -> View:
     """Apply the filter bar. The side pick rewrites the metric columns with the CT/T
     blocks (and filters the duels by my side); maps / kinds / period are plain row
-    cuts. `previous` holds the window of the same size right before the selection
-    (same side / maps / kinds, no period) - the deltas of the summary tiles."""
+    cuts. The duel-level picks (weapons / classes / duel type / bands / low-conf)
+    cut the duels frame of the view (and of the previous window) - every duel-based
+    block follows them. `previous` holds the window of the same size right before
+    the selection (same side / maps / kinds, no period) - the deltas of the summary
+    tiles."""
     matches = frames.matches
     if maps and len(matches):
         matches = matches[matches["map"].isin(maps)]
@@ -477,18 +590,24 @@ def apply_view(
     previous = _side_effective(prev_raw, side)
     prev_ids = set(previous["demo_id"]) if len(previous) else set()
 
-    weapons = (
+    weapons_view = (
         frames.weapons[frames.weapons["demo_id"].isin(ids)].reset_index(drop=True)
         if len(frames.weapons) and ids
         else frames.weapons.iloc[:0]
     )
+    duels_now = _duel_filter(
+        _duels_of(frames.duels, ids, side), weapons, classes, dtype, bands, nolow
+    )
+    duels_prev = _duel_filter(
+        _duels_of(frames.duels, prev_ids, side), weapons, classes, dtype, bands, nolow
+    )
     return View(
         matches=base,
         previous=previous,
-        duels=_duels_of(frames.duels, ids, side),
-        duels_prev=_duels_of(frames.duels, prev_ids, side),
+        duels=duels_now,
+        duels_prev=duels_prev,
         base=current,
-        weapons=weapons,
+        weapons=weapons_view,
         side=side,
         n_selected=n_selected,
     )
@@ -531,6 +650,23 @@ def metric_value(matches: pd.DataFrame, duels: pd.DataFrame, mid: str) -> float:
     m = METRICS[mid]
     if m["kind"] == "duel_median":
         return _median(duels, m["col"])
+    if m["kind"] == "duel_pct":
+        # a share over the duels that KNOW the flag (absent = no data, not "no")
+        if not len(duels) or m["col"] not in duels.columns:
+            return np.nan
+        v = duels[m["col"]].dropna()
+        return float(v.mean() * 100.0) if len(v) else np.nan
+    if m["kind"] == "list_median":
+        # the pooled per-event values of every match (never a median of medians).
+        # A list column never goes through _col: to_numeric would blank it.
+        vals: list[float] = []
+        if len(matches) and m["col"] in matches.columns:
+            for one in matches[m["col"]]:
+                if isinstance(one, (list, tuple)):
+                    vals.extend(
+                        float(x) for x in one if x is not None and not pd.isna(x)
+                    )
+        return float(np.median(vals)) if vals else np.nan
     if m["kind"] == "ratio":
         return _kd(_sum(matches, "kills"), _sum(matches, "deaths"))
     if m["kind"] == "wmean":
@@ -591,21 +727,41 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
         return pd.DataFrame(
             columns=["i", "value", "roll", "lo", "hi", "map", "date", "result", "demo_id"]
         )
-    if m["kind"] == "duel_median":
-        # per-match medians of the duel values
+    if m["kind"] in ("duel_median", "duel_pct"):
+        # per-match medians / flag shares of the duel values
         vals = view.duels.copy()
         if len(vals):
-            vals["value"] = pd.to_numeric(vals[m["col"]], errors="coerce")
-            per = (
-                vals.dropna(subset=["value"])
-                .groupby("demo_id", sort=False)["value"]
-                .median()
-            )
+            if m["kind"] == "duel_median":
+                vals["value"] = pd.to_numeric(vals[m["col"]], errors="coerce")
+                vals = vals.dropna(subset=["value"])
+                per = vals.groupby("demo_id", sort=False)["value"].median()
+            else:
+                col = (
+                    vals[m["col"]] if m["col"] in vals.columns
+                    else pd.Series(dtype="boolean", index=vals.index)
+                )
+                vals["value"] = col.astype("boolean").astype(float) * 100.0
+                per = (
+                    vals.groupby("demo_id", sort=False)["value"].mean()
+                    if len(vals)
+                    else pd.Series(dtype=float)
+                )
             src = cur[cur["demo_id"].isin(per.index)].copy()
             src["value"] = src["demo_id"].map(per)
         else:
             src = cur.copy()
             src["value"] = np.nan
+    elif m["kind"] == "list_median":
+        src = cur.copy()
+        raw = cur[m["col"]] if m["col"] in cur.columns else pd.Series(
+            dtype=object, index=cur.index
+        )
+        src["value"] = [
+            float(np.median([float(x) for x in one]))
+            if isinstance(one, (list, tuple)) and len(one)
+            else np.nan
+            for one in raw
+        ]
     else:
         src = cur.copy()
         if m["kind"] == "ratio":
@@ -1162,7 +1318,10 @@ def _trend_insights(s: dict) -> list[dict]:
                 },
                 "score": mag * min(n, np_ or n),
                 "low": min(n, np_ or n) < MIN_WINDOW_MATCHES,
-                "hint": "dash_hint_trend",
+                "hint": (
+                    "dhint_trend_good" if (delta > 0) == (m["best"] == "high")
+                    else "dhint_trend_bad"
+                ),
                 "hint_kw": {"metric": mid},
                 "good": (delta > 0) if m["best"] == "high" else (delta < 0),
                 "kind": "trend",
@@ -1184,7 +1343,11 @@ def _breakdown_insights(view: View) -> list[dict]:
                 "kw": {"map": r["map"], "kd": r["kd"], "n": int(r["n"])},
                 "score": abs(r["kd"] - 1.0) * 4 * int(r["n"]) if pd.notna(r["kd"]) else 0.0,
                 "low": low,
-                "hint": "dash_hint_map",
+                "hint": (
+                    "dhint_map_good"
+                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
+                    else "dhint_map_bad"
+                ),
                 "hint_kw": {},
                 "kind": "map",
                 "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,
@@ -1209,7 +1372,9 @@ def _breakdown_insights(view: View) -> list[dict]:
                         },
                         "score": abs(rate - 50.0) / 10.0 * min(int(r["attempts"]), 40),
                         "low": int(r["attempts"]) < MIN_N_DUELS,
-                        "hint": "dash_hint_map_open",
+                        "hint": (
+                            "dhint_map_open_good" if rate >= 50.0 else "dhint_map_open_bad"
+                        ),
                         "hint_kw": {},
                         "kind": "map_open",
                         "good": rate >= 50.0,
@@ -1224,7 +1389,11 @@ def _breakdown_insights(view: View) -> list[dict]:
                 "kw": {"weapon": r["weapon"], "kd": r["kd"], "n": int(r["duels"])},
                 "score": abs(r["kd"] - 1.0) * 4 * int(r["duels"]) if pd.notna(r["kd"]) else 0.0,
                 "low": low,
-                "hint": "dash_hint_weapon",
+                "hint": (
+                    "dhint_weapon_good"
+                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
+                    else "dhint_weapon_bad"
+                ),
                 "hint_kw": {},
                 "kind": "weapon",
                 "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,
@@ -1239,7 +1408,11 @@ def _breakdown_insights(view: View) -> list[dict]:
                 "kw": {"band": r["band"], "kd": r["kd"], "n": int(r["duels"])},
                 "score": abs(r["kd"] - 1.0) * 4 * int(r["duels"]) if pd.notna(r["kd"]) else 0.0,
                 "low": low,
-                "hint": "dash_hint_band",
+                "hint": (
+                    "dhint_band_good"
+                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
+                    else "dhint_band_bad"
+                ),
                 "hint_kw": {},
                 "kind": "band",
                 "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,

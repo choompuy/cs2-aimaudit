@@ -22,3 +22,4 @@ from core.replay import *  # noqa: F403
 from core.checks import *  # noqa: F403
 from core import matchstats  # noqa: F401 - core.matchstats
 from core import aggregate  # noqa: F401 - core.aggregate
+from core import dashagg  # noqa: F401 - core.dashagg (the Dashboard tab data)

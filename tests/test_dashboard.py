@@ -259,7 +259,7 @@ def test_insights_rules():
     assert ins, "a 6-vs-6 window on 12 matches has trends"
     trend = next(i for i in ins if i["kind"] == "trend")
     assert trend["kw"]["n"] == 6 and trend["kw"]["n_prev"] == 6
-    assert trend["good"] in (True, False) and trend["hint"].startswith("dash_hint_")
+    assert trend["good"] in (True, False) and trend["hint"].startswith("dhint_")
     # a small window (2 matches) is below MIN_WINDOW_MATCHES: grey, no verdict
     small = agg.insights(agg.apply_view(frames, last_n=2), agg.summarize(
         agg.apply_view(frames, last_n=2)))
@@ -521,19 +521,20 @@ def test_dashboard_page_renders():
     # the frames cover all three matches of the saved player
     v = ad.ss_get(at, "dsh_view")
     assert v is not None and len(v.matches) == 3
-    # the summary tiles drew (K/D of 3x "kills 4, deaths 0" matches)
+    # the key tiles + the full tile rows drew (the aim error tile is the new one)
     import i18n
 
     t_en = i18n.make_t("en")
     labels = [m.label for m in at.metric]
-    assert t_en("m_kd") in labels, labels
+    assert t_en("m_err") in labels, labels
     assert t_en("dash_win_rate") in labels and t_en("dash_matches") in labels
+    # the composite scores drew (v4)
+    assert t_en("dc_score_aim") in labels and t_en("dc_score_utility") in labels
     # the recent matches are the app's own grid (never st.dataframe), newest first
     assert not at.dataframe, "the Dashboard draws no st.dataframe"
     assert len(ad.RAWS["dsh_recent"]["demo_id"]) == 3
     assert ad.GRIDS["dsh_recent"].columns[0] == t_en("col_mmap")
-    # the breakdown card draws one table at a time, the maps first
-    assert "dsh_tbl_map" in ad.GRIDS and len(ad.GRIDS["dsh_tbl_map"])
+    # the breakdown tables live on the Duels tab now (test_dashboard_breakdown_switch)
     assert ad.widget(at, "download_button", "dsh_csv") is not None
     # the player line shows the display name
     texts = [str(m.value) for m in at.markdown] + [str(c.value) for c in at.caption]
@@ -542,8 +543,14 @@ def test_dashboard_page_renders():
 
 def test_dashboard_side_filter_updates_everything():
     demos = [(ad.make_match([r for r in range(1, 13)]), "side_a.dem")]
-    _prime(demos)
-    at = _dash_at(demos)
+    # register ONCE (the old _dash_at re-registered the same file under a new
+    # id, so the queue cached the second copy mid-test and the last assert
+    # raced on whether it had landed yet)
+    for demo, fname in demos:
+        _stats_of_entry(store.get_demo(ad.register_demo(demo, fname)))
+    at = ad.fresh_at()
+    store.write_accounts({"steam_id64": S1, "display_name": "Alpha"})
+    ad.goto(at, "dashboard")
     v0 = ad.ss_get(at, "dsh_view")
     assert len(v0.matches) == 1
     # S1 is T in rounds 1-12 of this fake: the CT pick leaves nothing
@@ -609,11 +616,31 @@ def test_dashboard_empty_library():
     assert ad.widget(at, "text_input", "dsh_sid") is not None
 
 
+def test_dashboard_tabs_render():
+    """Every one of the eight tabs draws on the fake library without errors."""
+    demos = [
+        (ad.make_match([1, 2, 3, 4, 5, 6]), "tabs_a.dem"),
+        (ad.make_match([1, 2, 3, 4, 5, 6, 7, 8]), "tabs_b.dem"),
+    ]
+    _prime(demos)
+    at = _dash_at(demos)
+    for tab in ("overview", "shooting", "duels", "movement", "utility", "impact",
+                "maps", "progress"):
+        at.session_state["dsh_tab"] = tab
+        at.run()
+        assert not at.exception, ad.err_of(at)
+        assert ad.ss_get(at, "dsh_tab") == tab, tab
+
+
 def test_dashboard_breakdown_switch():
-    """The breakdown switch swaps the table; every breakdown draws without errors."""
+    """The breakdown switch (on the Duels tab) swaps the table; every breakdown
+    draws without errors."""
     demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "brk_a.dem")]
     _prime(demos)
     at = _dash_at(demos)
+    at.session_state["dsh_tab"] = "duels"  # the tabs carry icon labels: pick by state
+    at.run()
+    assert not at.exception, ad.err_of(at)
     for which in ("side", "weapon", "band", "type", "map"):
         ad.pick(at, "segmented_control", "dsh_break", which)
         assert not at.exception, ad.err_of(at)

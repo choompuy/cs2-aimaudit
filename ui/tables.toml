@@ -575,7 +575,10 @@ label = "dash_side"
 grade = [0.7, 1.0, 1.4]
 
 [table.dash_weapons]
-columns = ["weapon", "dduels", "kdr", "hs_kills", "dfirst", "open_rate", "accuracy"]
+columns = [
+  "weapon", "dduels", "kdr", "hs_kills", "dfirst", "open_rate", "accuracy",
+  "w_err", "w_med_d", "w_mov", "w_rsk",
+]
 extra = ["weapon_disp", "low_raw"]
 stripe = { field = "low_raw", map = { low = "context" } }
 
@@ -624,7 +627,7 @@ selectable = true
 max_height = 520
 
 [table.dash_recent.override.aim_err]
-label = "col_preaim"
+label = "dash_short_err"
 
 [table.dash_recent.override.duration]
 label = "col_duel_time"
@@ -645,6 +648,48 @@ max_height = 0
 
 [table.dash_mk.override.dlabel]
 label = "col_kills_round"
+
+# the Progress tab's better / worse table: every metric over the last window
+# against the same window before it, the biggest effect first
+[table.dash_progress]
+columns = ["dlabel", "arrow", "dcur", "dprev", "ddelta"]
+extra = ["dsort", "low_raw"]
+max_height = 420
+
+[table.dash_progress.override.dlabel]
+label = "col_metric_window"
+
+[metric.arrow]
+kind = "text"
+
+[metric.dcur]
+fmt = "{:.2f}"
+best = "high"
+
+[metric.dprev]
+fmt = "{:.2f}"
+
+[metric.ddelta]
+fmt = "{:+.2f}"
+
+[metric.w_err]
+fmt = "{:.1f}°"
+best = "low"
+label = "col_err"
+
+[metric.w_med_d]
+fmt = "{:.0f} u"
+label = "col_median_dist"
+
+[metric.w_mov]
+fmt = "{:.0f}%"
+best = "low"
+label = "col_moving_w"
+
+[metric.w_rsk]
+fmt = "{:.0f}%"
+best = "low"
+label = "col_risky_w"
 
 # ------------------------------------------------------------------ utility
 # The Utility tab (views/utility.py): one table per team like the Overview, the
