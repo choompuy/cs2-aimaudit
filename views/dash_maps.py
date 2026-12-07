@@ -1,7 +1,8 @@
-"""The Dashboard's Maps tab: the per-map cards (win rate with its interval, K/D,
-ADR, the CT/T round-win bars, best / worst highlighted), the map comparison
-scatter, the side x map table and the detailed radar with layers (kills /
-deaths / opening duels) from the duel start positions the cache keeps."""
+"""The Dashboard's Maps page: the per-map cards in a responsive grid (win rate
+with its interval, K/D, ADR, the CT/T round-win bars, best / worst
+highlighted), the map comparison scatter beside the cards, and the detailed
+radar with layers (kills / deaths / opening duels) from the duel start
+positions the cache keeps."""
 
 from __future__ import annotations
 
@@ -11,21 +12,16 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import theme
-from ui.charts import PAL
+import ui.layout as ul
+from ui import fmt as ufmt
+from ui.charts import MAP_CONFIG, PAL
 from ui.format import map_name
 from views import dash_common as dc
 
-# the radar's interaction config (the single-match Map page's own)
-_MAP_CONFIG = {
-    "scrollZoom": True,
-    "doubleClick": "reset",
-    "displaylogo": False,
-    "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "toImage"],
-}
-
 
 def _cards(t, d) -> None:
-    """The per-map cards: matches, WR + interval, K/D, ADR, the two side bars."""
+    """The per-map cards: matches, WR + interval, K/D, ADR, the two side bars
+ - one card per map in a responsive grid, the best / worst highlighted."""
     from core.model import wilson_ci
 
     rows = dc.per_map_cards(t, d.v, d.s)
@@ -35,7 +31,7 @@ def _cards(t, d) -> None:
     best = rows.loc[rows["kd"].idxmax()] if rows["kd"].notna().any() else None
     worst = rows.loc[rows["kd"].idxmin()] if rows["kd"].notna().any() else None
     n = len(rows)
-    with st.grid(3, gap="small", min_column_width=240):
+    with ul.grid(min(len(rows), 4), 280):
         for _, r in rows.iterrows():
             lo, hi = wilson_ci(r["won"], r["n"]) if r["n"] else (np.nan, np.nan)
             tag = ""
@@ -44,19 +40,19 @@ def _cards(t, d) -> None:
                     tag = f" · :green-badge[:material/arrow_upward: {t('dash_best')}]"
                 elif r["map"] == worst["map"]:
                     tag = f" :red-badge[:material/arrow_downward: {t('dash_worst')}]"
-            with st.container(border=True):
+            with ul.card():
                 st.markdown(f"**{map_name(r['map']) or r['map']}**{tag}")
                 st.caption(
                     t("dash_w_matches", n=int(r["n"])) + " · "
-                    + (t("dc_wr_ci", v=f"{r['win_rate']:.0f}%", lo=lo, hi=hi)
+                    + (t("dc_wr_ci", v=ufmt.fmt_pct(r["win_rate"], 0), lo=lo, hi=hi)
                        if pd.notna(r["win_rate"]) else "—")
                 )
                 c1, c2 = st.columns(2)
                 with c1:
-                    st.metric("K/D", f"{r['kd']:.2f}" if pd.notna(r["kd"]) else "—",
+                    st.metric("K/D", ufmt.fmt_ratio(r["kd"]) if pd.notna(r["kd"]) else "—",
                               border=True)
                 with c2:
-                    st.metric("ADR", f"{r['adr']:.0f}" if pd.notna(r["adr"]) else "—",
+                    st.metric("ADR", ufmt.fmt_int(r["adr"]) if pd.notna(r["adr"]) else "—",
                               border=True)
                 _side_bar(t, r)
 
@@ -66,8 +62,6 @@ def _side_bar(t, r) -> None:
     ct = r["ct_round_win"] if pd.notna(r["ct_round_win"]) else 0.0
     tt = r["t_round_win"] if pd.notna(r["t_round_win"]) else 0.0
     fig = go.Figure()
-    import theme
-
     fig.add_bar(y=["CT"], x=[ct], orientation="h", showlegend=False,
                 marker_color=theme.tok("side-ct"),
                 hovertemplate="CT %{x:.0f}%<extra></extra>")
@@ -82,11 +76,12 @@ def _side_bar(t, r) -> None:
 
 
 def _compare(t, d) -> None:
-    """The map comparison: WR x ADR scatter, the point size = matches."""
+    """The map comparison: WR x ADR scatter, the point size = matches. Beside
+ the detail radar, one card."""
     rows = dc.per_map_cards(t, d.v, d.s)
     if not len(rows) or len(rows) < 2:
         return
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**{t('dc_map_compare')}**", help=t("dc_map_compare_help"))
         fig = go.Figure()
         fig.add_trace(
@@ -97,21 +92,22 @@ def _compare(t, d) -> None:
                             line=dict(width=1.5, color=theme.tok("bg-app"))),
                 text=[map_name(m) or m for m in rows["map"]],
                 textposition="top center",
+                cliponaxis=False,
                 customdata=list(zip(rows["map"], rows["n"], strict=True)),
-                hovertemplate="%{customdata[0]}: WR %{x:.0f}% · ADR %{y:.0f} · n=%{customdata[1]}<extra></extra>",
+                hovertemplate=("%{customdata[0]}: WR %{x:.0f}% · ADR %{y:.0f}"
+                                " · n=%{customdata[1]}<extra></extra>"),
                 showlegend=False,
             )
         )
-        from ui.charts import style_figure
-
-        style_figure(fig, height=300, x_title=t("dash_win_rate"), y_title="ADR")
-        st.plotly_chart(fig, width="stretch", key="dsh_map_compare")
+        fig.update_xaxes(title_text=t("dash_win_rate"), range=[-8, 108])
+        fig.update_yaxes(title_text="ADR")
+        dc.render_chart(fig, "dsh_map_compare", height=380)
 
 
 def _detail(t, d) -> None:
     """The detailed radar of one picked map: my duel-start positions, the kills
-    green and the deaths red, the opening duels ringed, with side / layer
-    switches (a fragment: a switch redraws only the radar)."""
+ green and the deaths red, the opening duels ringed, with side / layer
+ switches (a fragment: a switch redraws only the radar)."""
     dd = d.v.duels
     maps = sorted({m for m in d.v.matches["map"] if m})
     if not len(dd) or not maps or "kx" not in dd.columns:
@@ -123,7 +119,7 @@ def _detail(t, d) -> None:
 @st.fragment
 def _detail_frag(t, d, maps) -> None:
     dd = d.v.duels
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**:material/map: {t('dc_radar_detail')}**", help=t("dc_radar_help"))
         c1, c2, c3 = st.columns([2, 2, 2], vertical_alignment="center")
         with c1:
@@ -160,12 +156,13 @@ def _detail_frag(t, d, maps) -> None:
             return
         import core
         import mapview
+        from ui.charts import style_figure
 
         radar = core.load_radar(str(mp))
         hover = [
             f"{map_name(str(mp))} · {t('col_round')} {int(r['r'])}<br>"
-            f"{r['w'].title()} → {str(r.get('ow') or r['w']).title()}<br>"
-            f"{t('col_distance')}: {r['d']:.0f} u"
+            f"{ufmt.weapon_name(r['w'])} → {ufmt.weapon_name(r.get('ow') or r['w'])}<br>"
+            f"{t('col_distance')}: {ufmt.fmt_int(r['d'])} u"
             f" · {t('col_result')}: {t('res_kill' if r['res'] == 'kill' else 'res_death')}"
             + (f" · {t('dash_type_opening')}" if bool(r.get("op")) else "")
             for _, r in pts.iterrows()
@@ -190,14 +187,12 @@ def _detail_frag(t, d, maps) -> None:
                 "my_death": t("map_leg_my_death"),
                 "killer": t("map_leg_killer"),
             },
-            colors={"kill": PAL["good"], "death": PAL["bad"],
+            colors={"kill": theme.tok("positive"), "death": theme.tok("negative"),
                     "outline": theme.tok("bg-app")},
         )
-        from ui.charts import style_figure
-
-        style_figure(fig, height=640, margin=dict(t=48, r=10, l=10, b=10), legend_y=1.08)
+        style_figure(fig, height=620, margin=dict(t=48, r=10, l=10, b=10))
         fig.update_layout(dragmode="pan", uirevision=f"dshmap-{mp}")
-        st.plotly_chart(fig, width="stretch", config=_MAP_CONFIG)
+        st.plotly_chart(fig, width="stretch", config=MAP_CONFIG)
         st.caption(
             t(
                 "dc_radar_counts", k=int((pts["res"] == "kill").sum()),
@@ -208,7 +203,7 @@ def _detail_frag(t, d, maps) -> None:
 
 
 def render(d) -> None:
-    """Draw the Maps tab."""
+    """Draw the Maps page."""
     t = d.t
     _cards(t, d)
     _compare(t, d)

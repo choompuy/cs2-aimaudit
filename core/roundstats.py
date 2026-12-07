@@ -9,12 +9,12 @@ round sides; core.matchstats caches the counts, core.aggregate turns them into r
 Rules:
 - assists are the scoreboard's (damage assists); flash assists are counted apart;
 - a round is KAST when I killed an enemy, assisted a kill of one (flash too), survived, or my death
-  was traded (my killer died to a teammate of mine within TRADE_S, same round);
+ was traded (my killer died to a teammate of mine within TRADE_S, same round);
 - mk[n] counts the rounds with exactly n enemy kills (n = 0..5, 5+ folds into 5);
 - a clutch starts the moment I am the last one alive on my side with X >= 1 enemies
-  alive (X fixed at that moment); it is won when my side wins the round;
+ alive (X fixed at that moment); it is won when my side wins the round;
 - every death counts for "alive" (suicides, the world, team kills too), only enemy
-  kills count as kills."""
+ kills count as kills."""
 
 from __future__ import annotations
 
@@ -27,14 +27,13 @@ __all__ = ["round_facts", "empty_facts", "players_facts", "rating1"]
 
 _SIDES = ("CT", "T")
 
-# HLTV Rating 1.0: the average player's kills, survived rounds and multi-kill points
 # per round
 R_KPR, R_SURV, R_MK = 0.679, 0.317, 1.277
 
 
 def rating1(kills, died, rounds, mk) -> float | None:
     """HLTV Rating 1.0 from the counts: (kill rating + 0.7 x survival rating + multi-kill
-    rating) / 2.7. ``mk``: the rounds with 1..5 kills. None without rounds."""
+ rating) / 2.7. ``mk``: the rounds with 1..5 kills. None without rounds."""
     if not rounds or rounds <= 0:
         return None
     mk1, mk2, mk3, mk4, mk5 = (float(x) for x in mk)
@@ -49,7 +48,6 @@ def empty_facts() -> dict:
     return {
         "rounds": 0,
         "kast_rounds": 0,
-        # the KAST components, counted apart (a round can hold several)
         "kast_k": 0,
         "kast_a": 0,
         "kast_s": 0,
@@ -146,8 +144,8 @@ def _prep(demo) -> tuple:
 
 def round_facts(demo, me_sid: str, winners: dict, keep=None, _pre=None) -> dict:
     """The match block plus {"CT": block, "T": block} (see empty_facts) for one player.
-    ``winners``: core.openings.round_winners(demo) - {round: "CT" / "T"}. ``keep``:
-    keep(round, sid) -> bool, the rounds to count (core.openings._round_side_keep)."""
+ ``winners``: core.openings.round_winners(demo) - {round: "CT" / "T"}. ``keep``:
+ keep(round, sid) -> bool, the rounds to count (core.openings._round_side_keep)."""
     out = empty_facts()
     sides = {s: empty_facts() for s in _SIDES}
     rounds, by_round_d, by_round_k, empty_d, win = _pre or _prep(demo)
@@ -160,7 +158,6 @@ def round_facts(demo, me_sid: str, winners: dict, keep=None, _pre=None) -> dict:
         rd = by_round_d.get(rnd, empty_d)
         kills = int((rk["_killer"] == me_sid).sum()) if rk is not None else 0
         helped = (rk["_assist"] == me_sid) if rk is not None else None
-        # the scoreboard's assists leave the flash-only ones out; KAST counts both
         flash = int((helped & rk["_flash"]).sum()) if rk is not None else 0
         assists = int(helped.sum()) - flash if rk is not None else 0
         mine = rd[rd["victim"] == me_sid]

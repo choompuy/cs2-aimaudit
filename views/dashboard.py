@@ -1,23 +1,22 @@
-"""The Dashboard page: cross-match aggregates for the saved player, over the cached
-per-match summaries (core/matchstats) - the page itself never parses a demo. Matches
-without a usable summary are recomputed on a background thread (aggqueue).
+"""The Dashboard pages' shared shell: cross-match aggregates for the saved
+player, over the cached per-match summaries (core/matchstats) - the pages
+themselves never parse a demo. Matches without a usable summary are recomputed
+on a background thread (aggqueue).
 
-Structure: the header row (the player, the player switch, the CSV export), the
-filter card (side / period / maps / source / weapon / weapon class / duel type /
-distance band / low-confidence exclusion, mirrored into the URL), the counts line
-(matches / rounds / duels under the filters), then ONE TAB AT A TIME out of eight
-(Обзор / Стрельба / Дуэли / Движение / Гранаты / Импакт / Карты / Прогресс) in the
-views.dash_* modules.
+Every analysis page (Обзор / Стрельба / Дуэли / Движение / Утилити / Импакт /
+Карты / Прогресс) runs through render_page(ctx, tab):
 
-Not st.tabs: it executes EVERY tab body on every rerun, and this page draws 30+
-Plotly figures; the segmented_control (the repo's own match-view pattern) renders
-only the active tab, keeps every widget's session key (a switch never resets the
-filters) and the heavy blocks below are fragments, so an in-tab switch redraws only
-its own card. A FILTER change reruns the page and every block rebuilds from the
-session state - the filters are the single source of truth.
+- the header row: the player picker, the library line and the CSV export, with
+ the background queue's progress under it (the sidebar holds only the
+ navigation and the language);
+- the PAGE-LEVEL filter row: the side segmented control, the period, a
+ 'Фильтры ' popover with the rest (maps / source / weapon / class / duel
+ type / distance / exclude multi-target) and ONE counts line - the only place
+ the matches / rounds / duels numbers appear ;
+- then the tab module's render(dc).
 
-Charts go through ui/charts.style_figure / views.dash_common, so the app palette
-(theme/tokens.toml) rules here too."""
+The filters hold their session keys (dsh_*) across pages and are mirrored
+into the URL (?dfs&dfp&...), so a page link carries the whole view ."""
 
 from __future__ import annotations
 
@@ -34,112 +33,48 @@ import core.dashagg as dsg
 import shell
 import state
 import store
+from ui import fmt as ufmt
 from ui.format import map_name
 from views import (
     dash_duels,
     dash_impact,
     dash_maps,
-    dash_movement,
     dash_overview,
     dash_progress,
     dash_shooting,
     dash_utility,
 )
+from views.dash_common import t_of
 
-# the summary tiles: three labelled rows (agg.METRICS ids; "n" is the match count) -
-# the overall result, the aim, the round impact (the stat sites' split)
-_TILE_GROUPS = (
-    ("dash_g_overall", ":material/leaderboard:",
-     ("n", "rating", "win_rate", "kd", "adr", "kast")),
-    ("dash_g_aim", ":material/my_location:",
-     ("hs_pct", "accuracy", "first_acc", "aim_err", "duration", "cs_pct")),
-    ("dash_g_impact", ":material/bolt:",
-     ("open_win_pct", "kpr", "mk_pct", "clutch_pct", "traded_pct", "round_win")),
-)
-# the form badges (W / L / T) of the Overview tab's form card
 _RES_BADGE = {"win": ("green", "dash_res_w"), "loss": ("red", "dash_res_l"),
               "tie": ("gray", "dash_res_t")}
-_REC_FMT = {"rating": "{:.2f}", "kills": "{:.0f}", "adr": "{:.0f}", "kast": "{:.0f}%",
-            "hs_pct": "{:.0f}%", "win_streak": "{:.0f}"}
 
-
-def _summary_tiles(t, d) -> None:
-    """The three labelled tile rows of the Overview tab (kept from the old page:
-    every tile with its delta and its sparkline)."""
-    from views.dash_common import tile
-
-    s, sparks = d.s, d.sparks
-    has_prev = s["n_prev"] > 0
-    for label, icon, mids in _TILE_GROUPS:
-        st.markdown(f"{icon} **{t(label)}**")
-        with st.grid(6, gap="small", min_column_width=120):
-            for mid in mids:
-                if mid == "n":
-                    st.metric(
-                        t("dash_matches"), str(s["n"]), help=t("dash_matches_help"),
-                        border=True,
-                    )
-                    continue
-                cur = s["cur"].get(mid)
-                prev = (s["prev"].get(mid) if has_prev else None)
-                tile(
-                    t, mid, cur,
-                    delta=(
-                        float(cur) - float(prev)
-                        if prev is not None and cur is not None
-                        and not pd.isna(prev) and not pd.isna(cur)
-                        else None
-                    ),
-                    spark=sparks.get(mid),
-                    chart_type="bar" if mid == "win_rate" else "line",
-                )
-    if not has_prev and s["n"]:
-        st.caption(t("dash_no_prev"))
-
-
-def render_full_tiles(t, d) -> None:
-    """(Kept for the Overview tab: the three full tile rows.)"""
-    _summary_tiles(t, d)
-
-
-# ------------------------------------------------------------- the constants
-_SIDES = ("All", "CT", "T")
-_PERIODS = ("5", "10", "20", "d7", "d30", "d90", "all", "dates")
-_KINDS_FILTER = ("competitive", "premier", "faceit", "manual")
-_CLASSES = ("rifle", "sniper", "smg", "pistol", "shotgun", "lmg", "other")
-_DTYPES = ("all", "opening", "trades", "other")
-_BAND_NAMES = ("close", "mid", "long")
-_TABS = (
-    "overview", "shooting", "duels", "movement", "utility", "impact", "maps",
-    "progress",
-)
-_TAB_ICONS = {
-    "overview": ":material/dashboard:",
-    "shooting": ":material/gps_fixed:",
-    "duels": ":material/swords:",
-    "movement": ":material/directions_run:",
-    "utility": ":material/local_fire_department:",
-    "impact": ":material/bolt:",
-    "maps": ":material/map:",
-    "progress": ":material/trending_up:",
+_TABS = {
+    "overview": dash_overview,
+    "shooting": dash_shooting,
+    "duels": dash_duels,
+    "utility": dash_utility,
+    "impact": dash_impact,
+    "maps": dash_maps,
+    "progress": dash_progress,
 }
-# the shareable view in plain query params; lists are comma-joined
-_URL_KEYS = ("dfs", "dfp", "dfm", "dfk", "dfd", "dfme", "dfw", "dfc", "dft", "dfb", "dfl")
+DASH_PAGES = ("dashboard", "shooting", "duels", "utility", "impact", "maps", "progress")
 
 
-def t_of(key: str, **kw) -> str:
-    """The run's translator inside fragments (ctx does not reach there)."""
-    import i18n
-
-    lang = state.LANG.get() or next(iter(i18n.LANGS))
-    return i18n.make_t(lang)(key, **kw)
+def goto_analysis(tab: str) -> None:
+    """The 'show on the chart' jumps: switch to the analysis page of a tab id
+ ('shooting', 'duels', ...; 'overview' means the Dashboard itself)."""
+    if tab == "overview":
+        shell.go_page("dashboard")
+    elif tab in _TABS:
+        shell.go_page(tab)
 
 
 # ------------------------------------------------------------------- profile
 def _save_player(sid: str, name: str) -> None:
     """The identity the whole app resolves matches by (accounts.steam_id64), plus the
-    display name the Dashboard shows. Switching it recomputes the summaries in the
-    background queue: one match's cache holds one player's numbers."""
+ display name the Dashboard shows. Switching it recomputes the summaries in the
+ background queue: one match's cache holds one player's numbers."""
     accounts = store.read_accounts()
     accounts["steam_id64"] = sid.strip()
     accounts["display_name"] = name.strip()
@@ -157,7 +92,7 @@ def _apply_pick(sid: str, name: str, t) -> None:
 
 
 def _profile_popover(t, players: dict, cur: str, cur_name: str) -> None:
-    """The header's identity popover: pick a known player or keep the typed one."""
+    """The identity popover: pick a known player or keep the typed one."""
     cands = dict(players)
     if cur:
         cands.setdefault(cur, cur_name or cur)
@@ -186,7 +121,7 @@ def _profile_popover(t, players: dict, cur: str, cur_name: str) -> None:
 
 def _setup_card(t, players: dict) -> None:
     """First open, no identity yet: pick yourself among the analyzed players, or type
-    the SteamID64 when nothing was analyzed yet."""
+ the SteamID64 when nothing was analyzed yet."""
     st.subheader(t("dash_title"))
     with st.container(border=True):
         st.markdown(f"**{t('dash_setup_title')}**")
@@ -225,10 +160,7 @@ def _setup_card(t, players: dict) -> None:
 def _parse_range(raw) -> tuple | None:
     """'2026-11-01_2026-11-30' (?dfd) -> the dates; None when it does not parse."""
     try:
-        out = [d for d in str(raw or "").split("_") if d]
-        from datetime import date as _date
-
-        days = tuple(_date.fromisoformat(p) for p in out)
+        days = tuple(date.fromisoformat(p) for p in str(raw or "").split("_") if p)
     except ValueError:
         return None
     return tuple(sorted(days[:2])) if days else None
@@ -240,7 +172,7 @@ def _load_url_filters() -> None:
         return
     st.session_state["dsh_url_loaded"] = True
     q = st.query_params
-    if q.get("dfs") in _SIDES:
+    if q.get("dfs") in ("All", "CT", "T"):
         st.session_state["dsh_side"] = q["dfs"]
     if q.get("dfp") in _PERIODS:
         st.session_state["dsh_period"] = q["dfp"]
@@ -318,7 +250,7 @@ def _reset_filters() -> None:
 # --------------------------------------------------------------------- data
 def _fingerprint(entries: list[dict]) -> tuple:
     """The cache key's library part: every entry's id + state + the mtime of its cached
-    summary, so adding a match or a queue recompute invalidates the aggregates."""
+ summary, so adding a match or a queue recompute invalidates the aggregates."""
     return tuple(
         (
             e["id"],
@@ -342,9 +274,9 @@ def _view_data(
     last_n, d_from, d_to, weapons: tuple, classes: tuple, dtype: str,
     bands: tuple, nolow: bool, _frames_obj,
 ):
-    """Everything the eight tabs draw, under one filter set (cached on: the
-    fingerprint, the player, the version and ALL the filters - so a filter change
-    recomputes once and every block reads the same numbers)."""
+    """Everything the pages draw, under one filter set (cached on: the
+ fingerprint, the player, the version and ALL the filters - so a filter change
+ recomputes once and every block reads the same numbers)."""
     v = agg.apply_view(
         _frames_obj, side=side, maps=maps, kinds=kinds, last_n=last_n,
         date_from=d_from, date_to=d_to, weapons=weapons, classes=classes,
@@ -362,7 +294,7 @@ def _view_data(
 
 def _sparks(v) -> dict:
     """The summary tiles' sparklines: every metric per match, oldest first (the match
-    count has none)."""
+ count has none)."""
     out: dict[str, list] = {}
     if not len(v.matches):
         return out
@@ -375,8 +307,8 @@ def _sparks(v) -> dict:
 # ------------------------------------------------------------------ the queue
 def _analyze(demo_id: str, me_sid: str | None) -> str:
     """One queued match on the worker thread: parse it and cache the summary for the
-    queue's player. "error" is never returned - it raises and the job reports it. No
-    Streamlit state is touched here: the thread has no script context."""
+ queue's player. "error" is never returned - it raises and the job reports it. No
+ Streamlit state is touched here: the thread has no script context."""
     entry = store.get_demo(demo_id)
     if entry is None or entry.get("status") == "missing":
         return "skip"
@@ -401,11 +333,11 @@ def _queue() -> aggqueue.StatsQueue:
 
 def _queue_body() -> None:
     """The queue's status line (a fragment: redraws itself every second while it
-    works). A job that finished asks for a full redraw - the aggregates change."""
+ works). A job that finished asks for a full redraw - the aggregates change."""
     q = st.session_state.get("dsh_queue")
     if q is None:
         return
-    q.touch()  # the page is still open: the queue keeps going (aggqueue.HEARTBEAT_S)
+    q.touch()
     if st.session_state.get("dsh_sig") != q.signature():
         st.rerun(scope="app")
     counts = q.counts()
@@ -427,7 +359,8 @@ _queue_idle = st.fragment(_queue_body)
 
 
 def _queue_panel(pending: list, entries: list[dict], me_sid: str) -> None:
-    """Feed the pending matches to the queue and show how far it is."""
+    """Feed the pending matches to the queue and show how far it is (under
+ the page header)."""
     q = st.session_state.get("dsh_queue")
     if pending and (q is None or not q.active()):
         q = _queue()
@@ -449,7 +382,68 @@ def _queue_panel(pending: list, entries: list[dict], me_sid: str) -> None:
     (_queue_live if q.active() else _queue_idle)()
 
 
+def _p_label(v_: str) -> str:
+    """A period option's label ('Last 5', '30 days', 'All', 'Dates')."""
+    t = t_of
+    return t("dash_p_last", n=int(v_)) if v_.isdigit() else t(f"dash_p_{v_}")
+
+
 # ------------------------------------------------------------- filter bar
+_PERIODS = ("5", "10", "20", "d7", "d30", "d90", "all", "dates")
+_KINDS_FILTER = ("competitive", "premier", "faceit", "manual")
+_CLASSES = ("rifle", "sniper", "smg", "pistol", "shotgun", "lmg", "other")
+_DTYPES = ("all", "opening", "trades", "other")
+_BAND_NAMES = ("close", "mid", "long")
+_URL_KEYS = ("dfs", "dfp", "dfm", "dfk", "dfd", "dfme", "dfw", "dfc", "dft", "dfb", "dfl")
+
+
+def _period_of(period: str) -> tuple:
+    """(last_n, date_from, date_to) of a period pick ('dates': the picked range)."""
+    if period.isdigit():
+        return int(period), None, None
+    if period in ("d7", "d30", "d90"):
+        return None, date.today() - timedelta(days=int(period[1:])), None
+    rng = st.session_state.get("dsh_range")
+    if period == "dates" and isinstance(rng, (tuple, list)) and rng:
+        days = sorted(rng)[:2]
+        return None, days[0], days[-1]
+    return None, None, None
+
+
+def _filter_counts() -> int:
+    """How many non-default page-level picks are on (the popover's badge)."""
+    return sum(bool(x) for x in (
+        st.session_state.get("dsh_maps"),
+        st.session_state.get("dsh_kinds"),
+        st.session_state.get("dsh_weapons"),
+        st.session_state.get("dsh_classes"),
+        st.session_state.get("dsh_dtype", "all") != "all",
+        st.session_state.get("dsh_bands"),
+        st.session_state.get("dsh_nolow", True) is False,
+    ))
+
+
+def _filter_chips(t, f: dict) -> str:
+    """The chips of the ACTIVE page-level picks (one line, A17: this and the
+ counts line are the only copies)."""
+    parts = []
+    if f["maps"]:
+        parts.append(" · ".join(map_name(m) or m for m in f["maps"]))
+    if f["kinds"]:
+        parts.append(" · ".join(t(f"kind_{k}") for k in f["kinds"]))
+    if f["weapons"]:
+        parts.append(" · ".join(ufmt.weapon_name(w) for w in f["weapons"]))
+    if f["classes"]:
+        parts.append(" · ".join(t(f"wc_{c}") for c in f["classes"]))
+    if f["dtype"] != "all":
+        parts.append(t(f"dash_type_{f['dtype']}"))
+    if f["bands"]:
+        parts.append(" · ".join(t(f"flt_dist_{b}") for b in f["bands"]))
+    if f["nolow"] is False:
+        parts.append(t("dc_nolow"))
+    return " | ".join(parts)
+
+
 def _default_range(frames):
     """The date picker's initial value: the whole span of the cached matches."""
     if not len(frames.matches):
@@ -458,79 +452,62 @@ def _default_range(frames):
     return (days.min(), days.max())
 
 
-def _filters_active() -> bool:
-    return bool(
-        st.session_state.get("dsh_side", "All") != "All"
-        or st.session_state.get("dsh_period", "all") != "all"
-        or st.session_state.get("dsh_maps")
-        or st.session_state.get("dsh_kinds")
-        or st.session_state.get("dsh_weapons")
-        or st.session_state.get("dsh_classes")
-        or st.session_state.get("dsh_dtype", "all") != "all"
-        or st.session_state.get("dsh_bands")
-        or st.session_state.get("dsh_nolow", True) is False
-    )
-
-
-def _period_of(t, period: str) -> tuple:
-    """(last_n, date_from, date_to) of a period pick."""
-    if period.isdigit():
-        return int(period), None, None
-    if period in ("d7", "d30", "d90"):
-        days = int(period[1:])
-        return None, date.today() - timedelta(days=days), None
-    return None, None, None
-
-
-def _filter_bar(t, frames) -> dict:
-    """The filter card: the match-level picks (side / period / maps / source) and the
-    duel-level picks (weapon / weapon class / duel type / distance band /
-    low-confidence), one wrapping row of controls. Every control holds its session key
-    (dsh_*); a change reruns the page and every block rebuilds from the new session
-    state."""
+def _page_filter_row(t, frames) -> dict:
+    """The ONE filter row of every analysis page: the side, the period
+ (with its date range when 'dates' is picked) and the 'Filters '
+ popover with the rest."""
     f_maps = sorted({m for m in frames.matches["map"] if m}) if len(frames.matches) else []
-    f_kinds = [k for k in _KINDS_FILTER if k in set(frames.matches["kind"])] if len(
-        frames.matches
-    ) else []
     weapons = (
         sorted({w for w in frames.duels["w"] if w})
         if len(frames.duels) and "w" in frames.duels.columns
         else []
     )
     classes = [c for c in _CLASSES if c in set(frames.duels.get("c", []))]
-    if st.session_state.get("dsh_side") not in _SIDES:
+    kinds = [k for k in _KINDS_FILTER if k in set(frames.matches["kind"])]
+    if st.session_state.get("dsh_side") not in ("All", "CT", "T"):
         st.session_state["dsh_side"] = "All"
     if st.session_state.get("dsh_period") not in _PERIODS:
         st.session_state["dsh_period"] = "all"
     if st.session_state.get("dsh_dtype") not in _DTYPES:
         st.session_state["dsh_dtype"] = "all"
 
-    def _p_label(v_):
-        return (
-            t("dash_p_last", n=int(v_)) if v_.isdigit()
-            else t(f"dash_p_{v_}")
+    n_on = _filter_counts()
+    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+        st.segmented_control(
+            t("dash_side"),
+            list(("All", "CT", "T")),
+            format_func=lambda v_: t("all") if v_ == "All" else v_,
+            key="dsh_side",
+            persist_state="session",
+            label_visibility="collapsed",
         )
-
-    with st.container(border=True, gap="small"):
-        with st.container(horizontal=True, gap="small", vertical_alignment="bottom"):
-            st.segmented_control(
-                t("dash_side"),
-                list(_SIDES),
-                format_func=lambda v_: t("all") if v_ == "All" else v_,
-                key="dsh_side",
-                persist_state="session",
+        st.selectbox(
+            t("dash_period"),
+            list(_PERIODS),
+            format_func=_p_label,
+            key="dsh_period",
+            label_visibility="collapsed",
+            persist_state="session",
+            width=170,
+        )
+        if st.session_state.get("dsh_period") == "dates":
+            st.date_input(
+                t("dash_dates"), value=_default_range(frames), key="dsh_range",
+                format="DD.MM.YYYY", label_visibility="collapsed", width=230,
             )
-            st.segmented_control(
-                t("dash_period"),
-                list(_PERIODS),
-                format_func=_p_label,
-                key="dsh_period",
-                persist_state="session",
-            )
-            if st.session_state.get("dsh_period") == "dates":
-                st.date_input(
-                    t("dash_dates"), value=_default_range(frames), key="dsh_range",
-                    format="DD.MM.YYYY", width=230,
+        with st.popover(
+            f"{t('dash_filters')} ({n_on})" if n_on else t("dash_filters"),
+            icon=":material/tune:",
+            width="content",
+        ):
+            if len(kinds) > 1 or st.session_state.get("dsh_kinds"):
+                st.multiselect(
+                    t("dash_kinds"),
+                    kinds,
+                    format_func=lambda k: t(f"kind_{k}"),
+                    key="dsh_kinds",
+                    placeholder=t("all"),
+                    persist_state="session",
                 )
             st.multiselect(
                 t("dash_maps"),
@@ -540,28 +517,11 @@ def _filter_bar(t, frames) -> dict:
                 placeholder=t("all"),
                 persist_state="session",
             )
-            if len(f_kinds) > 1 or st.session_state.get("dsh_kinds"):
-                st.multiselect(
-                    t("dash_kinds"),
-                    f_kinds,
-                    format_func=lambda k: t(f"kind_{k}"),
-                    key="dsh_kinds",
-                    placeholder=t("all"),
-                    persist_state="session",
-                )
-            st.button(
-                t("dash_reset"),
-                key="dsh_reset",
-                on_click=_reset_filters,
-                icon=":material/filter_alt_off:",
-                disabled=not _filters_active(),
-            )
-        with st.container(horizontal=True, gap="small", vertical_alignment="bottom"):
             if weapons or st.session_state.get("dsh_weapons"):
                 st.multiselect(
                     t("flt_weapons"),
                     weapons,
-                    format_func=lambda w: str(w).title(),
+                    format_func=lambda w: ufmt.weapon_name(w),
                     key="dsh_weapons",
                     placeholder=t("all"),
                     persist_state="session",
@@ -597,20 +557,19 @@ def _filter_bar(t, frames) -> dict:
                 help=t("dc_nolow_help"),
                 persist_state="session",
             )
-        slot = st.empty()
-    rng = st.session_state.get("dsh_range")
-    d_from = d_to = None
-    if st.session_state.get("dsh_period") == "dates" and isinstance(rng, (tuple, list)):
-        days = sorted(rng)[:2]
-        if days:
-            d_from, d_to = days[0], days[-1]
+            st.button(
+                t("dash_reset"),
+                key="dsh_reset",
+                on_click=_reset_filters,
+                icon=":material/filter_alt_off:",
+                width="stretch",
+                disabled=not n_on and st.session_state.get("dsh_side", "All") == "All",
+            )
     period = st.session_state.get("dsh_period", "all")
-    last_n, p_from, p_to = _period_of(t, period)
-    if p_from is not None:
-        d_from = p_from
+    last_n, d_from, d_to = _period_of(period)
     return {
         "side": st.session_state.get("dsh_side", "All"),
-        "period": st.session_state.get("dsh_period", "all"),
+        "period": period,
         "maps": tuple(st.session_state.get("dsh_maps") or ()),
         "kinds": tuple(st.session_state.get("dsh_kinds") or ()),
         "last_n": last_n,
@@ -621,176 +580,38 @@ def _filter_bar(t, frames) -> dict:
         "dtype": st.session_state.get("dsh_dtype", "all"),
         "bands": tuple(st.session_state.get("dsh_bands") or ()),
         "nolow": bool(st.session_state.get("dsh_nolow", True)),
-        "slot": slot,
     }
 
 
-def _active_filter_line(t, f: dict, n_matches: int, n_rounds: int, n_duels: int) -> str:
-    """The line above every tab: what is filtered and how much is left."""
-    parts = []
-    if f["side"] != "All":
-        parts.append(f["side"])
-    if f["period"] != "all":
-        parts.append(t(f"dash_p_{f['period']}"))
-    if f["maps"]:
-        parts.append(" · ".join(map_name(m) or m for m in f["maps"]))
-    if f["kinds"]:
-        parts.append(" · ".join(t(f"kind_{k}") for k in f["kinds"]))
-    if f["weapons"]:
-        parts.append(" · ".join(w.title() for w in f["weapons"]))
-    if f["classes"]:
-        parts.append(" · ".join(t(f"wc_{c}") for c in f["classes"]))
-    if f["dtype"] != "all":
-        parts.append(t(f"dash_type_{f['dtype']}"))
-    if f["bands"]:
-        parts.append(" · ".join(t(f"flt_dist_{b}") for b in f["bands"]))
-    line = t(
-        "dc_counts", m=n_matches, r=n_rounds, d=n_duels
-    )
-    if parts:
-        line += " · " + t("dc_filtered_by") + ": " + " | ".join(parts)
+def _counts_line(t, f: dict, n_matches: int, n_rounds: int, n_duels: int) -> str:
+    """The one counts line: what is filtered and how much is left."""
+    chips = _filter_chips(t, f)
+    line = t("dc_counts", m=n_matches, r=n_rounds, d=n_duels)
+    if chips:
+        line += " · " + t("dc_filtered_by") + ": " + chips
     return line
 
 
 # ----------------------------------------------------------------- the page
-def render(ctx) -> None:
-    """Draw the Dashboard page."""
-    t = ctx.t
-    _load_url_filters()
-    # a Recent-matches row click (the table's callback) leaves for that match
-    open_id = st.session_state.pop("dsh_open_id", None)
-    if open_id:
-        shell.go_match_page(open_id)
-    entries = store.list_demos()
-
-    # the player: the session pick, else the accounts' SteamID64
-    me_sid = str(st.session_state.get("dsh_player") or "").strip()
-    accounts = store.read_accounts()
-    if not me_sid:
-        me_sid = str(accounts.get("steam_id64") or "").strip()
-        if me_sid:
-            st.session_state["dsh_player"] = me_sid
-
-    if not me_sid:
-        # nobody yet: the scan still names the players seen in the caches
-        scan = _frames("", _fingerprint(entries), agg.STATS_VERSION, entries)
-        _setup_card(t, scan.players)
-        _sync_url_filters()
-        return
-
-    fp = _fingerprint(entries)
-    frames = _frames(me_sid, fp, agg.STATS_VERSION, entries)
-    disp_name = str(accounts.get("display_name") or "").strip() or (
-        frames.players.get(me_sid) or ""
-    )
-
-    csv_slot = _header(t, frames, me_sid, disp_name)
-
-    if frames.missing:
-        st.info(t("dash_missing_n", n=len(frames.missing)), icon=":material/warning:")
-    _queue_panel(frames.pending, entries, me_sid)
-
-    if not entries or not len(frames.matches):
-        if not entries:
-            st.info(t("dash_empty_lib"), icon=":material/folder_open:")
-        elif frames.pending:
-            st.info(t("dash_no_data"), icon=":material/hourglass_top:")
-        else:
-            st.warning(t("dash_player_no_matches"))
-        st.button(
-            t("dash_go_matches"),
-            key="dash_go_matches",
-            icon=":material/sports_esports:",
-            on_click=shell.go_page,
-            args=("matches",),
-        )
-        _sync_url_filters()
-        return
-
-    f = _filter_bar(t, frames)
-    v, s, more, bench, data = _view_data(
-        fp, me_sid, agg.STATS_VERSION, f["side"], f["maps"], f["kinds"],
-        f["last_n"], f["d_from"], f["d_to"], f["weapons"], f["classes"],
-        f["dtype"], f["bands"], f["nolow"], frames,
-    )
-    # the tab fragments read the context (and the view) from the session state
-    dc = SimpleNamespace(
-        t=t, v=v, s=s, more=more, bench=bench, data=data,
-        sparks=_sparks(v), me_sid=me_sid,
-    )
-    st.session_state["dsh_dc"] = dc
-    st.session_state["dsh_view"] = v
-
-    n_rounds = int(sum(x for x in v.matches.get("rounds", []) if pd.notna(x)))
-    shown = _active_filter_line(t, f, len(v.matches), n_rounds, len(v.duels))
-    if 0 < len(v.matches) < 3:
-        shown += " · " + t("dash_few", n=len(v.matches))
-    if f["weapons"] or f["classes"] or f["dtype"] != "all" or f["bands"]:
-        shown += " · " + t("dc_duel_scope_note")
-    f["slot"].caption(shown)
-    with csv_slot:
-        _export_button(t, v, s)
-
-    if not len(v.matches):
-        st.info(t("dash_no_filters"), icon=":material/filter_alt_off:")
-        _sync_url_filters()
-        return
-
-    _tabs_bar(t)
-    tab = st.session_state.get("dsh_tab", "overview")
-    mod = {
-        "overview": dash_overview,
-        "shooting": dash_shooting,
-        "duels": dash_duels,
-        "movement": dash_movement,
-        "utility": dash_utility,
-        "impact": dash_impact,
-        "maps": dash_maps,
-        "progress": dash_progress,
-    }[tab]
-    mod.render(dc)
-    _sync_url_filters()
-
-
-def _tabs_bar(t) -> None:
-    """The eight tabs (segmented_control, the match view's own pattern: only the
-    active body renders; st.tabs would draw them all on every rerun)."""
-    if st.session_state.get("dsh_tab") not in _TABS:
-        st.session_state["dsh_tab"] = "overview"
-    st.segmented_control(
-        t("nav_pages"),
-        list(_TABS),
-        format_func=lambda x: f"{_TAB_ICONS[x]} {t(f'dt_{x}')}",
-        key="dsh_tab",
-        label_visibility="collapsed",
-        persist_state="session",
-    )
-
-
 def _header(t, frames, me_sid: str, disp_name: str):
-    """The title row: who the page follows, the player switch and the CSV slot (filled
-    once the filtered view exists)."""
+    """The page's top row: the player picker, the library line (with the
+ matches whose demo is gone) and the CSV slot."""
+    line = t(
+        "dash_player_line", name=disp_name or me_sid, n=len(frames.matches),
+        sid=f"…{me_sid[-6:]}",
+    )
+    if frames.missing:
+        line += f" · :material/warning: {t('dash_missing_n', n=len(frames.missing))}"
     with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-        with st.container(gap=None, width="content"):
-            st.subheader(t("dash_title"), anchor=False)
-            st.caption(
-                t(
-                    "dash_player_line",
-                    name=disp_name or me_sid,
-                    n=len(frames.matches),
-                    sid=f"…{me_sid[-6:]}",
-                )
-            )
-        st.space("stretch")
-        slot = st.container(width="content")
         _profile_popover(t, frames.players, me_sid, disp_name)
-    return slot
+        st.caption(line)
+        st.space("stretch")
+        return st.container(width="content")
 
 
-# ---------------------------------------------------------------- export block
 def _export_button(t, v, s) -> None:
     """The CSV of the aggregates under the current filters: one row per match, then
-    the totals of the summary block."""
+ the totals of the summary block."""
     rows = v.matches
     csv = b""
     if len(rows):
@@ -838,3 +659,91 @@ def _export_button(t, v, s) -> None:
         disabled=not len(rows),
         key="dsh_csv",
     )
+
+
+def render_page(ctx, tab: str) -> None:
+    """Draw one analysis page (tab: overview / shooting / ... / progress)."""
+    t = ctx.t
+    _load_url_filters()
+    open_id = st.session_state.pop("dsh_open_id", None)
+    if open_id:
+        shell.go_match_page(open_id)
+        return
+    entries = store.list_demos()
+    st.session_state["_dsh_entries"] = entries
+
+    me_sid = str(st.session_state.get("dsh_player") or "").strip()
+    accounts = store.read_accounts()
+    if not me_sid:
+        me_sid = str(accounts.get("steam_id64") or "").strip()
+        if me_sid:
+            st.session_state["dsh_player"] = me_sid
+
+    if not me_sid:
+        scan = _frames("", _fingerprint(entries), agg.STATS_VERSION, entries)
+        _setup_card(t, scan.players)
+        _sync_url_filters()
+        return
+
+    fp = _fingerprint(entries)
+    frames = _frames(me_sid, fp, agg.STATS_VERSION, entries)
+    disp_name = str(accounts.get("display_name") or "").strip() or (
+        frames.players.get(me_sid) or ""
+    )
+
+    csv_slot = _header(t, frames, me_sid, disp_name)
+    _queue_panel(frames.pending, entries, me_sid)
+
+    if not entries or not len(frames.matches):
+        if not entries:
+            st.info(t("dash_empty_lib"), icon=":material/folder_open:")
+        elif frames.pending:
+            st.info(t("dash_no_data"), icon=":material/hourglass_top:")
+        else:
+            st.warning(t("dash_player_no_matches"))
+        st.button(
+            t("dash_go_matches"),
+            key="dash_go_matches",
+            icon=":material/sports_esports:",
+            on_click=shell.go_page,
+            args=("matches",),
+        )
+        _sync_url_filters()
+        return
+
+    f = _page_filter_row(t, frames)
+    v, s, more, bench, data = _view_data(
+        fp, me_sid, agg.STATS_VERSION, f["side"], f["maps"], f["kinds"],
+        f["last_n"], f["d_from"], f["d_to"], f["weapons"], f["classes"],
+        f["dtype"], f["bands"], f["nolow"], frames,
+    )
+
+    n_rounds = int(sum(x for x in v.matches.get("rounds", []) if pd.notna(x)))
+    shown = _counts_line(t, f, len(v.matches), n_rounds, len(v.duels))
+    if 0 < len(v.matches) < 3:
+        shown += " · " + t("dash_few", n=len(v.matches))
+    if f["weapons"] or f["classes"] or f["dtype"] != "all" or f["bands"]:
+        shown += " · " + t("dc_duel_scope_note")
+    st.caption(shown)
+    with csv_slot:
+        _export_button(t, v, s)
+
+    d_ = SimpleNamespace(
+        t=t, v=v, s=s, more=more, bench=bench, data=data,
+        sparks=_sparks(v), me_sid=me_sid,
+    )
+    st.session_state["dsh_dc"] = d_
+    st.session_state["dsh_view"] = v
+
+    if not len(v.matches):
+        st.info(t("dash_no_filters"), icon=":material/filter_alt_off:")
+        _sync_url_filters()
+        return
+
+    _TABS[tab].render(d_)
+    _sync_url_filters()
+
+
+def render(ctx) -> None:
+    """The Dashboard (Overview) page."""
+    render_page(ctx, "overview")

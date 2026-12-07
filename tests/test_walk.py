@@ -7,12 +7,10 @@ import random
 import pytest
 
 import core
-from app_driver import S1, err_of, goto, make_match, open_demo, pick, set_chips, ss_get, widget
+from app_driver import S1, err_of, goto, goto_tab, make_match, open_demo, pick, set_chips, ss_get, widget
 from state import MATCH_TABS, NAV_PAGES
 
 
-# the legal option sets, mirrored from the app (views/matches.py,
-# shell.py): a value outside these after any action is a defect
 PERIODS = ("7", "30", "90", "custom", "all")
 RESULTS = ("all", "win", "loss", "tie")
 
@@ -107,11 +105,10 @@ def _do_sliders(at, rng, page: str, tab: str) -> str:
 def _act_flt_panel(at, rng, which: str) -> str:
     """Drive one control of the filter bar."""
     if which in ("flt_rounds", "flt_weapons"):
-        # chips: a custom component, picked through its session key
         if widget(at, "pills", "flt_preset") is None:
             return f"{which}:absent"
         if which == "flt_rounds":
-            pool = list(range(1, 26))  # the app drops rounds the match does not have
+            pool = list(range(1, 26))
         else:
             pool = ["ak47", "awp", "deagle", "glock", "usp_silencer"]
         set_chips(at, which, rng.sample(pool, k=min(len(pool), rng.randint(0, 2))))
@@ -173,7 +170,7 @@ def _do_lang(at, rng, page: str, tab: str) -> str:
 def _do_tab(at, rng, page: str, tab: str) -> str:
     """Open a random match tab."""
     target = rng.choice(MATCH_TABS)
-    goto(at, target)
+    goto_tab(at, target)
     return f"tab->{target}"
 
 
@@ -227,10 +224,10 @@ def _do_filters(at, rng, page: str, tab: str) -> str:
 def act_random(at, rng: random.Random) -> str:
     """One random interaction on whatever page is currently shown.
 
-    Handlers share the (at, rng, page, tab) signature; the caller weights
-    the choice list by where the walk currently is (in-match actions only
-    in the match view, list actions only on the list, sliders only on
-    Settings)."""
+ Handlers share the (at, rng, page, tab) signature; the caller weights
+ the choice list by where the walk currently is (in-match actions only
+ in the match view, list actions only on the list, sliders only on
+ Settings)."""
     page = ss_get(at, "page")
     in_match = page == "matches" and ss_get(at, "match") is not None
     tab = ss_get(at, "match_tab")

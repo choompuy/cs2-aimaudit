@@ -1,7 +1,8 @@
-"""The Dashboard's Overview tab: the headline line, the three composite scores
+"""The Dashboard's Overview page: the headline line, the three composite scores
 (Aim / Utility / Impact 0-100, transparently built from benchmarks.json), the
-key metric cards with their context, the WHAT-TO-TRAIN engine, the profile
-radar, the why-I-lose-duels stacked bar, the best / worst card and the recent
+12-tile key-metric grid with the adaptive deltas, the WHAT-TO-TRAIN block
+(focus of the week + 2-4 insight cards), the why-I-lose-duels 100% bar, the
+profile radar, the strengths / weaknesses card, the form and the recent
 matches."""
 
 from __future__ import annotations
@@ -12,15 +13,34 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import core.aggregate as agg
+import ui.layout as ul
+from ui import cards as ucards
+from ui import fmt as ufmt
 from ui import schema
-from ui.charts import style_figure
+from ui.charts import PAL, alpha
 from ui.format import map_name
 from views import dash_common as dc
 
+_KEY_GROUPS = (
+    ("dash_g_aim", (
+        ("aim_err", "aim_err_deg"), ("first_acc", "first_acc_pct"),
+        ("accuracy", "accuracy_pct"), ("onhead", "onhead_pct"),
+        ("hs_pct", None),
+    )),
+    ("dash_g_impact", (
+        ("open_win_pct", "open_wr_pct"), ("traded_pct", "traded_pct"),
+        ("clutch_pct", None), ("kpr", None),
+    )),
+    ("dash_g_overall", (
+        ("kd", None), ("adr", None), ("rating", None),
+    )),
+)
+
 
 def _headline(t, d) -> None:
-    """The player line: n / win rate (with its interval) / K/D / ADR / KAST /
-    Rating 1.0 (+ the approximate 2.0 beside it, never replacing it)."""
+    """The player line: the win rate (with its interval) / K/D / ADR / KAST /
+ Rating 1.0 (+ the approximate 2.0 beside it, never replacing it). The
+ counts line lives in the filter row only - once ."""
     from core.model import wilson_ci
 
     v, s = d.v, d.s
@@ -28,9 +48,6 @@ def _headline(t, d) -> None:
     won = int(v.matches["result"].eq("win").sum())
     known = int(v.matches["result"].notna().sum())
     lo, hi = wilson_ci(won, known) if known else (np.nan, np.nan)
-    # Rating 2.0, the community approximation (reverse-engineered weights):
-    # 0.0073*KAST + 0.3591*KPR - 0.5329*DPR + 0.2372*Impact + 0.0032*ADR + 0.1587,
-    # Impact = 2.13*KPR + 0.42*APR - 0.41 (HLTV's own published impact formula)
     r10 = cur.get("rating")
     r2 = np.nan
     if all(pd.notna(cur.get(k)) for k in ("kast", "kpr", "apr", "adr")):
@@ -39,140 +56,134 @@ def _headline(t, d) -> None:
         impact = 2.13 * kpr + 0.42 * apr - 0.41
         r2 = 0.0073 * kast + 0.3591 * kpr - 0.5329 * dpr + 0.2372 * impact + 0.0032 * cur["adr"] + 0.1587
     parts = [
-        t("dc_head_wr", v=f"{cur.get('win_rate', np.nan):.0f}%", lo=lo, hi=hi),
-        t("dash_kast", v=f"{cur.get('kast', np.nan):.0f}%"),
-        t("dash_rating", v=f"{r10:.2f}" if pd.notna(r10) else "—"),
+        t("dc_head_wr", v=ufmt.fmt_pct(cur.get("win_rate", np.nan), 0), lo=lo, hi=hi),
+        "K/D " + dc.fmt("kd", cur.get("kd")),
+        "ADR " + dc.fmt("adr", cur.get("adr")),
+        t("dash_kast", v=dc.fmt("kast", cur.get("kast"))),
+        t("dash_rating", v=ufmt.fmt_ratio(r10) if pd.notna(r10) else "—"),
     ]
     if pd.notna(r2):
-        parts.append(t("dc_rating2", v=f"{r2:.2f}"))
-    st.markdown("**" + t("dc_head", n=s["n"], r=int(s["rounds"]), du=s["duels_n"]) + "**")
+        parts.append(t("dc_rating2", v=ufmt.fmt_ratio(r2)))
     st.caption(" · ".join(parts), help=t("dc_rating2_help"))
 
 
 def _score_row(t, d) -> None:
-    """The three composite 0-100 scores with a popover of what they are made of.
-    A score without data stays hidden - it is never guessed."""
+    """The three composite 0-100 scores: the number, the benchmark range bar
+ ('слабо/средне/хорошо/отлично'), the delta to the previous window and a
+ <details> of what each is made of. A score without data stays hidden - it
+ is never guessed."""
     sc = d.data["scores"]
+    prev = sc.get("prev") or {}
 
-    def _card(name: str, value, parts, weights_label: str) -> None:
-        if value is None or pd.isna(value):
-            st.metric(name, "—", help=t("dc_score_nodata"))
-            return
-        rows = "\n".join(
-            f"- {t(f'dc_part_{p["part"]}')} ({p['weight'] * 100:.0f}%): "
-            f"{p['value']:.0f}/100"
-            for p in parts
-        ) if parts else ""
-        st.metric(
-            name,
-            f"{value:.0f}",
-            help=t("dc_score_help", name=name) + "\n\n" + rows
-            + "\n\n" + weights_label,
-            border=True,
-        )
+    def _delta(key: str):
+        p = prev.get(key)
+        v = sc.get(key)
+        if (
+            p is None or v is None or pd.isna(p) or pd.isna(v)
+        ):
+            return None
+        return float(v) - float(p)
 
-    c1, c2, c3 = st.columns(3, gap="small")
-    with c1:
-        _card(t("dc_score_aim"), sc["aim"], sc["aim_parts"],
-              t("dc_bench_note"))
-    with c2:
-        q = sc["utility_quality"]
-        qty = sc["utility_quantity"]
-        _card(
-            t("dc_score_utility"),
-            sc["utility"],
-            sc["utility_parts"],
-            t("dc_util_split", q="—" if pd.isna(q) else f"{q:.0f}",
-              n="—" if pd.isna(qty) else f"{qty:.0f}"),
-        )
-    with c3:
-        _card(t("dc_score_impact"), sc["impact"], sc["impact_parts"],
-              t("dc_bench_note"))
+    with ul.grid(3, 210):
+        for key, parts_id, bands_key in (
+            ("aim", "aim_parts", "aim_err_deg"),
+            ("utility", "utility_parts", "enemies_per_flash"),
+            ("impact", "impact_parts", "open_wr_pct"),
+        ):
+            ucards.score_card(
+                t, t(f"dc_score_{key}"), sc[key], delta=_delta(key),
+                parts=[
+                    {"label": t(f"dc_part_{p['part']}"), "value": p["value"],
+                     "weight": p["weight"]}
+                    for p in sc.get(parts_id, [])
+                ],
+                bands=dc.bench_of(d.bench, bands_key),
+                footnote=t("dc_bench_note"),
+            )
 
 
 def _key_tiles(t, d) -> None:
-    """The key metric cards: the value with its unit, the delta to the previous
-    window, the sparkline and the benchmark grade in the tooltip."""
-    tiles = (
-        ("aim_err", "aim_err_deg"),
-        ("onhead", "onhead_pct"),
-        ("first_acc", "first_acc_pct"),
-        ("cs_pct", "cs_pct"),
-        ("open_win_pct", "open_wr_pct"),
-        ("traded_pct", "traded_pct"),
-    )
-    cur, prev = d.s["cur"], d.s["prev"]
-    has_prev = d.s["n_prev"] > 0
-    for mid, bench_key in tiles:
-        delta = (
-            float(cur[mid]) - float(prev[mid])
-            if has_prev and pd.notna(cur.get(mid)) and pd.notna(prev.get(mid))
-            else None
+    """The key-metric grid: 12 tiles in three groups (Aim / Impact / Общее),
+ each with its unit, its adaptive delta (the last W matches against the
+ W before them - never a missing delta at 8 matches) and its sparkline."""
+    s = d.s
+    delta = s.get("delta") or {}
+    for label, tiles in _KEY_GROUPS:
+        st.caption(f":material/label: {t(label)}")
+        ucards.kpi_grid(
+            [
+                dc.kpi_dict(
+                    t, mid, s["cur"].get(mid), delta=delta.get(mid),
+                    spark=d.sparks.get(mid),
+                    bench_key=bk or "", bench=d.bench,
+                )
+                for mid, bk in tiles
+            ]
         )
-        dc.tile(
-            t, mid, cur.get(mid), delta=delta, spark=d.sparks.get(mid),
-            bench_key=bench_key, bench=d.bench,
-        )
-    st.caption(
-        t("dc_tile_note", nm=agg.MIN_WINDOW_MATCHES)
-        + " · " + t("dc_bench_editable")
-    )
+    st.caption(dc.delta_note(t, s) + " · " + t("dc_bench_editable"))
 
 
 def _insight_card(t, d) -> None:
-    """WHAT TO TRAIN: the 8-rule engine's findings - the effect, its n, a train
-    hint and a jump to the chart - plus the focus-of-the-week on top."""
+    """WHAT TO TRAIN: the focus-of-the-week card on top, then 2-4 insight
+ cards in a grid (numbers through the formatter; every card carries its n
+ and a 'show on the chart' jump). The focus never repeats as the first
+ insight ."""
     ins = d.data["insights"]
     focus = d.data["focus"]
-    with st.container(border=True):
-        st.markdown(f"**:material/fitness_center: {t('dc_train_title')}**")
-        if focus:
-            st.markdown(
-                t("dc_focus_of_week") + ": **"
-                + t(focus["key"], **_kw(t, focus["kw"])) + "**"
-            )
-        if not ins:
-            st.caption(t("dash_ins_none"))
-            return
-        for one in ins:
-            kw = _kw(t, one["kw"])
-            good = bool(one.get("good"))
-            if one.get("low"):
-                st.caption(
-                    f":material/hourglass_empty: {t(one['key'], **kw)} "
-                    + t("dash_low_n", n=one["kw"].get("n"))
-                )
-                continue
-            icon = ":material/trending_up:" if good else ":material/trending_down:"
-            color = "green" if good else "red"
+
+    if focus:
+        kw = _kw(t, focus["kw"])
+        with ul.card():
+            st.markdown(f"**:material/flag: {t('dc_focus_of_week')}**")
+            st.markdown(t(focus["key"], **kw))
             hint = t(
-                one.get("hint") or "dhint_generic", **_kw(t, one.get("hint_kw") or {})
+                focus.get("hint") or "dhint_generic",
+                **_kw(t, focus.get("hint_kw") or {}),
             )
-            st.markdown(f":{color}[{icon}] **{t(one['key'], **kw)}**")
-            st.caption(f"{t('dash_train')} {hint} · n={one['kw'].get('n')}")
-            tab, metric = one.get("chart") or (None, None)
-            if tab or metric:
-                st.button(
-                    t("dc_show_on_chart"), key=f"dins_goto_{one['kind']}",
-                    icon=":material/insights:", type="tertiary",
-                    on_click=_goto_chart, args=(tab, metric),
+            st.caption(f"{t('dash_train')} {hint}")
+    cards = [one for one in ins if not (focus and one["kind"] == focus["kind"])]
+    if not cards:
+        if not focus:
+            st.caption(t("dash_ins_none"))
+        return
+    with ul.grid(len(cards), ul.W_SMALL):
+        for one in cards:
+            kw = _kw(t, one["kw"])
+            with ul.card():
+                if one.get("low"):
+                    st.caption(
+                        f":material/hourglass_empty: {t(one['key'], **kw)} "
+                        + t("dash_low_n", n=one["kw"].get("n"))
+                    )
+                    continue
+                ucards.insight_card(
+                    t, one, t(one["key"], **kw),
+                    t(one.get("hint") or "dhint_generic",
+                      **_kw(t, one.get("hint_kw") or {})),
+                    n=one["kw"].get("n"), on_chart=_goto_chart,
+                    chart_args=one.get("chart") or (None, None),
                 )
 
 
 def _goto_chart(tab, metric) -> None:
-    """The 'show on the chart' jump: switch the Dashboard tab (and the trend
-    metric), like the repo's own tab switches - in a callback, so the widget
-    picks apply on the next run."""
+    """The 'show on the chart' jump: switch to the analysis page (and preset
+ its trend metric), in a callback, so the picks apply on the next run."""
+    from views.dashboard import goto_analysis
+
     if tab:
-        st.session_state["dsh_tab"] = tab
+        goto_analysis(tab)
     if metric:
         st.session_state["dsh_trend_metric"] = metric
 
 
 def _kw(t, kw: dict) -> dict:
-    """An insight's kwargs rendered for display (metric labels, maps, numbers)."""
+    """An insight's kwargs rendered for display: every number through the
+ formatter (- no raw float ever reaches a card), metric labels, maps
+ and weapons through their dictionaries, directions translated."""
     import core.aggregate as a
 
+    mid = kw.get("metric")
+    m = a.METRICS.get(mid) if mid else None
     out = {}
     for k, v in kw.items():
         if k == "metric" and v in a.METRICS:
@@ -182,60 +193,81 @@ def _kw(t, kw: dict) -> dict:
         elif k in ("band",):
             out[k] = t(f"flt_dist_{v}")
         elif k == "weapon":
-            out[k] = str(v).title()
+            out[k] = ufmt.weapon_name(v)
+        elif k == "side":
+            out[k] = t("side_ct") if v == "CT" else t("side_t") if v == "T" else str(v)
+        elif k in ("hi_side", "lo_side"):
+            out[k] = str(v)
+        elif k == "dir":
+            out[k] = t(f"dc_{v}")
+        elif k in ("kd",) and isinstance(v, (int, float)) and not pd.isna(v):
+            out[k] = ufmt.fmt_ratio(v)
+        elif k in ("cur", "prev") and m is not None and pd.notna(v):
+            out[k] = m["fmt"].format(float(v)) + m["unit"]
+        elif k == "delta" and m is not None and pd.notna(v):
+            out[k] = dc.fmt_delta(str(mid), v)
+        elif k in ("rate", "zone", "swr", "mwr") and pd.notna(v):
+            out[k] = ufmt.fmt_pct(v, 1)
+        elif k in ("hs", "fa") and pd.notna(v):
+            out[k] = ufmt.fmt_pct(v, 0)
+        elif k in ("err", "val") and pd.notna(v):
+            out[k] = ufmt.fmt_deg(v)
+        elif k in ("pp", "d") and pd.notna(v):
+            out[k] = ufmt.fmt_signed(float(v), 1)
+        elif k in ("n", "n_prev", "d") and isinstance(v, int):
+            out[k] = ufmt.fmt_int(v)
+        elif k == "v" and pd.notna(v):
+            out[k] = ufmt.fmt_money(v)
         else:
             out[k] = v
     return out
 
 
+# one colour, on every page
+
+
 def _why_lose(t, d) -> None:
-    """The stacked 'why I lose duels' bar (the exclusive-cause classifier)."""
+    """The 'why I lose duels' bar: ONE horizontal 100%-stacked bar with every
+ segment - including 'неопределённо' (it is a real share, not something
+ to hide) - a legend, and the counters under it."""
     loss = d.data["loss"]
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**:material/help: {t('dc_why_lose')}**", help=t("dc_why_lose_help"))
         if not len(loss):
             st.caption(t("dash_dist_empty"))
             return
         labels = [t(f"dc_cause_{r['cause']}") for _, r in loss.iterrows()]
-        fig = go.Figure()
-        fig.add_trace(
-            go.Bar(
-                x=[t("dc_loss_share")],
-                y=list(loss["share"]),
-                marker_color=[_cause_color(c) for c in loss["cause"]],
-                customdata=list(zip(labels, loss["n"], strict=True)),
-                hovertemplate="%{customdata[0]}: %{y:.0f}% (n=%{customdata[1]})<extra></extra>",
-                showlegend=False,
-            )
+        fig = dc.share100_figure(
+            t,
+            [
+                {
+                    "name": lab,
+                    "values": [float(r["share"])],
+                    "n": [int(r["n"])],
+                    "color": dc.cause_color(r["cause"]),
+                }
+                for (_, r), lab in zip(loss.iterrows(), labels, strict=True)
+            ],
+            rows=[t("dc_loss_share")],
+            height=170,
         )
-        style_figure(fig, height=240, y_title=t("dc_share_title"))
-        st.plotly_chart(fig, width="stretch", key="dsh_why_lose")
-        st.markdown(
+        dc.render_chart(fig, "dsh_why_lose")
+        st.caption(
             " · ".join(
-                f"{t(f'dc_cause_{r["cause"]}')} {r['share']:.0f}% (n={int(r['n'])})"
+                f"{t(f'dc_cause_{r["cause"]}')} "
+                f"{ufmt.fmt_pct(r['share'], 0)} (n={ufmt.fmt_int(r['n'])})"
                 for _, r in loss.iterrows()
             )
         )
-        st.caption(t("dc_classifier_note"))
-
-
-def _cause_color(cause: str) -> str:
-    import theme
-    from ui.charts import CHART_COLORS, PAL
-
-    return {
-        "blinded": CHART_COLORS[4 % len(CHART_COLORS)],
-        "opponent_first": PAL["ctx"],
-        "bad_aim": PAL["bad"],
-        "moving": theme.tok("warning"),
-        "spray": theme.tok("chart-grid"),
-        "lowconf": theme.tok("border-strong"),
-    }.get(cause, PAL["ctx"])
+        cls = d.data.get("classified")
+        if cls is not None and not pd.isna(cls):
+            st.caption(t("dc_classifier_note") + " · " + t("dc_classified_share", v=ufmt.fmt_pct(cls * 100, 0)))
 
 
 def _radar_card(t, d) -> None:
-    """The profile radar: the current window against the previous one."""
-    with st.container(border=True):
+    """The profile radar: the current window against the previous one (the
+ previous only when it exists - A15: the card has its title too)."""
+    with ul.card():
         st.markdown(f"**:material/radar: {t('dc_profile_radar')}**", help=t("dc_radar_help"))
         prof = d.data["radar"]
         if not prof.get("cur"):
@@ -250,14 +282,17 @@ def _radar_card(t, d) -> None:
             "movement": t("dc_ax_movement"),
         }
         fig = dc.radar_figure(t, prof["cur"], prof.get("prev"), labels)
-        st.plotly_chart(fig, width="stretch", key="dsh_radar")
-        st.caption(t("dc_radar_note", prev=d.s["n_prev"]))
+        dc.render_chart(fig, "dsh_radar")
+        if d.s.get("n_prev"):
+            st.caption(t("dc_radar_note", prev=d.s["n_prev"]))
 
 
 def _bw_card(t, d) -> None:
-    """The strong / weak sides: best and worst map, side and weapon by K/D."""
+    """The strong / weak sides: best and worst map, side and weapon by K/D,
+ each with its n - and 'too few data' when nothing clears the threshold
+ (never a bare dash)."""
     bw = agg.best_worst(d.v)
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**:material/swap_vert: {t('dash_bw')}**")
         st.caption(
             f":green[:material/arrow_upward: {t('dash_best')}] · "
@@ -267,7 +302,7 @@ def _bw_card(t, d) -> None:
             best, worst = bw.get(key, (None, None))
             st.caption(t(label))
             if best is None and worst is None:
-                st.markdown(":gray-badge[—]")
+                st.markdown(f":gray-badge[:material/hourglass_empty: {t('dash_low_data')}]")
                 continue
             st.markdown(f"{_badge(t, key, best, True)} {_badge(t, key, worst, False)}")
         st.caption(t("dash_bw_note", nm=agg.MIN_N_MATCHES, nd=agg.MIN_N_DUELS))
@@ -280,19 +315,72 @@ def _badge(t, key: str, cell, good: bool) -> str:
     if key == "map":
         lab = map_name(lab) or lab
     elif key == "weapon":
-        lab = str(lab).title()
+        lab = ufmt.weapon_name(lab)
     n = (
         t("dash_dist_n", n=cell["n"]) if key == "weapon"
         else t("dash_w_matches", n=cell["n"])
     )
     color, icon = ("green", "arrow_upward") if good else ("red", "arrow_downward")
-    return f":{color}-badge[:material/{icon}: {lab} · K/D {cell['value']:.2f} · {n}]"
+    return f":{color}-badge[:material/{icon}: {lab} · K/D {ufmt.fmt_ratio(cell['value'])} · {n}]"
+
+
+def _form_card(t, d) -> None:
+    """The form: compact W/L/T badges with the streak (pluralized)."""
+    from views.dashboard import _RES_BADGE
+
+    form = d.more["form"]
+    with ul.card():
+        st.markdown(f"**:material/flag: {t('dash_form')}**")
+        badges = []
+        for one in form["last"]:
+            color, key = _RES_BADGE.get(one["result"] or "", ("gray", "dash_res_u"))
+            badges.append(f":{color}-badge[{t(key)}]")
+        if badges:
+            st.markdown(" ".join(badges), help=t("dash_form_help"))
+        line = t("dash_wlt", w=form["w"], l=form["l"], d=form["t"])
+        if form["streak"]:
+            res, n = form["streak"]
+            from views.dash_common import lang as _lang
+
+            lg = _lang()
+            phrase = {
+                "win": ufmt.n_wins(n, lg),
+                "loss": ufmt.n_losses(n, lg),
+                "tie": ufmt.n_ties(n, lg),
+            }[res]
+            line += " · " + t(f"dash_streak_{res}", s=phrase)
+        st.caption(line)
+
+
+def _records_card(t, d) -> None:
+    """The personal records as a compact grid (value, map, date)."""
+    recs = d.more["records"]
+    if not recs:
+        return
+    with ul.card():
+        st.markdown(f"**:material/emoji_events: {t('dash_records')}**")
+        rows = []
+        for r in recs:
+            val = {
+                "rating": "{:.2f}", "kills": "{:.0f}", "adr": "{:.0f}",
+                "kast": "{:.0f}%", "hs_pct": "{:.0f}%",
+                "win_streak": "{:.0f}",
+            }[r["id"]].format(r["value"])
+            where = ""
+            if r["map"] is not None:
+                when = pd.to_datetime(r["played_at"]).strftime("%d.%m.%y")
+                where = f"{map_name(r['map']) or r['map']} · {when}"
+            rows.append(
+                {"label": t("dash_rec_" + r["id"]), "value_str": val,
+                 "unit": "", "spark": [], "note": where or "—"}
+            )
+        ucards.kpi_grid(rows)
 
 
 def _recent(t, d) -> None:
     """The recent matches (the app's grid; a row click opens that match)."""
     v = d.v
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**:material/history: {t('dash_recent')}**")
         rows = v.matches.iloc[::-1].reset_index(drop=True)  # newest first
         rating = agg._rating_rows(rows)
@@ -342,63 +430,18 @@ def _recent(t, d) -> None:
 
 
 def render(d) -> None:
-    """Draw the Overview tab."""
+    """Draw the Overview page."""
     t = d.t
     _headline(t, d)
     _score_row(t, d)
+    st.caption(f"**:material/key: {t('dc_key_metrics')}**")
     _key_tiles(t, d)
-    c1, c2 = st.columns([3, 2], gap="small")
-    with c1:
-        _insight_card(t, d)
-    with c2:
+    _insight_card(t, d)
+    with ul.grid(2):
         _why_lose(t, d)
-    c3, c4, c5 = st.columns([2, 2, 2], gap="small")
-    with c3:
         _radar_card(t, d)
-    with c4:
+    with ul.grid(2, ul.W_SMALL):
         _bw_card(t, d)
-    with c5:
         _form_card(t, d)
+    _records_card(t, d)
     _recent(t, d)
-    from views.dashboard import _summary_tiles
-
-    with st.expander(f"**:material/grid_view: {t('all_metrics')}**"):
-        _summary_tiles(t, d)
-
-
-def _form_card(t, d) -> None:
-    """The form, the personal records and the role of the view."""
-    from views.dashboard import _RES_BADGE
-
-    form = d.more["form"]
-    with st.container(border=True, height="stretch"):
-        st.markdown(f"**:material/flag: {t('dash_form')}**")
-        badges = []
-        for one in form["last"]:
-            color, key = _RES_BADGE.get(one["result"] or "", ("gray", "dash_res_u"))
-            badges.append(f":{color}-badge[{t(key)}]")
-        if badges:
-            st.markdown(" ".join(badges), help=t("dash_form_help"))
-        line = t("dash_wlt", w=form["w"], l=form["l"], d=form["t"])
-        if form["streak"]:
-            res, n = form["streak"]
-            line += " · " + t(f"dash_streak_{res}", n=n)
-        st.caption(line)
-        role = d.data.get("role")
-        if role:
-            st.caption(t("dc_role_line", role=t(f"dc_role_{role}"))
-                       + " " + t(f"dc_role_{role}_why"))
-        if not d.more["records"]:
-            return
-        st.markdown(f"**{t('dash_records')}**")
-        for r in d.more["records"]:
-            val = {
-                "rating": "{:.2f}", "kills": "{:.0f}", "adr": "{:.0f}",
-                "kast": "{:.0f}%", "hs_pct": "{:.0f}%",
-                "win_streak": "{:.0f}",
-            }[r["id"]].format(r["value"])
-            where = ""
-            if r["map"] is not None:
-                when = pd.to_datetime(r["played_at"]).strftime("%d.%m.%y")
-                where = f" · {map_name(r['map']) or r['map']} · {when}"
-            st.markdown(f"{t('dash_rec_' + r['id'])}: **{val}**{where}")

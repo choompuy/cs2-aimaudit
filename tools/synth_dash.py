@@ -3,12 +3,12 @@ graph can be checked without a single real demo.
 
 What it does:
 - writes N placeholder .dem files into data/demos/ and registers them in the
-  library (like a manual add);
+ library (like a manual add);
 - writes a v4 matchstats cache per match with plausible numbers: duels with
-  aim errors, bias, flags, positions, utility blocks, bullet ladders - enough
-  for all eight tabs;
+ aim errors, bias, flags, positions, utility blocks, bullet ladders - enough
+ for all eight tabs;
 - `--clean` removes exactly what it created (it tags its own entries in
-  library.json via the file names it wrote, demo names start with `synth_`).
+ library.json via the file names it wrote, demo names start with `synth_`).
 
 It is DEV-ONLY: run it when you develop the Dashboard, run `--clean` when
 done. The queue never touches the placeholders (their caches are present and
@@ -39,20 +39,20 @@ MAPS = ("de_mirage", "de_dust2", "de_inferno", "de_nuke", "de_ancient",
         "de_anubis", "de_vertigo")
 WEAPONS = (("ak47", "rifle"), ("m4a4", "rifle"), ("awp", "sniper"),
            ("deagle", "pistol"), ("glock", "pistol"), ("mp9", "smg"))
-SID = "76561111111111111"  # the tests' S1: pick this player in the app
+SID = "76561111111111111"
 BANDS = (("close", 0, 500), ("mid", 500, 1500), ("long", 1500, 4000))
 KINDS = ("competitive", "premier", "faceit")
 
 
 def _synth_match(rng: random.Random, when: datetime, idx: int) -> dict:
     """One plausible v4 summary: the numbers move around the benchmark bands so
-    the scores, the trends and the insights all have something to say."""
+ the scores, the trends and the insights all have something to say."""
     n_rounds = 24
     kills = int(rng.gauss(15.5, 2.5))
     deaths = int(rng.gauss(14.5, 2.5))
     duel_rows = []
     for r in range(1, n_rounds + 1):
-        if rng.random() < 0.45:  # not every round has a duel of mine
+        if rng.random() < 0.45:
             continue
         w, cls = rng.choice(WEAPONS)
         band = rng.choices(("close", "mid", "long"), (0.4, 0.45, 0.15))[0]
@@ -72,7 +72,9 @@ def _synth_match(rng: random.Random, when: datetime, idx: int) -> dict:
             "sh": rng.randint(1, 9),
             "rsec": round(rng.uniform(2, 105), 1),
             "ow": rng.choice((WEAPONS[0][0], "")),
-            "first": rng.choice(("me", "opp", "opp")),
+            "first": rng.choices(
+                ("me", "opp", "simultaneous", "none"), (45, 45, 6, 4)
+            )[0],
             "hs": rng.random() < 0.45,
             "oh": rng.random() < 0.28,
             "op": rng.random() < 0.25, "lc": rng.random() < 0.06,
@@ -93,6 +95,7 @@ def _synth_match(rng: random.Random, when: datetime, idx: int) -> dict:
     return {
         "version": STATS_VERSION,
         "map": MAPS[idx % len(MAPS)],
+        "tickrate": rng.choice((64.0, 64.0, 128.0)),
         "rounds": rounds,
         "score": [13, 11],
         "result": rng.choice(("win", "loss", "win", "win")),
@@ -209,11 +212,15 @@ def _synth_match(rng: random.Random, when: datetime, idx: int) -> dict:
     }
 
 
-def _fill_derived(stats: dict) -> dict:
+def _fill_derived(stats: dict, rng: random.Random) -> dict:
     """The cross-field sums the real compute() keeps consistent."""
     u = stats["util"]
     u["thrown"] = u["flash"] + u["smoke"] + u["he"] + u["molotov"] + u["decoy"]
     u["util_dmg"] = u["he_dmg"] + u["fire_dmg"]
+    u["unused_values"] = [
+        rng.choice((0, 0, 200, 300, 300, 400, 500, 700))
+        for _ in range(u["deaths_held"])
+    ]
     return stats
 
 
@@ -224,7 +231,7 @@ def generate(n: int, seed: int) -> None:
     for i in range(n):
         when = start + timedelta(days=i * 40 / n, hours=rng.randint(15, 23),
                                 minutes=rng.randint(0, 59))
-        stats = _fill_derived(_synth_match(rng, when, i))
+        stats = _fill_derived(_synth_match(rng, when, i), rng)
         name = f"synth_{i:02d}_{stats['map'][3:]}.dem"
         path = demos / name
         path.write_bytes(f"synthetic dev demo {name} seed={seed}".encode())

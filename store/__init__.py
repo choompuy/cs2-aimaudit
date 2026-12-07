@@ -2,10 +2,10 @@
 The store package: the ONE place that knows where CS2-AimAudit's files
 live. Five areas, all re-exported here so `store.X` keeps working:
 
-- store.paths      - the data folder, its subfolders and file names
-- store.jsonio     - read_json / write_json (atomic, never raises)
-- store.library    - the demo library (copies + linked demos)
-- store.caches     - parsed / matchstats caches, storage report and clear
+- store.paths - the data folder, its subfolders and file names
+- store.jsonio - read_json / write_json (atomic, never raises)
+- store.library - the demo library (copies + linked demos)
+- store.caches - parsed / matchstats caches, storage report and clear
 - store.importdata - accounts.json / matches.json (match import)
 
 Nothing here touches the network; plain Python only (no Streamlit, no

@@ -8,10 +8,10 @@ the player spent on that side), never the weapon / distance filters.
 
 Rules:
 - a flash counts on a player blinded for at least FLASH_MIN_S, alive at that moment;
-  the thrower blinding himself counts for nobody;
+ the thrower blinding himself counts for nobody;
 - enemy / teammate is the sides of that round (a halftime swap is no team change);
 - unused utility is what a player carried at his death (survivors keep theirs for
-  the next round: that is not wasted)."""
+ the next round: that is not wasted)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 
 __all__ = ["FLASH_MIN_S", "utility_table", "utility_known"]
 
-# shorter blinds (the edge of a flash, a turned back) do not count as flashed
 FLASH_MIN_S = 0.5
 
 _COLS = (
@@ -38,7 +37,7 @@ _COLS = (
     + [
         "thrown", "enemies_flashed", "enemy_blind_s", "team_flashed", "team_blind_s",
         "flash_assists", "he_dmg", "fire_dmg", "util_dmg", "team_util_dmg",
-        "deaths_held", "unused", "unused_value",
+        "deaths_held", "unused", "unused_value", "unused_values",
     ]
 )
 
@@ -100,7 +99,7 @@ def _rounds_of(demo, sid: str, keep) -> int:
 
 def utility_table(demo: "Demo", f: "Filters | None" = None) -> pd.DataFrame:
     """One row per player (sid + the _COLS counts; NaN = unknown). Empty when the
-    demo carries no utility frames (see utility_known)."""
+ demo carries no utility frames (see utility_known)."""
     if not utility_known(demo):
         return pd.DataFrame(columns=_COLS)
     keep = _round_side_keep(demo, f)
@@ -168,6 +167,9 @@ def utility_table(demo: "Demo", f: "Filters | None" = None) -> pd.DataFrame:
         for s, row in g.agg(deaths_held=("_n", "size"), unused=("_n", "sum"), unused_value=("value", "sum")).iterrows():
             if s in out:
                 out[s].update(row.to_dict())
+        for s, vals in hd.groupby("sid")["value"]:
+            if s in out:
+                out[s]["unused_values"] = [float(v) for v in vals]
 
     df = pd.DataFrame([{"sid": s, **v} for s, v in out.items()], columns=_COLS)
     df["thrown"] = df[list(KINDS)].sum(axis=1)

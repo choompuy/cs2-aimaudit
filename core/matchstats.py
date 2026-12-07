@@ -15,17 +15,29 @@ the match and inside each side block.
 
 Schema version 4 (the Dashboard rework) adds, on top:
 - the duel rows grow: the signed aim bias (dyaw / dpitch), on-head, the opponent's duel
-  weapon, round_sec, the flags (low-conf / noscope / smoke / blind / wallbang), MY first
-  shot's outcome and state (hit, flashed, slowed, risky), the trade flags of both sides,
-  whether the bomb was planted before the duel, where the duel started (my / their
-  position) and how far the nearest living teammate stood at the duel's last shot (the
-  isolation-at-death measure);
+ weapon, round_sec, the flags (low-conf / noscope / smoke / blind / wallbang), MY first
+ shot's outcome and state (hit, flashed, slowed, risky), the trade flags of both sides,
+ whether the bomb was planted before the duel, where the duel started (my / their
+ position) and how far the nearest living teammate stood at the duel's last shot (the
+ isolation-at-death measure);
 - the weapons blocks grow: median aim error, moving / risky share, median distance and
-  speed, the per-bullet-index accuracy ladder (1..15) and the spray length histogram;
+ speed, the per-bullet-index accuracy ladder (1..15) and the spray length histogram;
 - match-level: HS% of hits, the hitgroup table (hits + damage), the stop-quality counts
-  (stopped, an active counter-strafe among them, standing, moving), flashed / slowed shot
-  counts, the flick and settle lists (per first shot) and MY utility row
-  (core.utility - the Dashboard's Utility tab)."""
+ (stopped, an active counter-strafe among them, standing, moving), flashed / slowed shot
+ counts, the flick and settle lists (per first shot) and MY utility row
+ (core.utility - the Dashboard's Utility tab).
+
+Schema version 5 (the dashboard bug-fix pass):
+- the duel rows keep `first` for "simultaneous" / "none" too (v4 stored only me/opp,
+ so those duels silently vanished from the "who fired first" table);
+- `low_conf` is the tight LC_DEG cone of core.duels (units-to-tens percent of
+ duels, not ~9 of 10);
+- the utility row carries `unused_values`: the $ held at every death with a
+ readable inventory, so the unused-utility histogram sums to the deaths;
+- `tickrate` is cached per match: the settle-time histogram reads its tick bin.
+
+Schema version 6: `low_conf` counts only living enemies closer to the crosshair
+than the opponent, and needs half of the duel's shots ambiguous (core.duels)."""
 
 from __future__ import annotations
 
@@ -54,24 +66,18 @@ __all__ = [
     "resolve_me", "write_cached", "STATS_VERSION",
 ]
 
-# the schema version inside the JSON: a bump drops every older cache (read_cached returns
-# None, the summary is recomputed on demand). The file NAME also carries the loader's
-# PARSE_VERSION, so a parsing-code change invalidates the caches as well.
-STATS_VERSION = 4
+STATS_VERSION = 6
 
-# fixed thresholds: the cache must not follow the analysis sliders
 _WINDOW_S = 3.0
 _THR = 40
 _SAFE = 500
 _STRICT = 1500
-# counter-strafe: a shot counts as stopped at or under ~34% of a rifle's run speed (the
-# CS2 accurate-walk cap the stat sites use, ~73-82 u/s), whatever the distance
 _CS_SPEED = 80.0
 
 
 def resolve_me(demo, entry: dict, accounts: dict) -> str | None:
     """Who "me" is: the pick remembered for THIS match, else the accounts' SteamID64, if
-    that player is in the demo. None: the UI asks."""
+ that player is in the demo. None: the UI asks."""
     players = set(demo.players["sid"])
     me = entry.get("me_sid")
     if me and me in players:
@@ -102,7 +108,7 @@ def played_at_of(entry: dict) -> datetime | None:
 # ------------------------------------------------------------- v2 additions
 def _sides_of(demo, de: pd.DataFrame) -> pd.DataFrame:
     """The side each kill's killer and victim played that round (columns "k" / "v";
-    "" when unknown)."""
+ "" when unknown)."""
     rd = de["round_idx"].astype(int) + 1
     k = [demo.side_at(int(r), s) for r, s in zip(rd, de["attacker_steamid"], strict=True)]
     v = [demo.side_at(int(r), s) for r, s in zip(rd, de["user_steamid"], strict=True)]
@@ -130,7 +136,7 @@ def _empty_block() -> dict:
 
 def _still_counts(shots: pd.DataFrame) -> tuple[int, int]:
     """(shots with a known speed, those fired at or under _CS_SPEED): the counter-strafe
-    share - did I stop before shooting."""
+ share - did I stop before shooting."""
     if not len(shots) or "speed" not in shots.columns:
         return 0, 0
     sp = pd.to_numeric(shots["speed"], errors="coerce")
@@ -140,8 +146,8 @@ def _still_counts(shots: pd.DataFrame) -> tuple[int, int]:
 
 def _side_blocks(demo, me_sid, de, op, osides, shots, hurts, duels_me) -> dict:
     """The CT and T blocks: every metric of the summary, restricted to the rounds I
-    played on that side. Opening duels follow impact's rule: the round's first enemy
-    kill (an attempt when I was the killer or the victim, a win when the killer)."""
+ played on that side. Opening duels follow impact's rule: the round's first enemy
+ kill (an attempt when I was the killer or the victim, a win when the killer)."""
     blocks = {"CT": _empty_block(), "T": _empty_block()}
     for s in ("CT", "T"):
         blocks[s]["rounds"] = sum(
@@ -190,15 +196,14 @@ def _side_blocks(demo, me_sid, de, op, osides, shots, hurts, duels_me) -> dict:
     return blocks
 
 
-# the bullet ladder: per series index 1..15 (15 = 15+), per weapon
 _BULLET_MAX = 15
 
 
 def _bullet_blocks(my_shots: pd.DataFrame) -> dict[str, dict]:
     """Per weapon: the per-bullet-index accuracy ladder `bul` ([[shots, hits], ...]
-    for the 1st..15th bullet, 15 folds 15+ in) and the spray length histogram `spr`
-    (counts of series of length 1..15, 15 = 15+). A series breaks at a first shot
-    (the ~0.35 s pause rule of core.model._first_shot_arr)."""
+ for the 1st..15th bullet, 15 folds 15+ in) and the spray length histogram `spr`
+ (counts of series of length 1..15, 15 = 15+). A series breaks at a first shot
+ (the ~0.35 s pause rule of core.model._first_shot_arr)."""
     out: dict[str, dict] = {}
     if not len(my_shots) or "weapon" not in my_shots.columns:
         return out
@@ -213,7 +218,6 @@ def _bullet_blocks(my_shots: pd.DataFrame) -> dict[str, dict]:
             n += 1
         idx[i] = min(n, _BULLET_MAX)
     s["_b"] = idx
-    # every series restarts the ladder; lengths per weapon
     for w, g in s.groupby("weapon"):
         bul = [[0, 0] for _ in range(_BULLET_MAX)]
         for b, gg in g.groupby("_b"):
@@ -230,9 +234,9 @@ def _bullet_blocks(my_shots: pd.DataFrame) -> dict[str, dict]:
 
 def _weapon_blocks(my_shots: pd.DataFrame, duels_me) -> dict:
     """One block per weapon I used: shots / hits / first shots / first hits (the shot
-    rows) and kills / deaths / HS kills (the duels), plus the v4 aim / discipline
-    numbers (median aim error, moving / risky share, median distance and speed, the
-    bullet ladder and the spray lengths). Vectorized groupbys."""
+ rows) and kills / deaths / HS kills (the duels), plus the v4 aim / discipline
+ numbers (median aim error, moving / risky share, median distance and speed, the
+ bullet ladder and the spray lengths). Vectorized groupbys."""
     bullets = _bullet_blocks(my_shots)
     out: dict[str, dict] = {}
     my = my_shots
@@ -284,7 +288,6 @@ def _weapon_blocks(my_shots: pd.DataFrame, duels_me) -> dict:
     return out
 
 
-# the compact per-duel row of the cache: short keys, NaN -> absent
 _DUEL_FIELDS = (
     ("r", "round"),
     ("res", "result"),
@@ -302,7 +305,6 @@ _DUEL_FIELDS = (
     ("rsec", "round_sec"),
     ("ow", "opp_weapon"),
 )
-# the boolean / tri-state extras of a duel row (short key -> duels_for column)
 _DUEL_BOOLS = (
     ("hs", "headshot"),
     ("oh", "my_would_head"),
@@ -323,14 +325,13 @@ _DUEL_BOOLS = (
 
 class _DuelExtras:
     """The v4 per-duel lookups one cache write builds once: my first shot's state
-    (flashed / slowed / risky), the trade flags, the bomb-plant times, where the
-    duel started and how alone I was at its last shot."""
+ (flashed / slowed / risky), the trade flags, the bomb-plant times, where the
+ duel started and how alone I was at its last shot."""
 
     def __init__(self, demo, me_sid: str, de: pd.DataFrame, shots: pd.DataFrame):
         self.tickrate = demo.tickrate
         self.teams = dict(getattr(demo, "teams", {}) or {})
         self.my_team = self.teams.get(me_sid)
-        # my shot row per tick (the first shot's state and outcome)
         self.my_shot: dict[int, dict] = {}
         if len(shots) and "sid" in shots.columns:
             for r in shots[shots["sid"] == me_sid].itertuples(index=False):
@@ -340,21 +341,17 @@ class _DuelExtras:
                     "sl": self._tri(getattr(r, "slowed", None)),
                     "rk": self._tri(getattr(r, "risky", None)),
                 }
-        # (round, attacker) -> [(tick, victim)]: the trade-flag passes over `de`
         self.kills_of: dict[tuple[int, str], list[tuple[int, str]]] = {}
         if len(de):
             for r in de.itertuples():
                 self.kills_of.setdefault(
                     (int(r.round_idx) + 1, str(r.attacker_steamid)), []
                 ).append((int(r.tick), str(r.user_steamid)))
-        # the plant tick of every round (round_info's bomb list)
         self.plant_at: dict[int, int] = {}
         for rnd, info in (getattr(demo, "round_info", None) or {}).items():
             for tick, kind, _sid in (info or {}).get("bomb") or ():
                 if kind == "plant":
                     self.plant_at[int(rnd)] = int(tick)
-        # positions per (tick, sid) - the duel start and the isolation measure.
-        # Only fire ticks exist in demo.ticks: the LAST fire tick of the duel is
         # the snapshot everyone is on.
         self.rows = dict(getattr(demo, "rows", {}) or {})
         # the living teammates per tick
@@ -391,13 +388,11 @@ class _DuelExtras:
         win = 5 * self.tickrate
         tr = td = False
         if row["result"] == "kill":
-            # the victim had killed one of my teammates within the window before
             for t0, victim in self.kills_of.get((rnd, opp), ()):
                 if t0 < tick <= t0 + win and self.teams.get(victim) == self.my_team:
                     tr = True
                     break
         else:
-            # my killer fell to a teammate of mine within the window after
             for t0, victim in self.kills_of.get((rnd, opp), ()):
                 if tick < t0 <= tick + win and self.teams.get(victim) == self.my_team:
                     td = True
@@ -406,7 +401,7 @@ class _DuelExtras:
 
     def iso_dist(self, row, me_sid: str) -> float:
         """Distance to the nearest living teammate at the duel's last fire tick
-        (NaN without positions - the demo carries no tick data there)."""
+ (NaN without positions - the demo carries no tick data there)."""
         lf = row.get("last_fire_tick")
         try:
             lf = int(lf)
@@ -435,7 +430,6 @@ class _DuelExtras:
         tr, td = self.trade_flags(src.loc[i])
         row["tr"], row["td"] = tr, td
         row["bp"] = self.plant_at.get(int(src.at[i, "round"]), 10**18) <= tick
-        # where the duel started: my first shot's tick, else theirs, else the kill
         at = int(first_tick) if pd.notna(first_tick) else tick
         mine = self._pos(at, me)
         theirs = self._pos(at, str(src.at[i, "opponent"]))
@@ -453,9 +447,9 @@ class _DuelExtras:
 
 def _settle_times(demo, shots: pd.DataFrame, me_sid: str) -> list[float]:
     """Settle time of every first shot, ms: the time from the last real mouse move
-    inside the 16-tick window before the shot to the shot itself (the flick's
-    'settling'). Shots whose whole window was still have nothing to settle, so
-    they carry no value; no usercmd data -> an empty list."""
+ inside the 16-tick window before the shot to the shot itself (the flick's
+ 'settling'). Shots whose whole window was still have nothing to settle, so
+ they carry no value; no usercmd data -> an empty list."""
     if demo.mouse is None or not len(demo.mouse) or not len(shots):
         return []
     by_me = demo.mouse[demo.mouse["sid"] == me_sid]
@@ -467,7 +461,7 @@ def _settle_times(demo, shots: pd.DataFrame, me_sid: str) -> list[float]:
     for t in my["tick"].astype(int):
         moving = [x for x in range(int(t) - 16, int(t)) if mag.get(x, 0.0) >= 1.0]
         if not moving:
-            continue  # the whole window still: not a flick, no settle to measure
+            continue
         out.append(round((int(t) - moving[-1]) / demo.tickrate * 1000.0, 0))
     return out
 
@@ -479,9 +473,9 @@ def _duel_rows(
     me_sid: str = "",
 ) -> list[dict]:
     """One compact JSON row per duel (kills and deaths; gun duels only - build_duels
-    already dropped the rest). `op` marks the round's opening duel by its kill tick.
-    `extras` (v4) adds the flags, the aim bias, the positions and the isolation.
-    Runs once per cache write, never in a page run."""
+ already dropped the rest). `op` marks the round's opening duel by its kill tick.
+ `extras` (v4) adds the flags, the aim bias, the positions and the isolation.
+ Runs once per cache write, never in a page run."""
     if not len(duels_me):
         return []
     src = duels_me.reset_index(drop=True)
@@ -502,8 +496,11 @@ def _duel_rows(
             if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
                 continue  # tri-state: absent beats a false "no"
             row[short] = bool(v) if not hasattr(v, "item") else bool(v.item())
-        if "first" in src.columns and src.at[i, "first"] in ("me", "opponent"):
-            row["first"] = "me" if src.at[i, "first"] == "me" else "opp"
+        if "first" in src.columns and src.at[i, "first"] in (
+            "me", "opponent", "simultaneous", "none"
+        ):
+            first = src.at[i, "first"]
+            row["first"] = "opp" if first == "opponent" else first
         try:
             row["op"] = (int(src.at[i, "round"]), int(src.at[i, "tick"])) in opening_keys
         except (TypeError, ValueError):
@@ -527,7 +524,6 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     irow = impact[impact["sid"] == me_sid]
     duels_me = duels_for(duels, me_sid)
     de = _enemy_kill_rows(demo)
-    # the first enemy kill of every round: the opening duels
     op = de.groupby("round_idx", sort=True).head(1) if len(de) else de
     osides = _sides_of(demo, op) if len(op) else op
     opening_keys = {
@@ -544,7 +540,6 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
             return None
         return None if pd.isna(v) else v
 
-    # the score from the round winners, counted from my side of the field
     winners = round_winners(demo)
     mine = theirs = 0
     for r, w in winners.items():
@@ -558,7 +553,6 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     if winners:
         result = "win" if mine > theirs else "loss" if mine < theirs else "tie"
 
-    # ADR: my enemy gun damage (hurts is enemy-only already) per round
     adr = None
     if rounds and len(hurts) and "dmg_health" in hurts.columns:
         dmg = pd.to_numeric(
@@ -592,12 +586,10 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     sides = _side_blocks(demo, me_sid, de, op, osides, my_shots, hurts, duels_me)
     for s, b in sides.items():
         for k, v in side_facts[s].items():
-            if k != "rounds":  # the side's rounds stay the side map's count
+            if k != "rounds":
                 b[k] = v
     speed_shots, still_shots = _still_counts(my_shots)
     extras = _DuelExtras(demo, me_sid, de, shots)
-    # v4: the hitgroup table, HS% of hits, the stop-quality split, the flashed /
-    # slowed shot counts, the flick / settle lists and MY utility row
     hg_me = hitgroup_counts(demo, me_sid, hurts)
     hg_dmg = hitgroup_damage(demo, me_sid, hurts)
     hitgroups = {
@@ -632,14 +624,19 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     if utility_known(demo):
         u = utility_table(demo)
         if len(u) and me_sid in set(u["sid"]):
-            util_row = {
-                k: (None if pd.isna(v) else v)
-                for k, v in u[u["sid"] == me_sid].iloc[0].to_dict().items()
-                if k != "sid"
-            }
+            for k, v in u[u["sid"] == me_sid].iloc[0].to_dict().items():
+                if k == "sid":
+                    continue
+                if isinstance(v, (list, tuple)):  # v5: the per-death value list
+                    util_row[k] = [float(x) for x in v]
+                elif pd.isna(v):
+                    util_row[k] = None
+                else:
+                    util_row[k] = v
     return {
         "version": STATS_VERSION,
         "map": demo.header.get("map_name") or None,
+        "tickrate": float(demo.tickrate) if demo.tickrate else None,
         "rounds": rounds,
         "score": score,
         "result": result,
@@ -650,11 +647,9 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
         "hs_pct": _cell("hs_kills"),
         "accuracy": _cell("accuracy"),
         "open_win_pct": _impact("open_rate"),
-        # v2 ------------------------------------------------------------
         "me_sid": me_sid,
         "me_name": (demo.names or {}).get(me_sid) or None,
         "played_at": played_at.isoformat() if played_at else None,
-        # raw counts, so cross-match aggregates stay weighted (not a mean of percents)
         "shots": int(len(my_shots)),
         "hits": int(my_shots["hit"].sum()) if len(my_shots) else 0,
         "hs_kills": int(my_kills["headshot"].sum()) if len(my_kills) else 0,
@@ -667,10 +662,8 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
         "duration": _cell("duration"),
         "trade_kills": _impact("trade_kills", int),
         "traded_deaths": _impact("traded_deaths", int),
-        # v3 ------------------------------------------------------------
         "speed_shots": speed_shots,
         "still_shots": still_shots,
-        # v4 ------------------------------------------------------------
         "hs_hits": hs_hits,
         "hitgroups": hitgroups,
         "stops": stops,
@@ -699,7 +692,7 @@ def _flag_counts(shots: pd.DataFrame, col: str) -> tuple[int, int]:
 
 def read_cached(path: str) -> dict | None:
     """The cached summary of a demo file (None when missing, stale or of another
-    schema version - the caller recomputes on demand)."""
+ schema version - the caller recomputes on demand)."""
     stats = store.read_matchstats(path, PARSE_VERSION)
     if not stats or stats.get("version") != STATS_VERSION:
         return None
@@ -720,13 +713,13 @@ def ensure(demo, entry: dict, me_sid: str) -> None:
 
 def drop_cached(path: str) -> bool:
     """Forget a demo's cached summary (the "me" changed and the numbers
-    must be recomputed for the new player); True when a cache file went."""
+ must be recomputed for the new player); True when a cache file went."""
     return store.drop_matchstats(path, PARSE_VERSION)
 
 
 def cached_stats(entry: dict) -> dict | None:
     """The stats_of callable of core.build_rows: the cached summary of a
-    library entry, with the date and score parsed back from JSON."""
+ library entry, with the date and score parsed back from JSON."""
     stats = read_cached(store.demo_path(entry))
     if not stats:
         return None
@@ -741,7 +734,7 @@ def cached_stats(entry: dict) -> dict | None:
 
 def cache_mtime(path: str) -> float:
     """When the cached summary of a demo file was last written (0 when there is none) -
-    the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
+ the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
     key = store.parse_key(path)
     if not key:
         return 0.0

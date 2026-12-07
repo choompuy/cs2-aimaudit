@@ -51,7 +51,6 @@ HITGROUPS = {
 }
 
 
-# CS2 internal names after norm_weapon; everything unmapped is "other".
 WEAPON_CLASSES: dict[str, set[str]] = {
     "rifle": {"ak47", "m4a1", "m4a1_silencer", "famas", "galilar", "aug", "sg556"},
     "sniper": {"awp", "ssg08", "scar20", "g3sg1"},
@@ -90,11 +89,9 @@ BTN_NAMED = [
 ]
 
 
-# not exposed as named props: decoded from the raw bitfield (Source IN_* codes)
 BTN_BITS = {"JUMP": 1 << 1, "DUCK": 1 << 2}
 
 
-# Full list used by the UI (order = display order).
 BUTTONS = [
     "FORWARD",
     "LEFT",
@@ -109,42 +106,31 @@ BUTTONS = [
 ]
 
 
-# movement keys and the direction they push (deg relative to yaw)
 STRAFE_DIRS = {"FORWARD": 0.0, "LEFT": 90.0, "BACK": 180.0, "RIGHT": -90.0}
 
 
-# velocity_X/Y are NOT requested: demoparser2 derives them from the REQUESTED tick rows,
-# so a sparse tick list inflates every movement (see _add_speed).
 POS = ["X", "Y", "Z", "pitch", "yaw"]
 
 
-# drops garbage rows of a dead pawn (stale buttons, frozen positions)
 ALIVE_PROPS = ["is_alive"]
 
 
-# recoil punch; unknown to the parser -> a plain POS parse
 PUNCH_PROPS = ["aim_punch_angle"]
 
 
-# Crouch amount (m_flDuckAmount, 0..1): shifts eye/head height down ~18u.
 DUCK_PROPS = ["duck_amount"]
 
 
-# The pawn's state behind WALK / DUCK / JUMP when the demo has no button mask
-# (recent CS2 demos: neither `buttons` nor WALK come back from the parser):
-# m_bIsWalking (Shift held), the crouch amount, in the air (a jump - or a fall).
 STATE_KEY_PROPS = ["is_walking", "duck_amount", "is_airborne"]
 
 
 TEAMS = {2: "T", 3: "CT"}
 
 
-SIDE_PROPS = ["team_num"]  # m_iTeamNum per tick: the real per-round side
+SIDE_PROPS = ["team_num"]
 
 
 # ------------------------------------------------- distance-aware risk model
-# A heuristic, NOT the real spread table: any speed is accepted up to SAFE_DIST, only
-# speed <= thr from STRICT_DIST, linear in between.
 SAFE_DIST = 500.0
 
 
@@ -154,25 +140,21 @@ STRICT_DIST = 1500.0
 FULL_SPEED = 250.0  # ~ running speed with a rifle
 
 
-IMPOSSIBLE_SPEED = 350.0  # above this the speed data itself looks broken
+IMPOSSIBLE_SPEED = 350.0
 
 
-# above this a position delta is a teleport / respawn / dormancy artifact -> NaN
 MAX_SPEED = 600.0
 
 
-# a hurt belongs to the shooter's latest same-weapon shot at most this many ticks
 # earlier
 HIT_WINDOW = 3
 
 
 MAX_DUEL_DIST = 10000.0
-# player_death.distance is in metres, everything else in game units (inches)
 UNITS_PER_M = 1 / 0.0254
 
 
 # ------------------------------------------------- shot context
-# blindness left for a flashed shot, the slowed threshold, the valid round clock
 FLASH_SHOT_S = 0.5
 
 
@@ -182,28 +164,19 @@ SLOWED_MAX = 0.99
 ROUND_SEC_MAX = 300.0
 
 
-# first shot of an engagement: no shot by the player in this many ticks (~350 ms)
 ENGAGE_GAP_TICKS = 22
 
 
-# mouse movement is summed over this many ticks (~250 ms) before a first shot
 FLICK_WIN_TICKS = 16
 
 
-# a death avenged by a teammate within this is a trade
 TRADE_S = 5.0
 
 
-# eye / head heights above the pawn origin; crouching lowers both by DUCK_DROP
 EYE_STAND, HEAD_STAND, DUCK_DROP = 64.0, 62.0, 18.0
 
 
-# approximate head hitbox width (units): the aim error in "head widths"
 HEAD_WIDTH = 18.0
-
-
-# Below these counts a rate is noise: the UI shows a small-sample hint.
-MIN_N_SHOTS = 10
 
 
 MIN_N_DUELS = 5
@@ -216,7 +189,7 @@ def wilson_ci(k: float, n: float, z: float = 1.96) -> tuple[float, float]:
         return (float("nan"), float("nan"))
     k = float(k)
     n = float(n)
-    p = min(1.0, max(0.0, k / n))  # k > n is possible (e.g. pellets vs shots)
+    p = min(1.0, max(0.0, k / n))
     z2 = z * z
     denom = 1 + z2 / n
     center = (p + z2 / (2 * n)) / denom
@@ -224,11 +197,32 @@ def wilson_ci(k: float, n: float, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, (center - half) * 100), min(100.0, (center + half) * 100))
 
 
+def share_diff_significant(
+    k1: float, n1: float, k2: float, n2: float, z: float = 1.96
+) -> bool | None:
+    """Two-sample proportion test at ~95%: do the rates k1/n1 and k2/n2 really
+ differ? A plain z test of the difference (pooled); None when there is not
+ enough data to say anything. The guard of every "X is better than Y, so do
+ Z" advice - a 60% vs 67% on overlapping intervals never earns a verdict."""
+    if (
+        n1 is None or n2 is None or k1 is None or k2 is None
+        or n1 <= 0 or n2 <= 0 or pd.isna(n1) or pd.isna(n2)
+        or pd.isna(k1) or pd.isna(k2)
+    ):
+        return None
+    p1, p2 = k1 / n1, k2 / n2
+    pooled = (k1 + k2) / (n1 + n2)
+    se = np.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2))
+    if not np.isfinite(se) or se == 0:
+        return None
+    return bool(abs(p1 - p2) / se >= z)
+
+
 def rank_in_lobby(
     summary: pd.DataFrame, sid: str, col: str, best: str = "high"
 ) -> tuple[int, int] | None:
     """(position, n) of player `sid` in a summary column, 1 = best; NaN players are
-    skipped. None when there is nothing to compare."""
+ skipped. None when there is nothing to compare."""
 
     if (
         summary is None
@@ -251,7 +245,7 @@ def weapon_class(w) -> str:
 
 def allowed_speed(dist, thr, safe=SAFE_DIST, strict=STRICT_DIST, vmax=FULL_SPEED):
     """Max acceptable speed of a shot at `dist`: vmax up to `safe`, thr from `strict`,
-    linear in between. NaN distance -> NaN."""
+ linear in between. NaN distance -> NaN."""
 
     scalar = np.ndim(dist) == 0
     d = pd.Series(np.asarray(dist, dtype=float).ravel())
@@ -301,7 +295,7 @@ def _round_col(df: pd.DataFrame) -> pd.Series:
 
 def _decode_buttons(df: pd.DataFrame) -> pd.DataFrame:
     """DUCK / JUMP from the raw `buttons` bitfield (far below 2^53: float64 is safe);
-    without the bitfield (or WALK), from the pawn state (STATE_KEY_PROPS)."""
+ without the bitfield (or WALK), from the pawn state (STATE_KEY_PROPS)."""
 
     if "buttons" in df.columns:
         b = pd.to_numeric(df["buttons"], errors="coerce").fillna(0).astype("int64")
@@ -332,7 +326,7 @@ def _speed_from_positions(
 
 def _counter_strafe_tap(rt, rp) -> bool:
     """True when every held movement key at the shot tick (or the one before) pushed
-    AGAINST the movement: an active counter-strafe, not just releasing keys."""
+ AGAINST the movement: an active counter-strafe, not just releasing keys."""
 
     if rt is None or rp is None:
         return False
@@ -356,7 +350,7 @@ def _counter_strafe_tap(rt, rp) -> bool:
         for k in held:
             a = np.radians(yaw + STRAFE_DIRS[k])
             if (np.cos(a) * dx + np.sin(a) * dy) / hyp >= -0.5:
-                return False  # this key does not oppose the motion
+                return False
         return True
 
     return _keys_oppose(rt) or _keys_oppose(rp)
@@ -384,7 +378,7 @@ def _zone(v) -> str:
 
 def _row_round_sec(r) -> float:
     """Seconds into the live round (freeze time excluded); NaN when the fields are absent
-    or the clock is bad."""
+ or the clock is bad."""
 
     gt = getattr(r, "game_time", None)
     rst = getattr(r, "round_start_time", None)
@@ -399,7 +393,7 @@ def _row_round_sec(r) -> float:
 
 def angle_err(a, t) -> float:
     """Angle (deg) between a's bullet direction (view + recoil punch) and t's head;
-    crouch-aware, approximate heights."""
+ crouch-aware, approximate heights."""
 
     if a is None or t is None:
         return float("nan")
@@ -420,11 +414,11 @@ def angle_err(a, t) -> float:
 
 def aim_bias(a, t) -> tuple[float, float]:
     """The aim error of `angle_err(a, t)` split into (dYaw, dPitch), signed degrees
-    between a's bullet direction (view + recoil punch) and t's head.
+ between a's bullet direction (view + recoil punch) and t's head.
 
-    dYaw > 0: the head is to the LEFT of the crosshair (turn left to correct);
-    dYaw < 0: to the right. dPitch > 0: the head is ABOVE the crosshair (the aim
-    sits too low); dPitch < 0: below. (NaN, NaN) when either row is unknown."""
+ dYaw > 0: the head is to the LEFT of the crosshair (turn left to correct);
+ dYaw < 0: to the right. dPitch > 0: the head is ABOVE the crosshair (the aim
+ sits too low); dPitch < 0: below. (NaN, NaN) when either row is unknown."""
 
     if a is None or t is None:
         return (float("nan"), float("nan"))
@@ -441,12 +435,11 @@ def aim_bias(a, t) -> tuple[float, float]:
         return (float("nan"), float("nan"))
     if not (np.isfinite(p) and np.isfinite(y)):
         return (float("nan"), float("nan"))
-    # where the head is, and where the crosshair points
-    yaw_t = float(np.arctan2(dy, dx))  # yaw is CCW from +X, like the game's
+    yaw_t = float(np.arctan2(dy, dx))
     dyaw = float(np.degrees(np.arctan2(np.sin(yaw_t - np.radians(y)),
                                        np.cos(yaw_t - np.radians(y)))))
     elev_t = float(np.arctan2(dh, np.hypot(dx, dy)))  # + above the horizon
-    elev_a = -p  # the game's pitch is +down: the view looks up when p < 0
+    elev_a = -p
     dpitch = float(np.degrees(elev_t - np.radians(elev_a)))
     if not (np.isfinite(dyaw) and np.isfinite(dpitch)):
         return (float("nan"), float("nan"))
@@ -482,27 +475,20 @@ class Demo:
     header: dict
     players: pd.DataFrame  # sid, name, team
     deaths: pd.DataFrame
-    fires: pd.DataFrame  # gun shots only, all players, warmup excluded
-    hurts: pd.DataFrame  # gun damage to enemies only, warmup excluded
-    ticks: pd.DataFrame  # POS (+punch/alive) of all players at every gun-fire
-    #                      tick AND tick-1; `speed` is our own position delta
+    fires: pd.DataFrame
+    hurts: pd.DataFrame
+    ticks: pd.DataFrame
     excluded: dict = field(default_factory=dict)
-    # excluded rounds: {warmup, knife_round, restart: count}
     tickrate: int = TICKRATE  # from the demo header (fallback: 64)
     sides: dict = field(default_factory=dict)  # round(1-based) -> sid -> T/CT
     totals: pd.DataFrame | None = None
-    # scoreboard kills / deaths per player at the last event tick (None: unknown)
     mouse: pd.DataFrame | None = None
-    # usercmd mouse deltas around the first-shot windows (None: not in the demo)
     round_windows: dict = field(default_factory=dict)
-    # {round: (t0, t1)} tick windows of the played rounds
     round_info: dict = field(default_factory=dict)
-    # {round: how it ended}, see build_round_info
-    # the utility frames (core.nades), None on a demo parsed before they existed:
     nades: pd.DataFrame | None = None  # grenades thrown: tick, round, sid, kind
-    util_hurts: pd.DataFrame | None = None  # grenade damage: attacker, victim, dmg, kind
+    util_hurts: pd.DataFrame | None = None
     blinds: pd.DataFrame | None = None  # flashes: attacker, victim, dur, entity
-    held: pd.DataFrame | None = None  # grenades carried at death (None: unknown)
+    held: pd.DataFrame | None = None
 
     def side_at(self, round_no: int, sid: str) -> str:
         """Player's side in a given round (falls back to the static team)."""
@@ -513,8 +499,8 @@ class Demo:
 
     def side_history(self, sid: str, rounds=None) -> list[str]:
         """Sides played, in round order, collapsed to changes (['T', 'CT']). With
-        `rounds` (a container of round numbers) only those rounds count, and no
-        fallback to the static team: [] when he played none of them."""
+ `rounds` (a container of round numbers) only those rounds count, and no
+ fallback to the static team: [] when he played none of them."""
         out: list[str] = []
         for r in sorted(self.sides):
             if rounds is not None and r not in rounds:
@@ -529,7 +515,7 @@ class Demo:
     @cached_property
     def ct_team_side(self) -> dict[int, str]:
         """round -> the side the team that STARTED as CT plays that round (majority of
-        its round-1 players: the halves and overtimes swap it)."""
+ its round-1 players: the halves and overtimes swap it)."""
         rounds = sorted(r for r in self.sides if isinstance(r, int))
         if not rounds:
             return {}
@@ -543,7 +529,7 @@ class Demo:
 
     def team_side(self, team: str, round_no: int) -> str:
         """The side team `team` ('T' / 'CT' = the side it started on) plays in a round;
-        '' when unknown."""
+ '' when unknown."""
         now = self.ct_team_side.get(int(round_no), "")
         if not now:
             return ""
@@ -552,8 +538,8 @@ class Demo:
     @cached_property
     def team_start(self) -> dict[str, str]:
         """sid -> the side his TEAM started the match on ('T' / 'CT'): the same for
-        both halves, so it groups the players into the two teams. A player who joined
-        late is put with the team that was on his side in his first round."""
+ both halves, so it groups the players into the two teams. A player who joined
+ late is put with the team that was on his side in his first round."""
         out: dict[str, str] = {}
         for r, now in sorted(self.ct_team_side.items()):
             for sid, s in self.sides[r].items():
@@ -576,9 +562,7 @@ class Demo:
         return dict(zip(self.players["sid"], self.players["team"], strict=True))
 
 
-# How a round ended (the key of Demo.round_info[n]["reason"]).
 ROUND_REASONS = ("bomb", "defuse", "elim", "time", "surrender", "hostage", "draw", "other")
-# Three spellings: the event's `message`, demoparser2's word in `reason` when it builds
 # round_end itself, and the numeric code.
 _REASON_BY_MESSAGE = (
     ("Target_Bombed", "bomb"),
@@ -602,7 +586,6 @@ _REASON_BY_CODE = {
     17: "surrender",
     18: "surrender",
 }
-# escape / VIP words and t_saved stay "other"
 _REASON_BY_WORD = {
     "bomb_exploded": "bomb",
     "bomb_defused": "defuse",
@@ -652,10 +635,10 @@ def build_round_windows(
 ) -> dict[int, tuple[int, int]]:
     """{round: (t0, t1)} tick windows of the played rounds.
 
-    Round i starts at freeze_ends[i]; it ends one tick before its round_officially_ended
-    (on that tick everybody is respawned), else 5 s after its last event / mark, capped
-    by the next freeze end and start + max_s. Windows without events are skipped. The
-    round NUMBER comes from the events inside (a demo may start mid-match)."""
+ Round i starts at freeze_ends[i]; it ends one tick before its round_officially_ended
+ (on that tick everybody is respawned), else 5 s after its last event / mark, capped
+ by the next freeze end and start + max_s. Windows without events are skipped. The
+ round NUMBER comes from the events inside (a demo may start mid-match)."""
     fe = sorted(int(x) for x in (freeze_ends or []))
     if not fe or events is None or not len(events):
         return {}
@@ -684,7 +667,6 @@ def build_round_windows(
         if not len(named):
             continue
         n0 = int(named.sort_values("_t")["_r"].iloc[0])
-        # looked up inside the window: pairing by position breaks on warmup / restarts
         cands = [o for o in off if start < o <= hard]
         if cands:
             end = max(min(cands) - 1, start + 1)
@@ -718,9 +700,9 @@ def build_round_info(
     bomb_known: bool = False,
 ) -> dict[int, dict]:
     """round -> how it ended, from the demo's ``round_end`` rows and bomb events [(tick,
-    plant_start / plant / defuse_start / defuse / boom, sid)]. Without a ``round_end`` (many demos)
-    winner and reason are '' and round_outcomes infers them. ``bomb_known``: the demo
-    reports bomb events at all."""
+ plant_start / plant / defuse_start / defuse / boom, sid)]. Without a ``round_end`` (many demos)
+ winner and reason are '' and round_outcomes infers them. ``bomb_known``: the demo
+ reports bomb events at all."""
     out: dict[int, dict] = {}
     ends: list[tuple[int, str, str]] = []
     if round_end is not None and len(round_end) and "tick" in round_end.columns:
@@ -737,7 +719,6 @@ def build_round_info(
             )
     for n, (lo, hi) in windows.items():
         hit = [e for e in ends if lo <= e[0] <= hi + 1]
-        # the round_end of the round is its LAST one inside the window
         end = max(hit, key=lambda e: e[0]) if hit else None
         out[int(n)] = {
             "winner": end[1] if end else "",
@@ -751,12 +732,11 @@ def build_round_info(
 
 def _first_shot_arr(ticks, sids) -> np.ndarray:
     """True where a row is the player's FIRST shot of an engagement (no shot in the
-    previous ENGAGE_GAP_TICKS). Rows may arrive in any order."""
+ previous ENGAGE_GAP_TICKS). Rows may arrive in any order."""
 
     n = len(ticks)
     if not n:
         return np.zeros(0, dtype=bool)
-    # plain values: a filtered table carries a holey index
     d = pd.DataFrame(
         {
             "tick": np.asarray(pd.Series(ticks).astype(int)),

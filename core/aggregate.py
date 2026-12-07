@@ -4,9 +4,9 @@ per-match summaries (core/matchstats), never a demo parse, no Streamlit.
 Everything the Dashboard draws comes from here, so it is unit-testable on its own:
 - build_frames(): library entries + cached stats -> the matches / duels / weapons frames
 - apply_view(): the filter bar's choices (side, maps, sources, period, dates) and the
-  previous window of the same size for the deltas
+ previous window of the same size for the deltas
 - summarize() / trend() / by_map() / by_side() / by_weapon() / by_band() /
-  by_duel_type() / distribution() / insights() / best_worst()
+ by_duel_type() / distribution() / insights() / best_worst()
 - the round-level blocks (cache v3): clutches() / multikills() / form() / records()
 
 Column names stay language-neutral (metric ids); the view translates them. The metric
@@ -28,153 +28,66 @@ from core.roundstats import rating1
 
 __all__ = [
     "METRICS", "MIN_N_DUELS", "MIN_N_MATCHES", "MIN_WINDOW_MATCHES", "BANDS",
-    "ERR_BINS", "CS_SPEED", "Frames", "View", "apply_view", "best_worst",
-    "build_frames", "by_band", "by_duel_type", "by_map", "by_side", "by_weapon",
-    "clutches", "distribution", "form", "insights", "multikills", "records",
-    "summarize", "trend",
+    "ERR_BINS", "CS_SPEED", "DELTA_MAX", "Frames", "View", "apply_view",
+    "best_worst", "build_frames", "by_band", "by_duel_type", "by_map",
+    "by_side", "by_weapon", "clutches", "delta_block", "delta_windows",
+    "distribution", "form", "insights", "metric_value", "multikills",
+    "records", "summarize", "trend",
 ]
 
 # ------------------------------------------------------- metric registry
-# kind: "pct"    -> a share, aggregate = sum(num)/sum(den) over the matches
-#        "ratio"  -> kills per death, aggregate = sum(kills)/sum(deaths)
-#        "wmean"  -> per-round mean, aggregate = weighted by `by` (rounds)
-#        "duel_median" -> the median over the duels of the view
 #        "per_round" -> sum(num) / sum(rounds)
-#        "rating" -> HLTV Rating 1.0 over the summed counts (_rating)
-# best: which direction is good (drives delta_color and the insight wording).
 METRICS: dict[str, dict] = {
-    "kd": {
-        "label": "m_kd", "help": "m_kd_help", "kind": "ratio", "best": "high",
-        "fmt": "{:.2f}", "unit": "",
-    },
-    "adr": {
-        "label": "col_adr", "help": "col_adr_help", "kind": "wmean", "by": "rounds",
-        "best": "high", "fmt": "{:.0f}", "unit": "",
-    },
-    "hs_pct": {
-        "label": "col_hs_kills", "help": "col_hs_kills_help", "kind": "pct",
-        "num": "hs_kills", "den": "kills", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "accuracy": {
-        "label": "m_acc", "help": "m_acc_help", "kind": "pct", "num": "hits",
-        "den": "shots", "best": "high", "fmt": "{:.1f}", "unit": "%",
-    },
-    "open_win_pct": {
-        "label": "m_open_rate", "help": "m_open_rate_help", "kind": "pct",
-        "num": "open_wins", "den": "open_attempts", "best": "high",
-        "fmt": "{:.0f}", "unit": "%",
-    },
-    "first_acc": {
-        "label": "m_first_acc", "help": "m_first_acc_help", "kind": "pct",
-        "num": "first_hits", "den": "first_shots", "best": "high",
-        "fmt": "{:.0f}", "unit": "%",
-    },
-    "win_rate": {
-        "label": "dash_win_rate", "help": "dash_win_rate_help", "kind": "pct",
-        "num": "wins", "den": "n", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "aim_err": {
-        "label": "m_err", "help": "m_err_help", "kind": "duel_median", "col": "err",
-        "best": "low", "fmt": "{:.1f}", "unit": "°",
-    },
-    "duration": {
-        "label": "m_dur", "help": "m_dur_help", "kind": "duel_median", "col": "dur",
-        "best": "low", "fmt": "{:.2f}", "unit": "s",
-    },
-    # v3: the round-level numbers (core/roundstats)
-    "rating": {
-        "label": "dash_rating", "help": "dash_rating_help", "kind": "rating",
-        "best": "high", "fmt": "{:.2f}", "unit": "",
-    },
-    "kast": {
-        "label": "dash_kast", "help": "dash_kast_help", "kind": "pct",
-        "num": "kast_rounds", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "kpr": {
-        "label": "dash_kpr", "help": "dash_kpr_help", "kind": "per_round", "num": "kills",
-        "best": "high", "fmt": "{:.2f}", "unit": "",
-    },
-    "round_win": {
-        "label": "dash_round_win", "help": "dash_round_win_help", "kind": "pct",
-        "num": "rounds_won", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "mk_pct": {
-        "label": "dash_mk_pct", "help": "dash_mk_pct_help", "kind": "pct",
-        "num": "mk_multi", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "clutch_pct": {
-        "label": "dash_clutch_pct", "help": "dash_clutch_pct_help", "kind": "pct",
-        "num": "clutch_won", "den": "clutch_att", "best": "high", "fmt": "{:.0f}",
-        "unit": "%",
-    },
-    "traded_pct": {
-        "label": "dash_traded_pct", "help": "dash_traded_pct_help", "kind": "pct",
-        "num": "traded_deaths", "den": "deaths", "best": "high", "fmt": "{:.0f}",
-        "unit": "%",
-    },
-    "cs_pct": {
-        "label": "dash_cs_pct", "help": "dash_cs_pct_help", "kind": "pct",
-        "num": "still_shots", "den": "speed_shots", "best": "high", "fmt": "{:.0f}",
-        "unit": "%",
-    },
-    # v4 ------------------------------------------------------------------
-    "onhead": {
-        "label": "m_onhead", "help": "m_onhead_help", "kind": "duel_pct",
-        "col": "oh", "best": "high", "fmt": "{:.0f}", "unit": "%",
-    },
-    "settle": {
-        "label": "m_settle", "help": "m_settle_help", "kind": "list_median",
-        "col": "settle", "best": "low", "fmt": "{:.0f}", "unit": "",
-    },
-    "flick": {
-        "label": "m_swing_med", "help": "m_swing_med_help", "kind": "list_median",
-        "col": "flick", "best": "low", "fmt": "{:.0f}", "unit": "",
-    },
-    "apr": {
-        "label": "dash_apr", "help": "dash_apr_help", "kind": "per_round", "num": "assists",
-        "best": "high", "fmt": "{:.2f}", "unit": "",
-    },
+    "kd": {"label": "m_kd", "help": "m_kd_help", "kind": "ratio", "best": "high", "fmt": "{:.2f}", "unit": ""},
+    "adr": {"label": "col_adr", "help": "col_adr_help", "kind": "wmean", "by": "rounds", "best": "high", "fmt": "{:.0f}", "unit": ""},
+    "hs_pct": {"label": "col_hs_kills", "help": "col_hs_kills_help", "kind": "pct", "num": "hs_kills", "den": "kills", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "accuracy": {"label": "m_acc", "help": "m_acc_help", "kind": "pct", "num": "hits", "den": "shots", "best": "high", "fmt": "{:.1f}", "unit": "%"},
+    "open_win_pct": {"label": "m_open_rate", "help": "m_open_rate_help", "kind": "pct", "num": "open_wins", "den": "open_attempts", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "first_acc": {"label": "m_first_acc", "help": "m_first_acc_help", "kind": "pct", "num": "first_hits", "den": "first_shots", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "win_rate": {"label": "dash_win_rate", "help": "dash_win_rate_help", "kind": "pct", "num": "wins", "den": "n", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "aim_err": {"label": "m_err", "help": "m_err_help", "kind": "duel_median", "col": "err", "best": "low", "fmt": "{:.1f}", "unit": "°"},
+    "duration": {"label": "m_dur", "help": "m_dur_help", "kind": "duel_median", "col": "dur", "best": "low", "fmt": "{:.2f}", "unit": "s"},
+    "rating": {"label": "dash_rating", "help": "dash_rating_help", "kind": "rating", "best": "high", "fmt": "{:.2f}", "unit": ""},
+    "kast": {"label": "dash_kast", "help": "dash_kast_help", "kind": "pct", "num": "kast_rounds", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "kpr": {"label": "dash_kpr", "help": "dash_kpr_help", "kind": "per_round", "num": "kills", "best": "high", "fmt": "{:.2f}", "unit": ""},
+    "round_win": {"label": "dash_round_win", "help": "dash_round_win_help", "kind": "pct", "num": "rounds_won", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "mk_pct": {"label": "dash_mk_pct", "help": "dash_mk_pct_help", "kind": "pct", "num": "mk_multi", "den": "rounds", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "clutch_pct": {"label": "dash_clutch_pct", "help": "dash_clutch_pct_help", "kind": "pct", "num": "clutch_won", "den": "clutch_att", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "traded_pct": {"label": "dash_traded_pct", "help": "dash_traded_pct_help", "kind": "pct", "num": "traded_deaths", "den": "deaths", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "cs_pct": {"label": "dash_cs_pct", "help": "dash_cs_pct_help", "kind": "pct", "num": "still_shots", "den": "speed_shots", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "onhead": {"label": "m_onhead", "help": "m_onhead_help", "kind": "duel_pct", "col": "oh", "best": "high", "fmt": "{:.0f}", "unit": "%"},
+    "settle": {"label": "m_settle", "help": "m_settle_help", "kind": "list_median", "col": "settle", "best": "low", "fmt": "{:.0f}", "unit": " ms"},
+    "flick": {"label": "m_swing_med", "help": "m_swing_med_help", "kind": "list_median", "col": "flick", "best": "low", "fmt": "{:.0f}", "unit": " ct"},
+    "apr": {"label": "dash_apr", "help": "dash_apr_help", "kind": "per_round", "num": "assists", "best": "high", "fmt": "{:.2f}", "unit": ""},
 }
 
-# HLTV Rating 1.0: the public formula's average-player constants
 
-# the small-sample thresholds of the Dashboard: below them no verdict is made, the
-# candidate shows as a greyed "not enough data" note instead
-MIN_N_DUELS = 15  # duels / opening attempts before a weapon, band or map-side verdict
+MIN_N_DUELS = 15
 MIN_N_MATCHES = 4  # matches before a map verdict
-MIN_WINDOW_MATCHES = 3  # matches on each side of a trend comparison
+MIN_WINDOW_MATCHES = 3
 
-# duel distance bands, in game units - the same cut as the match-view distance filter
 BANDS = (
     ("close", 0.0, 500.0),
     ("mid", 500.0, 1500.0),
     ("long", 1500.0, float("inf")),
 )
 
-# the aim-error bins of the "win rate vs error" and the loss-cause rules (deg)
 ERR_BINS = (
     ("e1", 0.0, 1.0),
     ("e13", 1.0, 3.0),
     ("e36", 3.0, 6.0),
     ("e6", 6.0, float("inf")),
 )
-# an aim error above this (deg) in a duel I opened counts as "bad aim" in the
-# loss classifier - roughly one head width at mid range
 ERR_BAD_DEG = 3.0
-# a shot at or under this speed counts as stopped (the counter-strafe rule)
 CS_SPEED = 80.0
-# a death with no living teammate within this many units is "isolated"
-# (~11 m: outside the instant trade zone)
 ISO_ZONE = 600.0
 
 _SIDES = ("CT", "T")
 _MATCH_COLS = (
     "rounds", "kills", "deaths", "shots", "hits", "first_shots", "first_hits",
     "hs_kills", "open_attempts", "open_wins",
-    # v3 (core/roundstats + the counter-strafe counts)
     "kast_rounds", "died_rounds", "rounds_won", "assists", "flash_assists",
     "speed_shots", "still_shots",
-    # v4: the KAST components (a round can hold several)
     "kast_k", "kast_a", "kast_s", "kast_t",
     "mk1", "mk2", "mk3", "mk4", "mk5", "mk_multi",
     "c1_att", "c1_won", "c2_att", "c2_won", "c3_att", "c3_won", "c4_att", "c4_won",
@@ -189,12 +102,12 @@ _EMPTY_MATCHES = pd.DataFrame(columns=["demo_id", "map", "played_at"])
 class Frames:
     """Everything the Dashboard knows, built once per library + player change."""
 
-    matches: pd.DataFrame  # one row per match WITH cached stats, oldest first
-    duels: pd.DataFrame  # one row per duel of those matches
+    matches: pd.DataFrame
+    duels: pd.DataFrame
     weapons: pd.DataFrame  # one row per (match, weapon)
     pending: list = field(default_factory=list)  # demo ids without usable stats
     missing: list = field(default_factory=list)  # demo ids whose file is gone
-    players: dict = field(default_factory=dict)  # every sid seen in a cache -> name
+    players: dict = field(default_factory=dict)
     version: int = STATS_VERSION
 
 
@@ -228,7 +141,7 @@ def _fallback_time(entry: dict) -> datetime:
 
 def _match_row(entry: dict, stats: dict) -> dict:
     """The matches-frame row of one cached summary. The side blocks become ct_* / t_*
-    columns; the match-level numbers stay as the summary computed them."""
+ columns; the match-level numbers stay as the summary computed them."""
     m = entry.get("match") if isinstance(entry.get("match"), dict) else {}
     sides = stats.get("sides") or {}
     row = {
@@ -263,7 +176,6 @@ def _match_row(entry: dict, stats: dict) -> dict:
         "duration": _num(stats.get("duration")),
         "trade_kills": _num(stats.get("trade_kills")),
         "traded_deaths": _num(stats.get("traded_deaths")),
-        # v4: the shot-level and list blocks (whole-match, side-unaware)
         "hs_hits": _num(stats.get("hs_hits")),
         "fl_known": _num(stats.get("fl_known")),
         "fl_shots": _num(stats.get("fl_shots")),
@@ -274,6 +186,7 @@ def _match_row(entry: dict, stats: dict) -> dict:
         "flick": [float(x) for x in (stats.get("flick") or []) if x is not None],
         "settle": [float(x) for x in (stats.get("settle") or []) if x is not None],
         "util": dict(stats.get("util") or {}) or None,
+        "tickrate": _num(stats.get("tickrate")),
     }
     if row["first_shots"] > 0:
         row["first_acc"] = 100.0 * row["first_hits"] / row["first_shots"]
@@ -289,11 +202,14 @@ def _match_row(entry: dict, stats: dict) -> dict:
 
 def _flat_v3(block: dict) -> dict:
     """The v3 round facts of a match or a side block as flat numeric columns: the 0-5
-    kill rounds -> mk1..mk5 (+ mk_multi, the 2K+ rounds), the clutch dict ->
-    c{x}_att / c{x}_won (+ the totals). A v2 block has none: NaN, no data."""
+ kill rounds -> mk1..mk5 (+ mk_multi, the 2K+ rounds), the clutch dict ->
+ c{x}_att / c{x}_won (+ the totals) and the KAST components kast_k/a/s/t (a round
+ can hold several of them - the Dashboard's KAST bar reads the pooled counts).
+ A v2 block has none: NaN, no data."""
     out = {
         k: _num(block.get(k))
-        for k in ("kast_rounds", "died_rounds", "rounds_won", "assists",
+        for k in ("kast_rounds", "kast_k", "kast_a", "kast_s", "kast_t",
+                  "died_rounds", "rounds_won", "assists",
                   "flash_assists", "speed_shots", "still_shots")
     }
     mk = block.get("mk")
@@ -387,12 +303,12 @@ def _weapon_frame(
 
 def build_frames(entries, me_sid: str, stats_of) -> Frames:
     """Read the cached summaries of every library entry and build the frames. `stats_of`
-    is core.matchstats.cached_stats (or a test's stand-in): a missing / stale / other
-    player's cache reads as None or a foreign me_sid -> the entry lands in `pending`
-    (the background queue recomputes it). A gone linked file is `missing`: the cache is
-    keyed by its path, so with the path gone there is nothing to read - the entry is
-    reported and left out. `players` collects every identity seen in any cache (the
-    profile picker's candidates)."""
+ is core.matchstats.cached_stats (or a test's stand-in): a missing / stale / other
+ player's cache reads as None or a foreign me_sid -> the entry lands in `pending`
+ (the background queue recomputes it). A gone linked file is `missing`: the cache is
+ keyed by its path, so with the path gone there is nothing to read - the entry is
+ reported and left out. `players` collects every identity seen in any cache (the
+ profile picker's candidates)."""
     match_rows, duel_parts, weapon_parts = [], [], []
     pending: list[str] = []
     missing: list[str] = []
@@ -449,19 +365,19 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
 class View:
     """The filtered Dashboard view: what every block draws."""
 
-    matches: pd.DataFrame  # the side-picked, period-cut matches, oldest first
-    previous: pd.DataFrame  # the window right before it (the deltas), side-picked
+    matches: pd.DataFrame
+    previous: pd.DataFrame
     duels: pd.DataFrame  # duels of `matches`, side-filtered
-    duels_prev: pd.DataFrame  # duels of `previous` (the aim-metric deltas)
-    base: pd.DataFrame  # the period-cut matches BEFORE the side pick (by-side split)
-    weapons: pd.DataFrame  # weapon rows of `matches` (match-level, side-unaware)
+    duels_prev: pd.DataFrame
+    base: pd.DataFrame
+    weapons: pd.DataFrame
     side: str = "All"
-    n_selected: int = 0  # matches under the maps/kinds filters, before the period cut
+    n_selected: int = 0
 
 
 def _side_effective(matches: pd.DataFrame, side: str) -> pd.DataFrame:
     """Rewrite the metric columns with the side block's numbers and recompute the
-    derived percents; drop the matches with no data at all on that side."""
+ derived percents; drop the matches with no data at all on that side."""
     if side not in _SIDES or not len(matches):
         return matches
     out = matches.copy()
@@ -516,10 +432,10 @@ def _duel_filter(
     nolow: bool = True,
 ) -> pd.DataFrame:
     """The DUEL-level part of the filter bar: weapon / weapon class, duel type
-    (opening / trade / other), distance band and the low-confidence exclusion.
-    These cuts shape every duel-based block; the match-level numbers (KAST,
-    Rating, ...) stay - a cache row is a whole match, they cannot be recomputed
-    per gun here (the single-match views show that cut already)."""
+ (opening / trade / other), distance band and the low-confidence exclusion.
+ These cuts shape every duel-based block; the match-level numbers (KAST,
+ Rating, ...) stay - a cache row is a whole match, they cannot be recomputed
+ per gun here (the single-match views show that cut already)."""
     if not len(duels):
         return duels
     out = duels
@@ -564,12 +480,12 @@ def apply_view(
     nolow: bool = True,
 ) -> View:
     """Apply the filter bar. The side pick rewrites the metric columns with the CT/T
-    blocks (and filters the duels by my side); maps / kinds / period are plain row
-    cuts. The duel-level picks (weapons / classes / duel type / bands / low-conf)
-    cut the duels frame of the view (and of the previous window) - every duel-based
-    block follows them. `previous` holds the window of the same size right before
-    the selection (same side / maps / kinds, no period) - the deltas of the summary
-    tiles."""
+ blocks (and filters the duels by my side); maps / kinds / period are plain row
+ cuts. The duel-level picks (weapons / classes / duel type / bands / low-conf)
+ cut the duels frame of the view (and of the previous window) - every duel-based
+ block follows them. `previous` holds the window of the same size right before
+ the selection (same side / maps / kinds, no period) - the deltas of the summary
+ tiles."""
     matches = frames.matches
     if maps and len(matches):
         matches = matches[matches["map"].isin(maps)]
@@ -627,16 +543,12 @@ def _sum(frame: pd.DataFrame, name: str) -> float:
 
 def _wmean(frame: pd.DataFrame, name: str, by: str) -> float:
     """The per-round mean over several matches: sum(value x rounds) / sum(rounds) -
-    matches where the value is unknown contribute neither numerator nor denominator."""
+ matches where the value is unknown contribute neither numerator nor denominator."""
     c, w = _col(frame, name), _col(frame, by)
     ok = c.notna() & w.notna() & (w > 0)
     if not ok.any():
         return np.nan
     return float((c[ok] * w[ok]).sum() / w[ok].sum())
-
-
-def _safe_div(num: float, den: float) -> float:
-    return float(num) / float(den) if den else np.nan
 
 
 def _median(duels: pd.DataFrame, col: str) -> float:
@@ -646,19 +558,16 @@ def _median(duels: pd.DataFrame, col: str) -> float:
 
 def metric_value(matches: pd.DataFrame, duels: pd.DataFrame, mid: str) -> float:
     """One METRICS id over a (matches, duels) pair - the summary and the deltas both
-    go through here, so they can never disagree."""
+ go through here, so they can never disagree."""
     m = METRICS[mid]
     if m["kind"] == "duel_median":
         return _median(duels, m["col"])
     if m["kind"] == "duel_pct":
-        # a share over the duels that KNOW the flag (absent = no data, not "no")
         if not len(duels) or m["col"] not in duels.columns:
             return np.nan
         v = duels[m["col"]].dropna()
         return float(v.mean() * 100.0) if len(v) else np.nan
     if m["kind"] == "list_median":
-        # the pooled per-event values of every match (never a median of medians).
-        # A list column never goes through _col: to_numeric would blank it.
         vals: list[float] = []
         if len(matches) and m["col"] in matches.columns:
             for one in matches[m["col"]]:
@@ -676,7 +585,6 @@ def metric_value(matches: pd.DataFrame, duels: pd.DataFrame, mid: str) -> float:
     if m["kind"] == "per_round":
         return _share(matches, m["num"], "rounds", 1.0)
     if mid == "win_rate":
-        # only matches with a known result count (no score parsed -> no verdict)
         known = (
             int(matches["result"].notna().sum())
             if len(matches) and "result" in matches.columns
@@ -688,7 +596,7 @@ def metric_value(matches: pd.DataFrame, duels: pd.DataFrame, mid: str) -> float:
 
 def _share(frame: pd.DataFrame, num: str, den: str, scale: float) -> float:
     """scale x sum(num) / sum(den) over the rows that know both (a match without the
-    numerator's data adds nothing to the denominator either)."""
+ numerator's data adds nothing to the denominator either)."""
     a, b = _col(frame, num), _col(frame, den)
     ok = a.notna() & b.notna()
     total = float(b[ok].sum()) if ok.any() else 0.0
@@ -697,7 +605,7 @@ def _share(frame: pd.DataFrame, num: str, den: str, scale: float) -> float:
 
 def summarize(view: View) -> dict:
     """The summary block's numbers: weighted aggregates over the current view, plus the
-    same numbers over the previous window (the st.metric deltas)."""
+ same numbers over the previous window (the st.metric deltas)."""
     cur, prev = view.matches, view.previous
     out = {
         "n": len(cur),
@@ -714,13 +622,77 @@ def summarize(view: View) -> dict:
     for mid in METRICS:
         out["cur"][mid] = metric_value(cur, view.duels, mid)
         out["prev"][mid] = metric_value(prev, view.duels_prev, mid)
+    out["delta"], out["delta_info"] = delta_block(view)
     return out
+
+
+DELTA_MAX = 10
+
+
+def delta_windows(view: View) -> dict | None:
+    """The ADAPTIVE windows behind the tile deltas: the last W matches
+ against the W right before them, W = clamp(floor((n + n_prev) / 2), 3, 10).
+ A real previous window (a period cut) wins ("outer"); a selection that
+ covers everything is split in half ("split") - 8 matches with no period
+ cut still show deltas. Under 2 x MIN_WINDOW_MATCHES matches in the span:
+ None ("too few matches to compare")."""
+    n_now, n_out = len(view.matches), len(view.previous)
+    n_total = n_now + n_out
+    if n_total < 2 * MIN_WINDOW_MATCHES:
+        return None
+    w = min(max(n_total // 2, MIN_WINDOW_MATCHES), DELTA_MAX)
+    recent = view.matches.iloc[-w:]
+    if n_out:
+        prev = view.previous.iloc[-w:]
+        prev_duels = (
+            view.duels_prev[view.duels_prev["demo_id"].isin(set(prev["demo_id"]))]
+            if len(view.duels_prev) and len(prev)
+            else view.duels_prev.iloc[:0]
+        )
+    else:
+        prev = view.matches.iloc[:-w].iloc[-w:]
+        prev_duels = (
+            view.duels[view.duels["demo_id"].isin(set(prev["demo_id"]))]
+            if len(view.duels) and len(prev)
+            else view.duels.iloc[:0]
+        )
+    recent_duels = (
+        view.duels[view.duels["demo_id"].isin(set(recent["demo_id"]))]
+        if len(view.duels) and len(recent)
+        else view.duels.iloc[:0]
+    )
+    return {
+        "recent": recent, "prev": prev,
+        "recent_duels": recent_duels.reset_index(drop=True),
+        "prev_duels": prev_duels.reset_index(drop=True),
+        "w": int(w), "prev_n": int(len(prev)),
+        "mode": "outer" if n_out else "split",
+    }
+
+
+def delta_block(view: View) -> tuple[dict, dict | None]:
+    """({metric: recent-W minus previous-W}, the window's description). The
+ VALUE a tile shows stays the whole view's aggregate; the delta describes
+ the trend inside it (delta_windows)."""
+    dw = delta_windows(view)
+    if dw is None:
+        return {}, None
+    out: dict[str, float] = {}
+    for mid in METRICS:
+        r = metric_value(dw["recent"], dw["recent_duels"], mid)
+        p = metric_value(dw["prev"], dw["prev_duels"], mid)
+        out[mid] = (
+            float(r) - float(p)
+            if r is not None and p is not None and pd.notna(r) and pd.notna(p)
+            else None
+        )
+    return out, {"w": dw["w"], "prev_n": dw["prev_n"], "mode": dw["mode"]}
 
 
 # ----------------------------------------------------------------- trend
 def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
     """The per-match line of one metric with its rolling mean and the rolling
-    min-max corridor. One row per match, oldest first."""
+ min-max corridor. One row per match, oldest first."""
     m = METRICS[metric]
     cur = view.matches
     if not len(cur):
@@ -728,7 +700,6 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
             columns=["i", "value", "roll", "lo", "hi", "map", "date", "result", "demo_id"]
         )
     if m["kind"] in ("duel_median", "duel_pct"):
-        # per-match medians / flag shares of the duel values
         vals = view.duels.copy()
         if len(vals):
             if m["kind"] == "duel_median":
@@ -803,7 +774,7 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
 # ------------------------------------------------------------- breakdowns
 def _rating(kills, died, rounds, mk1, mk2, mk3, mk4, mk5) -> float:
     """HLTV Rating 1.0: (kill rating + 0.7 x survival rating + multi-kill rating) / 2.7,
-    each divided by the average player's value. NaN without rounds or round facts."""
+ each divided by the average player's value. NaN without rounds or round facts."""
     try:
         vals = [float(x) for x in (kills, died, rounds, mk1, mk2, mk3, mk4, mk5)]
     except (TypeError, ValueError):
@@ -840,7 +811,7 @@ def _rating_rows(frame: pd.DataFrame) -> list[float]:
 
 def _kd(kills: float, deaths: float) -> float:
     """K/D the way the app counts it (core.summary): deaths cap at 1, so a clean
-    sheet is not division by zero; no kills and no deaths at all is no data."""
+ sheet is not division by zero; no kills and no deaths at all is no data."""
     if kills <= 0 and deaths <= 0:
         return np.nan
     return kills / max(1.0, deaths)
@@ -848,7 +819,7 @@ def _kd(kills: float, deaths: float) -> float:
 
 def _group_metrics(df: pd.DataFrame, by: str) -> pd.DataFrame:
     """The shared cells of every breakdown: n, K/D, HS% (of kills), opening win% and a
-    few counts, aggregated over the group's duels."""
+ few counts, aggregated over the group's duels."""
     if not len(df):
         return pd.DataFrame(
             columns=[by, "duels", "kills", "deaths", "kd", "hs_pct", "open_win_pct"]
@@ -883,7 +854,7 @@ def _group_metrics(df: pd.DataFrame, by: str) -> pd.DataFrame:
 
 def by_map(view: View) -> pd.DataFrame:
     """Per map: match count, the match-level aggregates and the per-match K/D series
-    (the mini-trend cells of the table)."""
+ (the mini-trend cells of the table)."""
     cur = view.matches
     if not len(cur):
         return pd.DataFrame(
@@ -909,7 +880,6 @@ def by_map(view: View) -> pd.DataFrame:
                 "rating": _rating_of(g),
                 "kast": _share(g, "kast_rounds", "rounds", 100.0),
                 "round_win": _share(g, "rounds_won", "rounds", 100.0),
-                # the map's halves: how many rounds I win on each side there
                 "ct_round_win": _share(g, "ct_rounds_won", "ct_rounds", 100.0),
                 "t_round_win": _share(g, "t_rounds_won", "t_rounds", 100.0),
                 "kd_series": [
@@ -927,7 +897,7 @@ def by_map(view: View) -> pd.DataFrame:
 
 def by_side(view: View) -> pd.DataFrame:
     """Per side (CT / T): the side blocks of the selected matches - the split the side
-    FILTER would hide (it always shows both sides)."""
+ FILTER would hide (it always shows both sides)."""
     base = view.base
     if not len(base):
         return pd.DataFrame(
@@ -946,7 +916,6 @@ def by_side(view: View) -> pd.DataFrame:
         n = int(
             (base[[f"{p}rounds", f"{p}kills", f"{p}deaths", f"{p}shots"]] > 0).any(axis=1).sum()
         )
-        # the side block as plain columns: the shared rating / share helpers read it
         blk = pd.DataFrame(
             {c: base[f"{p}{c}"] for c in _MATCH_COLS if f"{p}{c}" in base.columns}
         )
@@ -996,7 +965,7 @@ def multikills(view: View) -> dict:
 
 def _streaks(results: list) -> tuple[tuple[str, int] | None, int]:
     """(the current streak (result, length) at the end of the list, the longest win
-    streak anywhere in it); ties break a streak, unknown results are skipped."""
+ streak anywhere in it); ties break a streak, unknown results are skipped."""
     known = [r for r in results if r in ("win", "loss", "tie")]
     cur = None
     if known:
@@ -1015,7 +984,7 @@ def _streaks(results: list) -> tuple[tuple[str, int] | None, int]:
 
 def form(view: View, n: int = 10) -> dict:
     """The recent form: the last n results (oldest first, with map / score / demo id),
-    the W-L-T counts of the view, the current streak and the longest win streak."""
+ the W-L-T counts of the view, the current streak and the longest win streak."""
     m = view.matches
     if not len(m):
         return {"last": [], "w": 0, "l": 0, "t": 0, "streak": None, "best_streak": 0}
@@ -1050,7 +1019,7 @@ _RECORDS = (
 
 def records(view: View) -> list[dict]:
     """Personal bests inside the view: the single match with the highest rating,
-    kills, ADR, KAST and HS% (HS% needs 5+ kills), each with where and when."""
+ kills, ADR, KAST and HS% (HS% needs 5+ kills), each with where and when."""
     m = view.matches
     if not len(m):
         return []
@@ -1085,10 +1054,10 @@ def records(view: View) -> list[dict]:
 
 def by_weapon(view: View) -> pd.DataFrame:
     """Per weapon. The counts (duels, kills, deaths, K/D, HS%) come from the cached
-    per-weapon blocks (weapons frame) when no side filter applies - so a weapon I only
-    fired, without a duel, still shows; under a side pick the duels frame supplies
-    everything (it carries my side). "Fired first" and the opening-win share are always
-    duel-based."""
+ per-weapon blocks (weapons frame) when no side filter applies - so a weapon I only
+ fired, without a duel, still shows; under a side pick the duels frame supplies
+ everything (it carries my side). "Fired first" and the opening-win share are always
+ duel-based."""
     duel = view.duels
     if len(duel):
         d = duel.copy()
@@ -1141,8 +1110,6 @@ def by_weapon(view: View) -> pd.DataFrame:
         return frame
 
     if view.side == "All" and len(view.weapons):
-        # no side filter: the cached per-weapon blocks carry the counts (and a
-        # fired-but-never-dueled weapon still appears); the duel-only metrics join in
         ws = (
             view.weapons.groupby("w")
             .agg(
@@ -1170,7 +1137,6 @@ def by_weapon(view: View) -> pd.DataFrame:
             for h, s in zip(hits, shots, strict=False)
         ]
     else:
-        # a side filter: everything duel-based (the blocks are side-unaware)
         out = _finish(base)
         out["shots"] = np.nan
         out["accuracy"] = np.nan
@@ -1183,7 +1149,7 @@ def by_weapon(view: View) -> pd.DataFrame:
 
 def by_band(view: View) -> pd.DataFrame:
     """Per distance band (the match-view cut: close < 500, mid 500-1500, long 1500+,
-    game units): the duel-based cells plus the median aim error and duel time."""
+ game units): the duel-based cells plus the median aim error and duel time."""
     cols = ["band", "duels", "kd", "hs_pct", "open_win_pct", "err_med", "dur_med"]
     duel = view.duels
     if not len(duel):
@@ -1214,7 +1180,7 @@ def by_band(view: View) -> pd.DataFrame:
 
 def by_duel_type(view: View) -> pd.DataFrame:
     """Opening duels against the rest, plus the trade counts of the selected matches
-    (a `trades` row: `traded` holds the deaths teammates avenged)."""
+ (a `trades` row: `traded` holds the deaths teammates avenged)."""
     duel = view.duels
     if len(duel):
         d = duel.copy()
@@ -1263,17 +1229,9 @@ def by_duel_type(view: View) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------- distributions
-_DIST_METRICS = {
-    "dur": ("m_dur", "m_dur_help", "s"),
-    "err": ("m_err", "m_err_help", "°"),
-    "spd": ("m_speed", "m_speed_help", "u/s"),
-    "d": ("col_distance", "col_distance_help", "u"),
-}
-
-
 def distribution(view: View, col: str) -> dict:
     """One duel-level metric's distribution: the values plus mean / median / p25 / p75.
-    Only aggregates and points - the page never sees raw ticks."""
+ Only aggregates and points - the page never sees raw ticks."""
     s = _col(view.duels, col).dropna()
     if not len(s):
         return {"n": 0, "values": [], "mean": np.nan, "median": np.nan,
@@ -1292,7 +1250,7 @@ def distribution(view: View, col: str) -> dict:
 # ---------------------------------------------------------------- insights
 def _trend_insights(s: dict) -> list[dict]:
     """The window comparisons: every summary metric with a previous window, scored by
-    |change| x sample size. Below MIN_WINDOW_MATCHES on either side: a grey note."""
+ |change| x sample size. Below MIN_WINDOW_MATCHES on either side: a grey note."""
     out = []
     n, np_ = s["n"], s["n_prev"]
     for mid in ("rating", "kd", "adr", "kast", "hs_pct", "accuracy", "open_win_pct",
@@ -1305,10 +1263,9 @@ def _trend_insights(s: dict) -> list[dict]:
         if abs(delta) < 1e-9:
             continue
         is_pct = m["unit"] == "%"
-        # importance: percentage points count 1:1, ratios as relative change
         mag = abs(delta) if is_pct else abs(delta) / max(abs(float(prev)), 1e-9) * 10.0
         if m["best"] == "low":
-            mag *= 0.8  # aim error / duel time move slower than score metrics
+            mag *= 0.8
         out.append(
             {
                 "key": "dash_ins_trend",
@@ -1332,7 +1289,7 @@ def _trend_insights(s: dict) -> list[dict]:
 
 def _breakdown_insights(view: View) -> list[dict]:
     """Standouts: map / map-side openings / weapon / distance band, best and worst,
-    with their n. A group under its threshold becomes a grey note, not a verdict."""
+ with their n. A group under its threshold becomes a grey note, not a verdict."""
     out = []
     maps = by_map(view)
     for _, r in maps.iterrows():
@@ -1423,15 +1380,14 @@ def _breakdown_insights(view: View) -> list[dict]:
 
 def insights(view: View, s: dict) -> list[dict]:
     """3-5 short data findings, sorted by importance (|change| x sample size), each
-    with its n, a "what to train" hint, and a greyed not-enough-data state instead of
-    a verdict under the thresholds."""
+ with its n, a "what to train" hint, and a greyed not-enough-data state instead of
+ a verdict under the thresholds."""
     cands = _trend_insights(s) + _breakdown_insights(view)
     if not cands:
         return []
     verdicts = sorted(
         (c for c in cands if not c["low"] and c["score"] > 0), key=lambda c: -c["score"]
     )
-    # one verdict per kind at most (two maps is noise): keep the best of each kind
     seen, top = set(), []
     for c in verdicts:
         if c["kind"] in seen:
@@ -1449,7 +1405,7 @@ def insights(view: View, s: dict) -> list[dict]:
 
 def _pair(frame: pd.DataFrame, label_col: str, n_col: str, min_n: int) -> tuple:
     """(best, worst) of a breakdown, None when nothing clears its threshold or there
-    is only one candidate (one map is neither best nor worst)."""
+ is only one candidate (one map is neither best nor worst)."""
     ok = frame[frame[n_col] >= min_n] if len(frame) else frame
     if not len(ok):
         return (None, None)
@@ -1469,7 +1425,7 @@ def _pair(frame: pd.DataFrame, label_col: str, n_col: str, min_n: int) -> tuple:
 
 def best_worst(view: View) -> dict:
     """The two compact columns: best and worst of map / side / weapon, each with n
-    (None when nothing clears its threshold)."""
+ (None when nothing clears its threshold)."""
     return {
         "map": _pair(by_map(view), "map", "n", MIN_N_MATCHES),
         "side": _pair(by_side(view), "side", "n", MIN_N_MATCHES),

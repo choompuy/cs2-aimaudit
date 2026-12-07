@@ -2,16 +2,16 @@
 
 Everything the eight Dashboard tabs draw beyond the summary tiles:
 - who fired first and the conditional win rates (first shooter, standing vs
-  moving, aim-error bins, distance x weapon) - the "price of my habits";
+ moving, aim-error bins, distance x weapon) - the "price of my habits";
 - the lost-duel CAUSE classifier (mutually exclusive, rules in a fixed order,
-  the rest folds into "other") and its splits by map / side;
+ the rest folds into "other") and its splits by map / side;
 - the aim-bias scatter pool (dYaw x dPitch) and the pooled per-bullet ladder;
 - the pooled hitgroup table, the speed-bin accuracy and the risky-heuristic
-  validation;
+ validation;
 - the pooled utility blocks (quality / quantity separately), the isolation at
-  death, the KAST K/A/S/T split, the event timing (round seconds, after plant);
+ death, the KAST K/A/S/T split, the event timing (round seconds, after plant);
 - the composite 0-100 scores (Aim / Utility / Impact) from store.benchmarks
-  bands, the radar profile, the auto-detected ROLE and the insight engine.
+ bands, the radar profile, the auto-detected ROLE and the insight engine.
 
 Every function takes the View of core.aggregate (or its pieces) and returns
 plain dicts / frames - unit-testable, cacheable, never a Streamlit call.
@@ -36,14 +36,16 @@ __all__ = [
     "bench_of", "build_tab_data", "cause_of", "cond_winrates", "event_timing",
     "hitgroups", "insights2", "isolation", "kast_split", "loss_causes",
     "normalise", "radar_profile", "role_of", "scores", "speed_accuracy",
-    "sprays", "weapon_ladder", "who_first",
+    "sprays", "trade_funnel", "weapon_ladder", "who_first",
 ]
+
+LOSS_CLASSIFIED_MIN = 0.6
 
 
 def build_tab_data(view, s: dict, bench: dict) -> dict:
     """Everything the eight Dashboard tabs draw beyond the summary, computed once
-    per filter set (the page caches this whole dict). All NaN-safe: a library of
-    v3-sized caches (tests) simply draws empty blocks."""
+ per filter set (the page caches this whole dict). All NaN-safe: a library of
+ v3-sized caches (tests) simply draws empty blocks."""
     from core.aggregate import distribution
 
     ins, focus = insights2(view, s, bench)
@@ -52,6 +54,9 @@ def build_tab_data(view, s: dict, bench: dict) -> dict:
         "loss": loss_causes(view),
         "loss_map": loss_causes(view, "map"),
         "loss_side": loss_causes(view, "s"),
+        "loss_weapon": loss_causes(view, "w"),
+        "classified": classified_share(view),
+        "funnel": trade_funnel(view),
         "bias": aim_bias_stats(view),
         "ladder": weapon_ladder(view),
         "sprays": sprays(view),
@@ -80,8 +85,8 @@ def build_tab_data(view, s: dict, bench: dict) -> dict:
 # ------------------------------------------------------------ benchmarks
 def normalise(value: float, bands, best: str) -> float:
     """One metric as 0..100 against its benchmark bands [excellent, ok, weak]
-    (from the metric's good direction). NaN in -> NaN out. Excellent and past
-    -> 90+ (100 past a further step), weak and beyond -> 30 to 0."""
+ (from the metric's good direction). NaN in -> NaN out. Excellent and past
+ -> 90+ (100 past a further step), weak and beyond -> 30 to 0."""
     try:
         great, ok, weak = (float(x) for x in bands)
     except (TypeError, ValueError):
@@ -115,20 +120,11 @@ def bench_of(bench: dict, key: str) -> tuple:
     return (m.get("bands") or [0, 0, 0], m.get("best") or "high")
 
 
-def _pool_lists(matches: pd.DataFrame, col: str) -> list[float]:
-    out: list[float] = []
-    if len(matches) and col in matches.columns:
-        for one in matches[col]:
-            if isinstance(one, (list, tuple)):
-                out.extend(float(x) for x in one if x is not None and not pd.isna(x))
-    return out
-
-
 # ------------------------------------------------- who fired first (4.2a)
 def who_first(view) -> pd.DataFrame:
     """Per first-shooter case (me / opponent / simultaneous / none): duels, wins,
-    the win rate - plus the two headline counters the coaching card quotes
-    (opened and lost / answered and won)."""
+ the win rate - plus the two headline counters the coaching card quotes
+ (opened and lost / answered and won)."""
     d = view.duels
     cols = ["first", "duels", "wins", "wr", "lost_opened", "won_answered"]
     if not len(d) or "first" not in d.columns:
@@ -140,7 +136,6 @@ def who_first(view) -> pd.DataFrame:
     g = g.reindex(["me", "opp", "simultaneous", "none"]).dropna(
         subset=["duels"], how="all"
     )
-    # "я стрелял первым и проиграл" / "я стрелял вторым и выиграл"
     g["lost_opened"] = (
         dd[(dd["first"] == "me") & (dd["res"] == "death")].groupby("first").size()
     )
@@ -161,9 +156,9 @@ def _win_share(df: pd.DataFrame) -> tuple[int, int, float]:
 
 
 def cond_winrates(view) -> dict:
-    """The conditional win rates of 4.2: (a) by first shooter, (b) standing vs
-    moving, (c) by aim-error bin, (d) by distance band and weapon. Every cell
-    carries its n - a rate without enough duels behind it is decoration."""
+    """The conditional win rates: (a) by first shooter, (b) standing vs
+ moving, (c) by aim-error bin, (d) by distance band and weapon. Every cell
+ carries its n - a rate without enough duels behind it is decoration."""
     d = view.duels
     out: dict = {"by_first": [], "standing": (0, 0, np.nan), "moving": (0, 0, np.nan)}
     if not len(d):
@@ -173,6 +168,8 @@ def cond_winrates(view) -> dict:
         {
             "case": r["first"], "n": int(r["duels"]), "wins": int(r["wins"]),
             "wr": float(r["wr"]) if pd.notna(r["wr"]) else np.nan,
+            "lost_opened": int(r["lost_opened"]),
+            "won_answered": int(r["won_answered"]),
         }
         for _, r in wf.iterrows()
     ]
@@ -202,8 +199,23 @@ def cond_winrates(view) -> dict:
 
 
 # --------------------------------------------------- the loss classifier
-# mutually exclusive, in this order; the rest is "other"
 _CAUSES = ("blinded", "opponent_first", "bad_aim", "moving", "spray", "lowconf")
+
+
+def classified_share(view) -> float:
+    """The share of LOST duels a real cause explains (lowconf/other excluded):
+ the confidence of every aim / discipline conclusion built on the
+ classifier . NaN without lost duels."""
+    d = view.duels
+    if not len(d):
+        return np.nan
+    lost = d[d["res"] == "death"]
+    if not len(lost):
+        return np.nan
+    real = sum(
+        1 for _, r in lost.iterrows() if cause_of(r) != "lowconf"
+    )
+    return real / len(lost)
 
 
 def _flag(row, key: str) -> bool:
@@ -213,19 +225,18 @@ def _flag(row, key: str) -> bool:
         return False
     try:
         return bool(v)
-    except TypeError:  # pd.NA masquerading behind a boolean dtype
+    except TypeError:
         return False
 
 
 def cause_of(row) -> str:
     """Why one LOST duel was lost (the rule order matters - first hit wins):
-    blinded/slowed at my first shot -> the opponent fired first -> I fired
-    first but the aim error was above ERR_BAD_DEG -> fired moving/risky ->
-    fine aim, standing, still lost (spray / weapon / distance choice) ->
-    low confidence / other. A heuristic to read with your own eyes, not a
-    verdict."""
+ blinded/slowed at my first shot -> the opponent fired first -> I fired
+ first but the aim error was above ERR_BAD_DEG -> fired moving/risky ->
+ fine aim, standing, still lost (spray / weapon / distance choice) ->
+ low confidence / other. A heuristic to read with your own eyes, not a
+ verdict."""
     if _flag(row, "lc"):
-        # a low-confidence duel explains nothing reliably
         return "lowconf"
     if _flag(row, "fl") or _flag(row, "sl"):
         return "blinded"
@@ -244,7 +255,8 @@ def cause_of(row) -> str:
 
 def loss_causes(view, by: str = "") -> pd.DataFrame:
     """The lost duels by cause: n and the share of all losses (sums to 100%).
-    `by`: "" | "map" | "s" (side) - the same exclusive rules, grouped."""
+ `by`: "" | "map" | "s" (side) | "w" (weapon) - the same exclusive rules,
+ grouped."""
     d = view.duels
     cols = ["cause", "n", "share"]
     if not len(d):
@@ -254,7 +266,7 @@ def loss_causes(view, by: str = "") -> pd.DataFrame:
         return pd.DataFrame(columns=cols)
     causes = [cause_of(r) for _, r in lost.iterrows()]
     frame = pd.DataFrame({"cause": causes})
-    if by in ("map", "s") and by in lost.columns:
+    if by in ("map", "s", "w") and by in lost.columns:
         frame[by] = lost[by].to_numpy()
         g = frame.groupby([by, "cause"]).size().reset_index(name="n")
         tot = frame.groupby(by).size()
@@ -270,7 +282,7 @@ def loss_causes(view, by: str = "") -> pd.DataFrame:
 # ------------------------------------------------------ aim bias + ladder
 def aim_bias_stats(view) -> dict:
     """The (dYaw, dPitch) pool of the first shots: the medians (my systematic
-    bias), the spread and every point for the scatter (coloured by outcome)."""
+ bias), the spread and every point for the scatter (coloured by outcome)."""
     d = view.duels
     out = {
         "n": 0, "dy_med": np.nan, "dp_med": np.nan, "dy_iqr": np.nan,
@@ -292,8 +304,8 @@ def aim_bias_stats(view) -> dict:
 
 def weapon_ladder(view) -> pd.DataFrame:
     """The pooled per-bullet accuracy ladder (1..15, 15 = 15+) from the weapons
-    blocks: [[shots, hits], ...] summed over the view's matches - all weapons
-    together (the page can cut by the weapon filter)."""
+ blocks: [[shots, hits], ...] summed over the view's matches - all weapons
+ together (the page can cut by the weapon filter)."""
     w = view.weapons
     cols = ["idx", "shots", "hits", "acc"]
     if not len(w) or "bul" not in w.columns:
@@ -360,10 +372,12 @@ def hitgroups(view) -> pd.DataFrame:
 # --------------------------------------------------- movement validation
 def speed_accuracy(view) -> pd.DataFrame:
     """The first-shot accuracy by speed bin (0-50 / 50-80 / 80-150 / 150-250 /
-    250+ u/s): the 80 u/s counter-strafe line reads as a step in the curve.
-    First shots only - the cache carries per-shot outcome for those alone."""
+ 250+ u/s): the 80 u/s counter-strafe line reads as a step in the curve.
+ First shots only - the cache carries per-shot outcome for those alone.
+ Each bin carries its first-shot hit count, so the page draws Wilson
+ intervals instead of a line through 4 points ."""
     d = view.duels
-    cols = ["bin", "lo", "n", "acc", "wr"]
+    cols = ["bin", "lo", "n", "k", "acc", "wr"]
     if not len(d) or "spd" not in d.columns:
         return pd.DataFrame(columns=cols)
     e = d[d["spd"].notna() & d["fh"].notna()].copy() if "fh" in d.columns else d.iloc[:0]
@@ -375,20 +389,22 @@ def speed_accuracy(view) -> pd.DataFrame:
     for i, (lo, hi) in enumerate(bins):
         part = e[(e["spd"] >= lo) & (e["spd"] < hi)]
         if not len(part):
-            rows.append({"bin": i, "lo": lo, "n": 0, "acc": np.nan, "wr": np.nan})
+            rows.append({"bin": i, "lo": lo, "n": 0, "k": 0, "acc": np.nan,
+                         "wr": np.nan})
             continue
+        k = int(part["fh"].astype(bool).sum())
         acc = 100.0 * part["fh"].astype(bool).mean()
         wr = 100.0 * (part["res"] == "kill").mean()
-        rows.append({"bin": i, "lo": lo, "n": len(part), "acc": float(acc),
+        rows.append({"bin": i, "lo": lo, "n": len(part), "k": k, "acc": float(acc),
                      "wr": float(wr)})
     return pd.DataFrame(rows)
 
 
 def risky_validation(view) -> dict:
     """4.6: does the risky heuristic actually predict a miss? First-shot
-    accuracy of risky against non-risky first shots, at comparable distances
-    (the mid band 500-1500, where the rule bites). If risky first shots do not
-    miss more, the page warns and the heuristic stays flagged as one."""
+ accuracy of risky against non-risky first shots, at comparable distances
+ (the mid band 500-1500, where the rule bites). If risky first shots do not
+ miss more, the page warns and the heuristic stays flagged as one."""
     d = view.duels
     out = {"risky": (0, np.nan), "safe": (0, np.nan), "validates": None}
     if not len(d) or "rk" not in d.columns or "fh" not in d.columns:
@@ -403,7 +419,6 @@ def risky_validation(view) -> dict:
     out["risky"] = (len(r), ra)
     out["safe"] = (len(s), sa)
     if len(r) >= 10 and len(s) >= 10 and pd.notna(ra) and pd.notna(sa):
-        # the heuristic "works" when risky shots miss at least 5 pp more often
         out["validates"] = bool(sa - ra >= 5.0)
     return out
 
@@ -419,9 +434,9 @@ _UTIL_NUMS = (
 
 def utility_blocks(view) -> dict:
     """The pooled utility numbers of the view: sums over the matches that have
-    a util block, plus the per-match series (the quantity x quality scatter)
-    and the derived rates (enemies per flash, seconds per enemy, the
-    flash->assist share, nades per round)."""
+ a util block, plus the per-match series (the quantity x quality scatter),
+ the PER-DEATH unused $ pool (v5 caches; the histogram bins it by $100 and
+ sums to the deaths, not to the matches) and the derived rates."""
     m = view.matches
     out = {
         "n": 0, "rounds": 0, "thrown": 0, "flash": 0, "smoke": 0, "he": 0,
@@ -429,7 +444,7 @@ def utility_blocks(view) -> dict:
         "team_flashed": 0, "team_blind_s": 0.0, "flash_assists": 0,
         "he_dmg": 0.0, "fire_dmg": 0.0, "util_dmg": 0.0, "team_util_dmg": 0.0,
         "deaths_held": 0, "unused": 0, "unused_value": 0.0, "kills": 0,
-        "assists": 0,
+        "assists": 0, "unused_values": [],
         "per_flash": np.nan, "per_enemy": np.nan, "assist_share": np.nan,
         "per_round": np.nan, "unused_per_death": np.nan,
         "kills_per_flash": np.nan, "matches": pd.DataFrame(
@@ -448,6 +463,11 @@ def utility_blocks(view) -> dict:
         for k in _UTIL_NUMS:
             if k in u and u[k] is not None and not pd.isna(u[k]):
                 out[k] += float(u[k])
+        if isinstance(u.get("unused_values"), (list, tuple)):
+            out["unused_values"].extend(
+                float(x) for x in u["unused_values"]
+                if x is not None and not pd.isna(x)
+            )
         rows.append(
             {
                 "demo_id": r["demo_id"],
@@ -483,11 +503,44 @@ def utility_blocks(view) -> dict:
 
 
 # ---------------------------------------------------------- isolation
+def trade_funnel(view) -> dict:
+    """The trade funnel on ONE base: the deaths the isolation data covers,
+ of them the ones inside the trade zone, of those the avenged ones. Every
+ step's n and the base itself are returned, so the page can label numerator
+ and base."""
+    d = view.duels
+    out = {
+        "base": 0, "in_zone": 0, "avenged": 0,
+        "avenged_in_zone": np.nan, "avenged_pct": np.nan,
+        "deaths_total": 0,
+    }
+    if not len(d):
+        return out
+    deaths = d[d["res"] == "death"]
+    out["deaths_total"] = int(len(deaths))
+    known = deaths[deaths["iso"].notna()] if "iso" in deaths.columns else deaths.iloc[:0]
+    out["base"] = int(len(known))
+    if not out["base"]:
+        return out
+    zone = known[known["iso"] <= ISO_ZONE] if len(known) else known.iloc[:0]
+    out["in_zone"] = int(len(zone))
+    td = (
+        known["td"].fillna(False).astype(bool)
+        if "td" in known.columns
+        else pd.Series(False, index=known.index)
+    )
+    out["avenged"] = int(td.sum())
+    if out["in_zone"]:
+        out["avenged_in_zone"] = 100.0 * td[td.index.isin(zone.index)].mean()
+    out["avenged_pct"] = 100.0 * out["avenged"] / out["base"]
+    return out
+
+
 def isolation(view) -> dict:
     """4.4: how alone I was when I died - the distance to the nearest living
-    teammate at the duel's last shot. NaN-free counts only: n, the median, the
-    share of deaths inside the trade zone (<= ISO_ZONE) and the link to the
-    traded-death rate."""
+ teammate at the duel's last shot. NaN-free counts only: n, the median, the
+ share of deaths inside the trade zone (<= ISO_ZONE) and the link to the
+ traded-death rate."""
     d = view.duels
     out = {
         "n": 0, "med": np.nan, "in_zone": 0, "in_zone_pct": np.nan,
@@ -512,7 +565,6 @@ def isolation(view) -> dict:
         alone = deaths[deaths["iso"] > ISO_ZONE]
         if len(alone):
             out["traded_alone"] = 100.0 * td[td.index.isin(alone.index)].mean()
-    # the opening WR near / far from teammates (positions at duel start)
     if "op" in d.columns and "iso" in d.columns:
         op = d[d["op"].fillna(False).astype(bool) & d["iso"].notna()]
         if len(op) >= 10:
@@ -528,7 +580,7 @@ def isolation(view) -> dict:
 # ------------------------------------------------------- KAST + timing
 def kast_split(view) -> dict:
     """The pooled KAST components K/A/S/T (rounds where each held; a round can
-    hold several) - the stacked KAST bar."""
+ hold several) - the stacked KAST bar."""
     m = view.matches
     out = {"k": 0, "a": 0, "s": 0, "t": 0, "rounds": 0}
     if not len(m):
@@ -541,7 +593,7 @@ def kast_split(view) -> dict:
 
 def event_timing(view) -> dict:
     """4.7: when my kills and deaths land in the round (seconds from the live
-    round start, 5 s bins) and how many deaths came after the bomb plant."""
+ round start, 5 s bins) and how many deaths came after the bomb plant."""
     d = view.duels
     out = {
         "kills": [], "deaths": [], "after_bomb_pct": np.nan, "deaths_n": 0,
@@ -571,9 +623,9 @@ def event_timing(view) -> dict:
 # ---------------------------------------------------------------- role
 def role_of(view) -> str:
     """4.11: the auto-detected ROLE from the cached metrics - a description of
-    what the numbers look like, not a verdict about the player. Entry / AWP /
-    Support / Anchor / Lurker by the strongest signal (opening attempts,
-    AWP kills, flash assists, clutch wins per round)."""
+ what the numbers look like, not a verdict about the player. Entry / AWP /
+ Support / Anchor / Lurker by the strongest signal (opening attempts,
+ AWP kills, flash assists, clutch wins per round)."""
     m = view.matches
     if not len(m):
         return ""
@@ -604,12 +656,27 @@ def _one_score(bench: dict, key: str, value: float) -> float:
     return normalise(value, bands, best)
 
 
+def _mean(parts: dict, weights: dict) -> tuple[float, list]:
+    """Weighted mean of the part scores: a part without data drops out and
+ its weight with it; NaN only when nothing has data. Shared by scores()
+ and prev_scores(), so it lives at module level."""
+    rows = []
+    num = den = 0.0
+    for k, v in parts.items():
+        if v is None or pd.isna(v):
+            continue
+        num += float(v) * weights.get(k, 0.0)
+        den += weights.get(k, 0.0)
+        rows.append({"part": k, "value": float(v), "weight": weights.get(k, 0.0)})
+    return (num / den if den else np.nan), rows
+
+
 def scores(view, s: dict, bench: dict) -> dict:
     """The three composite 0-100 scores and their contributions:
-    Aim (aim error, on-head, first-shot accuracy, accuracy, counter-strafe),
-    Utility (quality and quantity separately, then combined) and Impact
-    (opening WR, traded deaths, KAST, clutches). A score whose data is missing
-    stays NaN - the page hides it, never guesses."""
+ Aim (aim error, on-head, first-shot accuracy, accuracy, counter-strafe),
+ Utility (quality and quantity separately, then combined) and Impact
+ (opening WR, traded deaths, KAST, clutches). A score whose data is missing
+ stays NaN - the page hides it, never guesses."""
     cur = s["cur"]
     # ---- aim
     aim_parts = {
@@ -644,17 +711,6 @@ def scores(view, s: dict, bench: dict) -> dict:
     }
     impact_w = {"open": 0.30, "traded": 0.25, "kast": 0.30, "clutch": 0.15}
 
-    def _mean(parts: dict, weights: dict) -> tuple[float, list]:
-        rows = []
-        num = den = 0.0
-        for k, v in parts.items():
-            if v is None or pd.isna(v):
-                continue
-            num += float(v) * weights.get(k, 0.0)
-            den += weights.get(k, 0.0)
-            rows.append({"part": k, "value": float(v), "weight": weights.get(k, 0.0)})
-        return (num / den if den else np.nan), rows
-
     aim, aim_rows = _mean(aim_parts, aim_w)
     quality, quality_rows = _mean(quality_parts, quality_w)
     util = (
@@ -669,9 +725,68 @@ def scores(view, s: dict, bench: dict) -> dict:
         "utility_quantity": quantity,
         "utility_parts": quality_rows,
         "impact": impact, "impact_parts": impact_rows,
+        "prev": prev_scores(view, bench),
         "risky": _one_score(bench, "risky_pct", risky_pct(view)),
         "settle": _one_score(bench, "settle_ms", cur.get("settle")),
     }
+
+
+def prev_scores(view, bench: dict) -> dict:
+    """The same three composites over the DELTA comparison window's previous
+ side (agg.delta_windows - the same window the tile deltas use), so a score
+ card's delta is consistent with the KPI grid's. NaN without one."""
+    from core.aggregate import delta_windows, metric_value
+
+    dw = delta_windows(view)
+    if dw is None:
+        return {}
+    m, dd = dw["prev"], dw["prev_duels"]
+    if not len(m):
+        return {}
+    block = {mid: metric_value(m, dd, mid) for mid in agg.METRICS}
+    u = utility_blocks(_MiniView(m))
+    q = _one_score(bench, "enemies_per_flash", u["per_flash"])
+    qty = _one_score(bench, "nades_per_round", u["per_round"])
+    aim, _ = _mean(
+        {
+            "aim_err": _one_score(bench, "aim_err_deg", block.get("aim_err")),
+            "onhead": _one_score(bench, "onhead_pct", block.get("onhead")),
+            "first_acc": _one_score(bench, "first_acc_pct", block.get("first_acc")),
+            "accuracy": _one_score(bench, "accuracy_pct", block.get("accuracy")),
+            "cs": _one_score(bench, "cs_pct", block.get("cs_pct")),
+        },
+        {"aim_err": 0.25, "onhead": 0.20, "first_acc": 0.25,
+         "accuracy": 0.15, "cs": 0.15},
+    )
+    quality, _ = _mean(
+        {
+            "per_flash": q,
+            "per_enemy": _one_score(bench, "blind_s_per_flash", u["per_enemy"]),
+            "team_flashed": _one_score(
+                bench, "team_flashed_per_match",
+                (u["team_flashed"] / u["n"]) if u["n"] else np.nan,
+            ),
+            "unused": _one_score(
+                bench, "unused_value_per_death", u["unused_per_death"]
+            ),
+        },
+        {"per_flash": 0.35, "per_enemy": 0.20, "team_flashed": 0.20, "unused": 0.25},
+    )
+    util = (
+        0.6 * quality + 0.4 * qty
+        if pd.notna(quality) and pd.notna(qty)
+        else (quality if pd.notna(quality) else qty)
+    )
+    impact, _ = _mean(
+        {
+            "open": _one_score(bench, "open_wr_pct", block.get("open_win_pct")),
+            "traded": _one_score(bench, "traded_pct", block.get("traded_pct")),
+            "kast": _one_score(bench, "kast_pct", block.get("kast")),
+            "clutch": _one_score(bench, "clutch_pct", block.get("clutch_pct")),
+        },
+        {"open": 0.30, "traded": 0.25, "kast": 0.30, "clutch": 0.15},
+    )
+    return {"aim": aim, "utility": util, "impact": impact}
 
 
 def risky_pct(view) -> float:
@@ -685,7 +800,7 @@ def risky_pct(view) -> float:
 
 def radar_profile(view, s: dict, bench: dict) -> dict:
     """The 6-axis profile (Aim / Utility / Opening / Trades / Clutch /
-    Movement), 0-100, of the current window and the one right before it."""
+ Movement), 0-100, of the current window and the one right before it."""
     from core.aggregate import metric_value
 
     def _vals(matches, duels) -> dict:
@@ -725,24 +840,25 @@ def _n_ok(n: int, min_n: int) -> bool:
 
 def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
     """The 8-rule coaching engine: every rule emits (title kwargs, the effect
-    size, its n, a train hint, a chart target). Priority = |effect| x n; at
-    most one insight per METRIC; small-n rules stay grey notes. Returns
-    (insights, focus-of-the-week)."""
+ size, its n, a train hint, a chart target). Priority = |effect| x n; at
+ most one insight per METRIC; small-n rules stay grey notes. Returns
+ (insights, focus-of-the-week)."""
     cur = s["cur"]
     cands: list[dict] = []
     d = view.duels
 
-    # rule 9 first (the trend): every summary metric with a previous window
     for one in agg.insights(view, s):  # the v1 trend/breakdown families
         if one["kind"] == "trend":
             one["metric"] = one["kw"].get("metric")
             one["score"] = float(one.get("score") or 0.0)
             cands.append(one)
 
-    # rule 1: HS% high, first-shot accuracy low, aim error high -> spray heads
+    cs = classified_share(view)
+    can_blame_ad = pd.notna(cs) and cs >= LOSS_CLASSIFIED_MIN
     hs, fa, err = cur.get("hs_pct"), cur.get("first_acc"), cur.get("aim_err")
     if (
-        pd.notna(hs) and pd.notna(fa) and pd.notna(err)
+        can_blame_ad
+        and pd.notna(hs) and pd.notna(fa) and pd.notna(err)
         and hs >= 40.0 and fa <= 25.0 and err > 4.0
         and _n_ok(len(d), MIN_N_DUELS)
     ):
@@ -755,12 +871,14 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
             }
         )
 
-    # rule 2: standing WR much higher than moving
     cw = cond_winrates(view)
-    sn, _a, swr = cw["standing"]
-    mn, _b, mwr = cw["moving"]
+    sn, sk, swr = cw["standing"]
+    mn, mk_, mwr = cw["moving"]
+    from core.model import share_diff_significant
+
     if (
         pd.notna(swr) and pd.notna(mwr) and swr - mwr >= 8.0
+        and share_diff_significant(sk, sn, mk_, mn) is True
         and _n_ok(sn, MIN_N_DUELS) and _n_ok(mn, MIN_N_DUELS)
     ):
         cands.append(
@@ -769,11 +887,10 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
                 "kw": {"pp": swr - mwr, "swr": swr, "mwr": mwr,
                        "n": sn + mn},
                 "score": (swr - mwr) / 2.0 * min(sn + mn, 60),
-                "hint": "dhint_counterstrafe", "chart": ("movement", "cs_pct"),
+                "hint": "dhint_counterstrafe", "chart": ("shooting", "cs_pct"),
             }
         )
 
-    # rule 3: a systematic dYaw / dPitch bias
     ab = aim_bias_stats(view)
     if ab["n"] >= 20:
         for ax, val, name in (("dy", ab["dy_med"], "left"), ("dp", ab["dp_med"], "up")):
@@ -788,7 +905,6 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
                 )
                 break
 
-    # rule 4: opened-and-lost vs answered-and-won
     wf = who_first(view)
     lost_opened = won_answered = 0
     if len(wf):
@@ -796,7 +912,7 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
         lost_opened = int(row["lost_opened"].get("me", 0))
         won_answered = int(row["won_answered"].get("opp", 0))
     deaths = int((d["res"] == "death").sum()) if len(d) else 0
-    if deaths >= 10:
+    if deaths >= 10 and can_blame_ad:
         if lost_opened and lost_opened / deaths >= 0.4:
             cands.append(
                 {
@@ -816,7 +932,6 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
                 }
             )
 
-    # rule 5: the opening WR splits by side / map
     if len(d):
         op = d[d["op"].fillna(False).astype(bool)]
         if len(op):
@@ -841,7 +956,6 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
                         }
                     )
 
-    # rule 6: dying with utility in the pocket
     u = utility_blocks(view)
     if u["n"] and pd.notna(u["unused_per_death"]) and u["unused_per_death"] >= 300:
         cands.append(
@@ -869,8 +983,6 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
             }
         )
 
-    # rule 8: the weak weapon / band vs my own norm (the v1 breakdown family
-    # already emits those - keep them, they carry their own n gates)
     for one in agg.insights(view, s):
         if one["kind"] != "trend":
             one["metric"] = None
@@ -878,7 +990,6 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
             one.setdefault("chart", (None, None))
             cands.append(one)
 
-    # rank: effect x n, one verdict per kind at most
     seen: set[str] = set()
     verdicts: list[dict] = []
     for c in sorted(cands, key=lambda x: -(x.get("score") or 0.0)):

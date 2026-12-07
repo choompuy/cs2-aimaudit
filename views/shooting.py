@@ -19,7 +19,6 @@ HG_ORDER = [
     "head", "neck", "chest", "stomach", "left_arm", "right_arm", "left_leg",
     "right_leg", "other",
 ]
-# CS2 registers neck hits (hitgroup 8): a zone like the others, on the silhouette too
 _HG_RARE = {"other"}
 
 
@@ -69,7 +68,7 @@ class _Stats:
 
 def _duel_stats(dd, impact, me):
     """Duel / round-impact numbers: K/D, duration, aim error, on-head
-    share, counter-strafe quality, first-shot share, the impact row."""
+ share, counter-strafe quality, first-shot share, the impact row."""
     kills = int((dd["result"] == "kill").sum()) if len(dd) else 0
     dths = int((dd["result"] == "death").sum()) if len(dd) else 0
     fs = dd[dd["first"].isin(["me", "opponent"])] if len(dd) else dd
@@ -86,7 +85,7 @@ def _duel_stats(dd, impact, me):
 
 def _discipline_stats(sh_me, thr):
     """Firing while flashed / slowed and the first shots of engagements. NA never counts as
-    False."""
+ False."""
     moving_pct = (sh_me["speed"] > thr).mean() * 100 if len(sh_me) else np.nan
     known = (
         sh_me["dist"].notna() & sh_me["speed"].notna()
@@ -111,7 +110,6 @@ def _discipline_stats(sh_me, thr):
     fm = fs_me["flick_move"] if first_n else pd.Series(dtype=float)
     fm_known = int(fm.notna().sum())
     swing_med = fm.median() if fm_known else np.nan
-    # pre-fire movement >= 2x the player's own median (self-calibrates for sensitivity)
     swing_n = (
         int((fm >= 2.0 * float(swing_med)).sum())
         if fm_known and pd.notna(swing_med)
@@ -137,9 +135,9 @@ def _hurts(ctx):
 
 def _stats(ctx, weapons=None) -> _Stats:
     """Compute the page's numbers once from ctx (hit stats, duel stats,
-    shot discipline, first-shot discipline, the round-impact row); ``weapons``
-    narrows the shots, hits and duels to those guns (round impact has no weapon:
-    it is left out then)."""
+ shot discipline, first-shot discipline, the round-impact row); ``weapons``
+ narrows the shots, hits and duels to those guns (round impact has no weapon:
+ it is left out then)."""
     demo = ctx.demo
     me = ctx.me
     thr = ctx.thr
@@ -177,7 +175,7 @@ def _stats(ctx, weapons=None) -> _Stats:
 
 def _movement_tips(t, s) -> list:
     """The movement verdict (risky shots / moving shots) and the aim-error
-    one; the engine emits at most one movement item."""
+ one; the engine emits at most one movement item."""
     tips = []
     if len(s.sh_me) >= 10:
         if pd.notna(s.risky_pct) and s.risky_pct > 35:
@@ -204,7 +202,6 @@ def _discipline_tips(t, s) -> list:
         n_lost = int((s.dth_df["first"] == "opponent").sum())
         if n_lost and n_lost / len(s.dth_df) >= 0.5:
             tips.append((1, t("tip_lost_first", n=n_lost, m=len(s.dth_df)), "lost"))
-    # only when the player takes openings (>= 5) and loses them (<= 30% won)
     if s.imp_me is not None and s.imp_me["open_attempts"] >= 5:
         _o_rate = s.imp_me["open_rate"]
         if pd.notna(_o_rate) and _o_rate <= 30.0:
@@ -239,7 +236,7 @@ def _build_tips(t, s) -> list:
 
 def _top3_card(t, tips) -> None:
     """The "Top 3 things to work on" card: severity badge + the sentence, one line each
-    (the duels behind a tip are on the Duels page)."""
+ (the duels behind a tip are on the Duels page)."""
     sev_color = {
         2: ("sev_high", "red"),  # red    — bad / risky
         1: ("sev_med", "orange"),  # orange — warning
@@ -252,9 +249,6 @@ def _top3_card(t, tips) -> None:
             st.markdown(f":{sev_badge}-badge[{t(sev_key)}] {tip_text}")
 
 
-# How each tile is judged: grade (bad, ok, good) and the bar's scale. Rough club-level
-# norms for matchmaking / FACEIT, not pro benchmarks: the colour says "worth a look",
-# the tick on the bar is the "ok" line.
 _SPEC = {
     "acc": meters.Spec("high", (10, 18, 28), (0, 50)),
     "risky": meters.Spec("low", (30, 15, 5), (0, 60)),
@@ -337,7 +331,10 @@ def _accuracy_movement_rows(t, s) -> dict:
                   sub=(f"{s.first_acc - s.follow_acc:+.0f} pp"
                        if pd.notna(s.first_acc) and pd.notna(s.follow_acc) else "")),
             _tile(t, "m_first_n", "m_first_n_help", str(s.first_n)),
-            _tile(t, "m_swing_med", "m_swing_med_help", num(s.swing_med, 0)),
+            _tile(
+                t, "m_swing_med", "m_swing_med_help",
+                num(s.swing_med, 0) + " ct" if pd.notna(s.swing_med) else num(s.swing_med, 0),
+            ),
         ],
     }
 
@@ -353,14 +350,12 @@ def _duel_impact_rows(t, s) -> dict:
     rate_txt, rate = _imp(t, s, "open_rate", pct)
     duels = [
         _tile(t, "m_kd", "m_kd_help", f"{s.kills} / {s.dths}", kd, _SPEC["kd"]),
-        # the W / L count, the bar and the colour read the winrate
         _tile(t, "m_open", ("m_open_help", "m_open_rate_help"), open_wl, rate,
               _SPEC["open_rate"],
               sub=f"{t('m_open_rate')}: {rate_txt}"),
-        _tile(t, "m_dur", "m_dur_help", num(s.dur, 2)),
+        _tile(t, "m_dur", "m_dur_help", num(s.dur, 2) + " s"),
     ]
     if s.imp_me is None:
-        # weapons picked: openings, multi-kills, trades are per round, not per gun
         return {"sec_duels": [duels[0], duels[2]]}
     return {
         "sec_duels": duels,
@@ -385,7 +380,7 @@ def _duel_impact_rows(t, s) -> dict:
 
 def _all_metrics_tiles(t, s) -> None:
     """The full tile list behind "All metrics", one titled row per theme; related counts
-    (multi-kills, trades, assists) share one tile."""
+ (multi-kills, trades, assists) share one tile."""
     rows = {**_accuracy_movement_rows(t, s), **_duel_impact_rows(t, s)}
     for sec, tiles in rows.items():
         meters.meters(tiles, key=f"sh_m_{sec}", title=t(sec))
@@ -401,7 +396,7 @@ def _angles_warning(t, s) -> None:
 
 def _hit_view(t, hg, dmg, kills: int, sub: str) -> dict:
     """One state of the hit card: every body zone (the neck included), hit or not;
-    "other" and unknown groups only when they were hit."""
+ "other" and unknown groups only when they were hit."""
     idx = [k for k in HG_ORDER if k not in _HG_RARE or k in hg.index]
     idx += [k for k in hg.index if k not in HG_ORDER]
     hits = hg.reindex(idx).fillna(0)
@@ -436,8 +431,8 @@ def _weapon_view(t, ctx, weapon: str) -> dict:
 
 def _hits_chart(t, ctx, s, picks, weapons) -> None:
     """Where the hits land: the body silhouette shaded by each region's share, kills /
-    hits / damage over it, hits / damage / share per region beside it. Pointing at a
-    weapon row below previews that gun here without a rerun."""
+ hits / damage over it, hits / damage / share per region beside it. Pointing at a
+ weapon row below previews that gun here without a rerun."""
     base, previews = context.memo(
         ctx, "sh_hit_views",
         lambda c: (
@@ -472,10 +467,10 @@ def _risk_chart(t, ctx, s, picks) -> None:
 
 def _risk_figure(t, s, sh_all, picks):
     """The "too fast for this distance" scatter: grey misses, blue hits, vermillion
-    boundary (colour-blind-safe). The picked weapons (all without a pick) are the
-    visible points; the other guns ride along in transparent, hover-less "pool" traces,
-    so pointing at any weapon row shows its points (ui/table.js) - a gun outside the
-    pick included. None without a shot of known distance and speed."""
+ boundary (colour-blind-safe). The picked weapons (all without a pick) are the
+ visible points; the other guns ride along in transparent, hover-less "pool" traces,
+ so pointing at any weapon row shows its points (ui/table.js) - a gun outside the
+ pick included. None without a shot of known distance and speed."""
     known_r = sh_all[sh_all["dist"].notna() & sh_all["speed"].notna()]
     if not len(known_r):
         return None
@@ -491,7 +486,6 @@ def _risk_figure(t, s, sh_all, picks):
             part = known_r[mask & (~in_pick if pool else in_pick)]
             if pool and not len(part):
                 continue
-            # SVG, not WebGL: the weapons table hides other guns' points one by one,
             # by customdata[0]
             tr = go.Scatter(
                 x=part["dist"], y=part["speed"], mode="markers", name=name,
@@ -528,7 +522,7 @@ def _risk_figure(t, s, sh_all, picks):
 
 def _charts(t, ctx, s, picks, weapons) -> None:
     """Hit placement and the speed-vs-distance risk side by side. A grid, not st.columns:
-    it stacks as soon as its own width runs out (columns wait for a <=640px window)."""
+ it stacks as soon as its own width runs out (columns wait for a <=640px window)."""
     grid = st.grid(2, min_column_width=440)
     with grid.cell():
         _hits_chart(t, ctx, s, picks, weapons)
@@ -536,9 +530,9 @@ def _charts(t, ctx, s, picks, weapons) -> None:
         _risk_chart(t, ctx, s, picks)
 
 
-_FOCUS = "sh_weapons"  # the weapons the page is narrowed to (this page only)
-_HOVER = "sh_weapons"  # the table rows announce the hovered weapon on this channel
-_RISK_KEY = "sh_risk"  # the scatter the hovered weapon row narrows to its own points
+_FOCUS = "sh_weapons"
+_HOVER = "sh_weapons"
+_RISK_KEY = "sh_risk"
 
 
 def _scope_label(t, picks) -> str:
@@ -559,7 +553,7 @@ def _weapon_table(ctx):
 
 def _weapons_grid(ctx, w, picks) -> None:
     """The per-weapon table: pointing at a row previews that gun in the hit card, a click
-    adds it to the weapons the page is narrowed to or takes it out."""
+ adds it to the weapons the page is narrowed to or takes it out."""
     names = w["weapon"].astype(str).tolist()
 
     def _toggle(i):
@@ -597,8 +591,8 @@ def _focus_bar(t, picks) -> None:
 
 def render(ctx) -> None:
     """Draw the Shooting page: the coaching card, the graded metric tiles, the hit card
-    and the risk chart, then the weapons (a click narrows the page to the picked guns,
-    pointing at one previews it in the hit card). The match filters do not apply here."""
+ and the risk chart, then the weapons (a click narrows the page to the picked guns,
+ pointing at one previews it in the hit card). The match filters do not apply here."""
     t = ctx.t
     _top3_card(t, _build_tips(t, context.memo(ctx, "sh_stats", _stats, ())))
     w = context.memo(ctx, "sh_weapons", _weapon_table)

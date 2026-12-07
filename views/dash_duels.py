@@ -1,7 +1,9 @@
-"""The Dashboard's Duels tab: the win rate with its interval (by type / side /
-map), who fired first and what each case costs, the win rate against the aim
-error, by distance and weapon, the weapon-vs-weapon matrix, the duel time /
-shot distributions, the flag shares and the lost-duel causes by map and side."""
+"""The Dashboard's Duels page: the win rate with its interval, who fired first
+(one card: the 100% bars per case with their intervals, the 3x2 outcome table
+that sums to n and the significance line), the win-rate FACTORS forest
+(who first / standing / error bins / distance / side), the weapon-CLASS
+matrix, the duel time / shot distributions, the flag shares and the
+lost-duel causes with a map / side / weapon switch ."""
 
 from __future__ import annotations
 
@@ -11,242 +13,296 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import core.aggregate as agg
-from ui.charts import PAL, style_figure
+import ui.layout as ul
+from ui import fmt as ufmt
+from ui.charts import PAL, alpha, labeled_heatmap
 from ui.format import map_name
 from views import dash_common as dc
+
+_LOSS_VIEWS = ("map", "side", "weapon")
 
 
 def _wr_headline(t, d) -> None:
     """The overall duel win rate with its Wilson interval + the by-type /
-    by-side split."""
+ by-side K/D splits (each labelled - no truncated metric text)."""
     dd = d.v.duels
     n, k = len(dd), int((dd["res"] == "kill").sum()) if len(dd) else 0
-    c1, c2, c3 = st.columns([1, 1, 1], gap="small")
-    with c1:
-        wr = 100.0 * k / n if n else np.nan
-        st.metric(t("dc_duel_wr"), f"{wr:.0f}%" if n else "—",
-                  help=t("dc_duel_wr_help"), border=True)
-    with c2:
-        rows = agg.by_duel_type(d.v)
-        txt = " · ".join(
-            f"{t(f'dash_type_{r['type']}')}: {r['kd']:.2f}"
-            for _, r in rows.iterrows() if pd.notna(r["kd"])
-        )
-        st.metric(t("dc_dtype"), txt or "—", help=t("dash_type_note"), border=True)
-    with c3:
-        sides = agg.by_side(d.v)
-        txt = " · ".join(
-            f"{r['side']}: {r['kd']:.2f}"
-            for _, r in sides.iterrows() if pd.notna(r["kd"])
-        )
-        st.metric(t("dc_sides"), txt or "—", help=t("dc_side_split_help"), border=True)
-    if n:
-        st.caption(t("dc_wr_ci_line", note=dc.wilson_note(t, k, n)))
+    with ul.grid(3, 220):
+        with ul.card():
+            st.markdown(f"**{t('dc_duel_wr')}**", help=t("dc_duel_wr_help"))
+            st.metric(
+                t("dc_wr_of_duels"),
+                ufmt.fmt_pct(100.0 * k / n, 1) if n else "—",
+                help=dc.wilson_note(t, k, n) if n else t("dc_duel_wr_help"),
+                border=False,
+            )
+            if n:
+                st.caption(dc.wilson_note(t, k, n))
+        with ul.card():
+            st.markdown(f"**{t('dc_dtype')}**", help=t("dash_type_note"))
+            rows = agg.by_duel_type(d.v)
+            for _, r in rows.iterrows():
+                if pd.notna(r["kd"]):
+                    st.caption(
+                        f"{t(f'dash_type_{r["type"]}')}: "
+                        f"K/D {ufmt.fmt_ratio(r['kd'])} · n={ufmt.fmt_int(r['duels'])}"
+                    )
+        with ul.card():
+            st.markdown(f"**{t('dc_sides')}** (K/D)", help=t("dc_side_split_help"))
+            sides = agg.by_side(d.v)
+            for _, r in sides.iterrows():
+                if pd.notna(r["kd"]):
+                    st.caption(
+                        f"{r['side']}: K/D {ufmt.fmt_ratio(r['kd'])} · "
+                        f"n={ufmt.fmt_int(r['n'])}"
+                    )
 
 
 def _first_shooter(t, d) -> None:
-    """4.2a: who fired first (bar) + the win rate of each case + the two
-    headline counters."""
+    """ONE card - the win rate KPI, one 100% bar per first-shooter
+ case with its own interval, the 3x2 'who first x outcome' table (its sum
+ is exactly n - simultaneous/none included) and the significance line."""
     cw = d.data["cond"]
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**{t('dc_who_first')}**", help=t("dc_who_first_help"))
         rows = cw.get("by_first") or []
         if not rows:
             st.caption(t("dash_dist_empty"))
             return
+        dd = d.v.duels
+        n, k = len(dd), int((dd["res"] == "kill").sum()) if len(dd) else 0
+        base = 100.0 * k / n if n else None
+        st.markdown(
+            f"**{t('dc_wr_of_duels')}: "
+            f"{ufmt.fmt_pct(base, 1) if base is not None else '—'}** "
+            f"({dc.wilson_note(t, k, n) if n else '—'})"
+        )
+        from core.model import wilson_ci, share_diff_significant
+
         labels = {
             "me": t("first_me"), "opp": t("first_opponent"),
             "simultaneous": t("first_simultaneous"), "none": t("first_none"),
         }
-        fig = go.Figure()
-        fig.add_trace(
-            go.Bar(
-                x=[labels.get(r["case"], r["case"]) for r in rows],
-                y=[r["n"] for r in rows],
-                marker_color=PAL["you"],
-                customdata=[[r["wr"], r["n"]] for r in rows],
-                hovertemplate=(
-                    "%{x}: %{y} · WR %{customdata[0]:.0f}%<extra></extra>"
-                ),
-                showlegend=False,
+        parts, bar_rows, table_rows = [], [], []
+        me_row = next((r for r in rows if r["case"] == "me"), None)
+        opp_row = next((r for r in rows if r["case"] == "opp"), None)
+        for r in rows:
+            case = r["case"]
+            wins = 100.0 * r["wins"] / r["n"] if r["n"] else 0.0
+            parts.append(
+                {
+                    "name": labels.get(case, case),
+                    "values": [wins, 100.0 - wins],
+                    "n": [r["n"], r["n"] - r["wins"]],
+                    "color": PAL["win"] if case in ("me", "opp") else alpha(PAL["neutral"], 0.55),
+                }
             )
-        )
-        style_figure(fig, height=260, y_title=t("dash_dist_y"))
-        st.plotly_chart(fig, width="stretch", key="dsh_first_n")
-        # the win rate of every case with its interval
-        fig2 = dc.bar_ci_figure(
+            table_rows.append(
+                {
+                    "case": labels.get(case, case),
+                    "kills": int(r["wins"]),
+                    "deaths": int(r["n"] - r["wins"]),
+                    "n": int(r["n"]),
+                    "wr": r["wr"],
+                }
+            )
+        fig = dc.share100_figure(
             t,
             [
-                {"first": labels.get(r["case"], r["case"]), "n": r["n"],
-                 "wins": r["wins"], "wr": r["wr"]}
-                for r in rows
+                {"name": t("res_kill"), "values": [p["values"][0] for p in parts],
+                 "n": [p["n"][0] for p in parts], "color": PAL["kill"]},
+                {"name": t("res_death"), "values": [p["values"][1] for p in parts],
+                 "n": [p["n"][1] for p in parts], "color": PAL["death"]},
             ],
-            x_key="first",
+            rows=[labels.get(r["case"], r["case"]) for r in rows],
+            height=36 * len(rows) + 110,
         )
-        st.plotly_chart(fig2, width="stretch", key="dsh_first_wr")
-        wf = {r["case"]: r for r in rows}
-        lost = int(wf.get("me", {}).get("lost_opened", 0)) if isinstance(
-            wf.get("me", {}), dict
-        ) else 0
-        won = int(wf.get("opp", {}).get("won_answered", 0)) if isinstance(
-            wf.get("opp", {}), dict
-        ) else 0
-        st.caption(
-            t("dc_first_counters", lost=lost, won=won)
+        dc.render_chart(fig, "dsh_first_wr")
+        tbl = pd.DataFrame(table_rows)
+        st.dataframe(
+            tbl.assign(
+                wr=[ufmt.fmt_pct(x, 0) if pd.notna(x) else "—" for x in tbl["wr"]],
+            ).rename(columns={
+                "case": t("dc_who_first_col"), "kills": t("res_kill"),
+                "deaths": t("res_death"), "n": "n", "wr": t("dc_wr_short"),
+            }).set_index(t("dc_who_first_col")),
+            width="stretch", hide_index=False,
         )
-
-
-def _err_bins(t, d) -> None:
-    """4.2c: the win rate (and the kill share) per aim-error bin."""
-    rows = (d.data["cond"].get("by_err")) or []
-    with st.container(border=True):
-        st.markdown(f"**{t('dc_wr_by_err')}**", help=t("dc_wr_by_err_help"))
-        if not rows:
-            st.caption(t("dash_dist_empty"))
-            return
-        names = {
-            "e1": "<1°", "e13": "1–3°", "e36": "3–6°", "e6": ">6°",
-        }
-        fig = dc.bar_ci_figure(
-            t,
-            [
-                {"first": names.get(r["bin"], r["bin"]), "n": r["n"],
-                 "wins": r["wins"], "wr": r["wr"]}
-                for r in rows
-            ],
-            x_key="first",
-        )
-        st.plotly_chart(fig, width="stretch", key="dsh_wr_err")
-        st.caption(
-            " · ".join(
-                f"{names.get(r['bin'], r['bin'])}: {r['wr']:.0f}% (n={r['n']})"
-                for r in rows if r["n"]
+        lost = int((me_row or {}).get("lost_opened", 0))
+        won = int((opp_row or {}).get("won_answered", 0))
+        st.caption(t("dc_first_counters", lost=lost, won=won))
+        if me_row and opp_row and base is not None:
+            sig = share_diff_significant(
+                me_row["wins"], me_row["n"], opp_row["wins"], opp_row["n"]
             )
-        )
-
-
-def _by_band_weapon(t, d) -> None:
-    """4.2d: the win rate by distance band + the weapon-vs-weapon matrix
-    (heatmap, only the pairs with enough duels)."""
-    by_band = d.data["cond"].get("by_band") or []
-    c1, c2 = st.columns([1, 1], gap="small")
-    with c1:
-        with st.container(border=True):
-            st.markdown(f"**{t('dc_wr_by_band')}**")
-            if not by_band:
-                st.caption(t("dash_dist_empty"))
+            pp = me_row["wr"] - opp_row["wr"] if pd.notna(me_row["wr"]) and pd.notna(opp_row["wr"]) else np.nan
+            if sig is None:
+                st.caption(t("dc_wr_no_data"))
+            elif sig:
+                st.caption(t("dc_first_sig", pp=ufmt.fmt_signed(pp, 1)))
             else:
-                fig = dc.bar_ci_figure(
-                    t,
-                    [
-                        {"first": t(f"flt_dist_{r['band']}"), "n": r["n"],
-                         "wins": r["wins"], "wr": r["wr"]}
-                        for r in by_band
-                    ],
-                    x_key="first",
-                )
-                st.plotly_chart(fig, width="stretch", key="dsh_wr_band")
-    with c2:
-        _weapon_matrix(t, d)
+                st.caption(t("dc_first_not_sig", n=me_row["n"] + opp_row["n"]))
+
+
+def _factors_forest(t, d) -> None:
+    """The win-rate factors as ONE forest: who fired first, standing vs
+ moving, the aim-error bins, the distance bands and the side - a dot with
+ its interval per row, the overall rate as the base line, n on the right,
+ small-n rows dimmed."""
+    cw = d.data["cond"]
+    dd = d.v.duels
+    if not len(dd):
+        st.caption(t("dash_dist_empty"))
+        return
+    n, k = len(dd), int((dd["res"] == "kill").sum()) if len(dd) else 0
+    base = 100.0 * k / n if n else None
+    rows = []
+
+    def _row(label, r):
+        if r.get("n"):
+            rows.append(
+                {"label": label, "n": r["n"], "wins": r.get("wins", r.get("k", 0)),
+                 "wr": r.get("wr", r.get("acc"))}
+            )
+
+    labels = {
+        "me": t("first_me"), "opp": t("first_opponent"),
+        "simultaneous": t("first_simultaneous"), "none": t("first_none"),
+    }
+    for r in cw.get("by_first") or []:
+        _row(labels.get(r["case"], r["case"]), r)
+    sn, sk, swr = cw["standing"]
+    mn, mk, mwr = cw["moving"]
+    _row(t("dc_wr_standing"), {"n": sn, "wins": sk, "wr": swr})
+    _row(t("dc_wr_moving"), {"n": mn, "wins": mk, "wr": mwr})
+    names = {"e1": "<1°", "e13": "1–3°", "e36": "3–6°", "e6": ">6°"}
+    for r in cw.get("by_err") or []:
+        _row(t("dc_err_bin", b=names.get(r["bin"], r["bin"])), r)
+    for r in cw.get("by_band") or []:
+        _row(t(f"flt_dist_{r['band']}"), r)
+    if "s" in dd.columns:
+        for side in ("CT", "T"):
+            part = dd[dd["s"] == side]
+            kk = int((part["res"] == "kill").sum())
+            _row(side, {"n": len(part), "wins": kk,
+                        "wr": 100.0 * kk / len(part) if len(part) else np.nan})
+    if not rows:
+        st.caption(t("dash_dist_empty"))
+        return
+    fig = dc.forest_figure(
+        t, rows, base=base, base_label=t("dc_base_wr", v=ufmt.fmt_pct(base, 0) if base else ""),
+        height=None,
+    )
+    dc.render_chart(fig, "dsh_factors")
+    dc.card_footer(t("dc_forest_note", n=agg.MIN_N_DUELS))
 
 
 def _weapon_matrix(t, d) -> None:
-    """My weapon vs theirs (rows: mine; columns: theirs): the win rate, the
-    cells under MIN_N_DUELS drawn transparent."""
+    """My weapon CLASS vs theirs: the individual pairs are too thin -
+ the classes (rifle / AWP / SMG / pistol / ...) keep enough duels per cell.
+ n in every cell, the small-n cells dimmed."""
+    from core.model import weapon_class
+
     dd = d.v.duels
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**{t('dc_weapons_matrix')}**", help=t("dc_weapons_matrix_help"))
-        if not len(dd) or "ow" not in dd.columns or "w" not in dd.columns:
+        if not len(dd) or "w" not in dd.columns:
             st.caption(t("dc_matrix_none"))
             return
-        e = dd[dd["w"].notna() & dd["ow"].astype(bool) & (dd["ow"] != "")]
+        e = dd[dd["w"].notna()].copy()
+        if "ow" not in e.columns:
+            st.caption(t("dc_matrix_none"))
+            return
+        e["oc"] = e["ow"].map(lambda w: weapon_class(w) if w else "other")
+        e = e[e["oc"] != "other"]
+        e = e[e["c"].notna() & (e["c"] != "other")]
         if not len(e):
             st.caption(t("dc_matrix_none"))
             return
-        top = e["w"].value_counts().head(6).index.tolist()
-        top_o = e["ow"].value_counts().head(6).index.tolist()
-        e = e[e["w"].isin(top) & e["ow"].isin(top_o)]
-        g = e.assign(_k=e["res"] == "kill").groupby(["w", "ow"]).agg(
+        order = [c for c in ("rifle", "sniper", "smg", "pistol", "shotgun", "lmg")
+                 if c in set(e["c"]) | set(e["oc"])]
+        g = e.assign(_k=e["res"] == "kill").groupby(["c", "oc"]).agg(
             n=("res", "size"), wr=("_k", "mean")
         )
-        z, text = [], []
-        for w in top:
-            zrow, trow = [], []
-            for ow in top_o:
-                if (w, ow) in g.index:
-                    cell = g.loc[(w, ow)]
-                    zrow.append(float(cell["wr"]) * 100.0 if cell["n"] >= 8 else np.nan)
+        z, text, dim = [], [], []
+        for mine in order:
+            zrow, trow, drow = [], [], []
+            for theirs in order:
+                if (mine, theirs) in g.index:
+                    cell = g.loc[(mine, theirs)]
+                    zrow.append(float(cell["wr"]) * 100.0)
                     trow.append(
-                        f"{int(cell['n'])} · {100 * cell['wr']:.0f}%"
+                        f"{ufmt.fmt_int(cell['n'])} · "
+                        f"{ufmt.fmt_pct(100.0 * cell['wr'], 0)}"
                     )
+                    drow.append(int(cell["n"]) < agg.MIN_N_DUELS)
                 else:
                     zrow.append(np.nan)
-                    trow.append("0")
+                    trow.append("")
+                    drow.append(False)
             z.append(zrow)
             text.append(trow)
-        fig = go.Figure(
-            go.Heatmap(
-                z=z, x=[str(x).title() for x in top_o],
-                y=[str(y).title() for y in top],
-                text=text, texttemplate="%{text}",
-                colorscale="RdYlGn", zmin=0, zmax=100,
-                xgap=2, ygap=2,
-                hovertemplate="%{y} → %{x}: %{text}<extra></extra>",
-                colorbar=dict(title="%"),
-            )
+            dim.append(drow)
+        fig = labeled_heatmap(
+            z, x=[t(f"wc_{c}") for c in order], y=[t(f"wc_{c}") for c in order],
+            text=text, dim=dim, height=320,
         )
-        style_figure(fig, height=340, x_title=t("dc_their_weapon"), y_title=t("col_weapon"))
-        st.plotly_chart(fig, width="stretch", key="dsh_matrix")
-        st.caption(t("dc_matrix_note", n=8))
+        fig.update_xaxes(title_text=t("dc_their_weapon"))
+        fig.update_yaxes(title_text=t("col_weapon"))
+        dc.render_chart(fig, "dsh_matrix")
+        dc.card_footer(t("dc_matrix_note", n=agg.MIN_N_DUELS))
 
 
 def _duration_shots(t, d) -> None:
-    """The duel duration and the shots-per-duel distributions (median + IQR in
-    the caption)."""
+    """The duel duration and the shots-per-duel distributions: two small
+ histograms side by side, the seconds labelled one way."""
     dur = d.data["dist_dur"]
     dd = d.v.duels
     shots = pd.to_numeric(dd.get("sh"), errors="coerce").dropna() if len(dd) else []
-    c1, c2 = st.columns(2, gap="small")
-    with c1:
-        with st.container(border=True):
+    with ul.grid(2):
+        with ul.card():
             st.markdown(f"**{t('m_dur')}**", help=t("m_dur_help"))
             if not dur["n"]:
                 st.caption(t("dash_dist_empty"))
             else:
                 fig = dc.hist_figure(
                     t, dur["values"], " s", dur["median"], dur["p25"], dur["p75"],
-                    dur["mean"],
+                    dur["mean"], height=230,
                 )
-                style_figure(fig, height=250, x_title=f"{t('m_dur')}, с", y_title=t("dash_dist_y"))
-                st.plotly_chart(fig, width="stretch", key="dsh_dur")
-                st.caption(t("dc_med_iqr", med=f"{dur['median']:.2f}", p25=f"{dur['p25']:.2f}", p75=f"{dur['p75']:.2f}"))
-    with c2:
-        with st.container(border=True):
+                fig.update_xaxes(title_text=f"{t('m_dur')}, s")
+                fig.update_yaxes(title_text=t("dash_dist_y"))
+                dc.render_chart(fig, "dsh_dur", height=230)
+                dc.card_footer(t("dc_med_iqr", med=ufmt.fmt_s(dur["median"]),
+                                 p25=ufmt.fmt_s(dur["p25"]),
+                                 p75=ufmt.fmt_s(dur["p75"])))
+        with ul.card():
             st.markdown(f"**{t('col_my_shots')}**")
             if not len(shots):
                 st.caption(t("dash_dist_empty"))
             else:
+                uniq = sorted({int(x) for x in shots})
                 fig = go.Figure()
                 fig.add_trace(
                     go.Bar(
-                        x=sorted({int(x) for x in shots}),
-                        y=[int((shots == i).sum()) for i in sorted({int(x) for x in shots})],
-                        marker_color=PAL["you"], showlegend=False,
+                        x=uniq,
+                        y=[int((shots == i).sum()) for i in uniq],
+                        marker_color=PAL["neutral"], showlegend=False,
                         hovertemplate="%{x} → %{y}<extra></extra>",
                     )
                 )
-                style_figure(fig, height=250, x_title=t("dc_shots_in_duel"), y_title=t("dash_dist_y"))
-                st.plotly_chart(fig, width="stretch", key="dsh_shots")
-                st.caption(t("dc_med_iqr", med=f"{np.median(shots):.0f}",
-                             p25=f"{np.percentile(shots, 25):.0f}",
-                             p75=f"{np.percentile(shots, 75):.0f}"))
+                fig.update_xaxes(title_text=t("dc_shots_in_duel"), dtick=1)
+                fig.update_yaxes(title_text=t("dash_dist_y"))
+                dc.render_chart(fig, "dsh_shots", height=230)
+                dc.card_footer(t("dc_med_iqr", med=ufmt.fmt_int(np.median(shots)),
+                                 p25=ufmt.fmt_int(np.percentile(shots, 25)),
+                                 p75=ufmt.fmt_int(np.percentile(shots, 75))))
 
 
 def _flags_block(t, d) -> None:
     """The flag shares (no-scope / smoke / blind / wallbang / low confidence)
-    and what each flag does to the win rate."""
+ and what each flag does to the win rate - compact bars with their n."""
     dd = d.v.duels
-    with st.container(border=True):
+    with ul.card():
         st.markdown(f"**{t('col_flags')}**", help=t("du_caption"))
         if not len(dd):
             st.caption(t("dash_dist_empty"))
@@ -261,7 +317,7 @@ def _flags_block(t, d) -> None:
             if key not in dd.columns:
                 continue
             v = dd[key].dropna()
-            if not len(v):
+            if not len(v) or (key == "lc" and st.session_state.get("dsh_nolow", True)):
                 continue
             on = dd[dd[key].fillna(False).astype(bool)]
             off = dd[~dd[key].fillna(False).astype(bool)]
@@ -280,7 +336,7 @@ def _flags_block(t, d) -> None:
         fig.add_trace(
             go.Bar(
                 y=[r["flag"] for r in rows], x=[r["share"] for r in rows],
-                orientation="h", marker_color=PAL["ctx"],
+                orientation="h", marker_color=PAL["neutral"],
                 customdata=[[r["n"], r["wr_on"], r["wr_off"]] for r in rows],
                 hovertemplate=(
                     "%{y}: %{x:.1f}% (n=%{customdata[0]}) · WR %{customdata[1]:.0f}%"
@@ -289,45 +345,92 @@ def _flags_block(t, d) -> None:
                 showlegend=False,
             )
         )
-        fig.update_yaxes(autorange="reversed")
-        style_figure(fig, height=250, x_title="%")
-        st.plotly_chart(fig, width="stretch", key="dsh_flags")
-        st.caption(
+        fig.update_yaxes(autorange="reversed", automargin=True)
+        fig.update_xaxes(title_text="%")
+        dc.render_chart(fig, "dsh_flags", height=250)
+        dc.card_footer(
             " · ".join(
-                f"{r['flag']}: {r['share']:.0f}% (n={r['n']})" for r in rows
+                f"{r['flag']}: {ufmt.fmt_pct(r['share'], 1)} (n={ufmt.fmt_int(r['n'])})"
+                for r in rows
             )
         )
 
 
 def _loss_split(t, d) -> None:
-    """The lost-duel causes by map and by side (the same exclusive rules)."""
-    for which, frame, key in (
-        ("dash_maps", d.data["loss_map"], "map"),
-        ("dash_side", d.data["loss_side"], "s"),
-    ):
-        if not len(frame):
-            continue
-        st.markdown(f"**{t('dc_why_lose')} · {t(which)}**")
-        groups = list(frame[frame["cause"] != "lowconf"].groupby(key))
-        fig = go.Figure()
-        for cause in ("blinded", "opponent_first", "bad_aim", "moving", "spray"):
-            ys, labels = [], []
-            for gname, g in groups:
-                cell = g[g["cause"] == cause]
+    """The lost-duel causes in ONE card with a switch (maps / sides / weapons):
+ every bar is 100% of THAT group's losses (the 'неопределённо' segment
+ included - so the classified shares never hide the rest), the n rides
+ above each bar and every map shows."""
+    frames = {"map": d.data["loss_map"], "side": d.data["loss_side"],
+              "weapon": d.data.get("loss_weapon")}
+    with ul.card():
+        st.markdown(f"**{t('dc_why_lose')}**", help=t("dc_why_lose_help"))
+        if st.session_state.get("dsh_loss_view") not in _LOSS_VIEWS:
+            st.session_state["dsh_loss_view"] = "map"
+        st.segmented_control(
+            t("dc_split_by"),
+            list(_LOSS_VIEWS),
+            format_func=lambda v: t(f"dash_tab_{v}"),
+            key="dsh_loss_view",
+            label_visibility="collapsed",
+            persist_state="session",
+            required=True,
+        )
+        which = st.session_state.get("dsh_loss_view", "map")
+        frame = frames.get(which)
+        if frame is None or not len(frame):
+            st.caption(t("dash_dist_empty"))
+            dc.card_footer(t("dc_classifier_note"))
+            return
+        key = {"map": "map", "side": "s", "weapon": "w"}[which]
+        if key not in frame.columns:
+            st.caption(t("dash_dist_empty"))
+            dc.card_footer(t("dc_classifier_note"))
+            return
+        groups = [gname for gname, _ in frame.groupby(key, sort=True)]
+        causes = ("blinded", "opponent_first", "bad_aim", "moving", "spray",
+                  "lowconf")
+        disp = []
+        if which == "map":
+            disp = [map_name(str(x)) or str(x) for x in groups]
+        elif which == "weapon":
+            disp = [ufmt.weapon_name(x) for x in groups]
+        else:
+            disp = [str(x) for x in groups]
+        parts, ns = [], []
+        for cause in causes:
+            vals, cn = [], []
+            for gname in groups:
+                g = frame[frame[key] == gname]
                 tot = float(g["n"].sum())
-                ys.append(100.0 * float(cell["n"].iloc[0]) / tot if len(cell) and tot else 0.0)
-                labels.append(gname)
-            disp = [map_name(str(x)) or str(x) for x in labels]
-            fig.add_trace(
-                go.Bar(
-                    x=disp, y=ys, name=t(f"dc_cause_{cause}"),
-                    hovertemplate="%{x}: %{y:.0f}%<extra></extra>",
-                )
+                cell = g[g["cause"] == cause]
+                vals.append(100.0 * float(cell["n"].iloc[0]) / tot
+                            if len(cell) and tot else 0.0)
+                cn.append(int(cell["n"].iloc[0]) if len(cell) else 0)
+            parts.append(
+                {
+                    "name": t(f"dc_cause_{cause}"),
+                    "values": vals, "n": cn,
+                    "color": dc.cause_color(cause),
+                }
             )
-        fig.update_layout(barmode="stack")
-        style_figure(fig, height=300, y_title="%")
-        st.plotly_chart(fig, width="stretch", key=f"dsh_loss_{key}")
-    st.caption(t("dc_classifier_note"))
+        for gname in groups:
+            g = frame[frame[key] == gname]
+            ns.append(int(g["n"].sum()))
+        fig = dc.share100_figure(
+            t, parts, rows=[f"{d} · n={n}" for d, n in zip(disp, ns, strict=True)],
+            height=34 * len(groups) + 120,
+        )
+        dc.render_chart(fig, f"dsh_loss_{which}")
+        cls = d.data.get("classified")
+        dc.card_footer(
+            t("dc_classifier_note")
+            + (
+                " · " + t("dc_classified_share",
+                          v=ufmt.fmt_pct(cls * 100, 0))
+                if cls is not None and not pd.isna(cls) else ""
+            )
+        )
 
 
 def _weapon_extras(v) -> dict:
@@ -349,12 +452,11 @@ def _weapon_extras(v) -> dict:
 
 def _breakdown(t, d) -> None:
     """One breakdown at a time (map / side / weapon / distance / duel type) in the
-    app's own table: the kept block of the old page (a fragment: the switch
-    redraws only this card)."""
+ app's own table (a fragment: the switch redraws only this card)."""
     from ui import schema
 
     view = d.v
-    with st.container(border=True):
+    with ul.card():
         with st.container(horizontal=True, gap="small", vertical_alignment="center"):
             st.markdown(f"**{t('dash_breakdowns')}**", width="content")
             st.space("stretch")
@@ -505,12 +607,12 @@ def _break_rows(t, v, which: str):
 
 
 def render(d) -> None:
-    """Draw the Duels tab."""
+    """Draw the Duels page."""
     t = d.t
     _wr_headline(t, d)
     _first_shooter(t, d)
-    _err_bins(t, d)
-    _by_band_weapon(t, d)
+    _factors_forest(t, d)
+    _weapon_matrix(t, d)
     _duration_shots(t, d)
     _flags_block(t, d)
     _loss_split(t, d)

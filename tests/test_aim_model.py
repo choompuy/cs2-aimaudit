@@ -50,13 +50,11 @@ def test_crouch_aware_error(duels):
         and abs(ha_arr[1] - ha) < 1e-9
         and pd.isna(ha_arr[2])
     ), "head_ang vector"
-    # duel-level: killer_err ~5 deg (punch) at dist 800, head_ang(800)=1.289
     kerr = duels.iloc[0]["killer_err"]
     assert not bool(duels.iloc[0]["killer_would_head"]), "killer would_head False (punch pushes out)"
     assert bool(duels.iloc[0]["victim_would_head"]), "victim would_head True (aimed straight)"
     assert 3.0 < duels.iloc[0]["killer_err_hw"] < 5.0, "killer err_hw ~ err/1.289 (3..5)"
     assert duels.iloc[0]["victim_err_hw"] <= 0.5, "victim err_hw <= 0.5"
-    # duck_amount column flows through load_demo
     m_d = make_match()
     m_d["ticks"] = m_d["ticks"].assign(duck_amount=0.0)
     m_d["ticks"].loc[m_d["ticks"]["steamid"] == f64_sid(S3), "duck_amount"] = 1.0
@@ -84,8 +82,6 @@ def test_counter_strafe_quality(demo):
     )
     sq = core.add_stop_quality(sq, 40)
     assert list(sq["stop"]) == ["moving", "stopped", "standing", "stopped", "", "standing"], "stop classes"
-    # integration: fake with buttons at fire ticks. S1 runs +X (yaw 0 = forward),
-    # decelerates to 32 u/s at tick 121 and fires there while holding S (BACK).
     BACK_BIT = 1 << 4  # IN_BACK
     m_cs = make_match()
     m_cs["events"]["weapon_fire"] = pd.concat(
@@ -114,7 +110,7 @@ def test_counter_strafe_quality(demo):
                         "tick": 121,
                         "steamid": f64_sid(S1),
                         "name": "Alpha",
-                        "X": 4.5,  # 0.5u from t=120 -> 32 u/s at 64 tick
+                        "X": 4.5,
                         "Y": 0.0,
                         "Z": 0.0,
                         "pitch": 0.0,
@@ -143,7 +139,6 @@ def test_counter_strafe_quality(demo):
     assert bool(s1_cs.loc[121, "counter_strafe"]), "counter-strafe tap with S against +X motion"
     assert not bool(s1_cs.loc[120, "counter_strafe"]), "no tap when moving (no opposing key)"
     assert not bool(s1_cs.loc[100, "counter_strafe"]), "standing shots have no tap"
-    # same geometry but holding W (FORWARD, supports the motion) -> no tap
     FWD_BIT = 1 << 3
     m_cs2 = make_match()
     m_cs2["ticks"] = tk_cs
@@ -154,7 +149,6 @@ def test_counter_strafe_quality(demo):
     shots_cs2 = core.add_stop_quality(core.shots_table(demo_cs2), 40)
     s1_cs2 = shots_cs2[shots_cs2["sid"] == S1].set_index("tick")
     assert not bool(s1_cs2.loc[121, "counter_strafe"]), "W held (supports motion) -> no tap"
-    # demo without button data: stop classes still work, tap always False
     shots_nb = core.add_stop_quality(core.shots_table(demo), 40)
     s1_nb = shots_nb[shots_nb["sid"] == S1].set_index("tick")
     assert s1_nb.loc[120, "stop"] == "moving", "no buttons: stop classes ok"
@@ -162,13 +156,13 @@ def test_counter_strafe_quality(demo):
 
 
 def test_duel_shots_by_proximity(duels):
-    def make_match_aim(s4_pos=(0.0, 800.0)):
+    def make_match_aim(s4_pos=(0.0, 800.0), s4_alive=True):
         """
-    S1 (T) kills S3 (CT) at tick 200. In the window S1 fires:
-    t=100 aimed at S3 (yaw 0), t=150 aimed 90 deg away (yaw 90 - at S4
-    when S4 sits north, at empty space otherwise), t=160 aimed at S3
-    again. S3 fires t=120 at S1 and t=130 without a position row.
-    """
+ S1 kills S3 (CT) at tick 200. In the window S1 fires:
+ t=100 aimed at S3 (yaw 0), t=150 aimed 90 deg away (yaw 90 - at S4
+ when S4 sits north, at empty space otherwise), t=160 aimed at S3
+ again. S3 fires t=120 at S1 and t=130 without a position row.
+ """
 
         player_info = pd.DataFrame(
             {
@@ -201,7 +195,6 @@ def test_duel_shots_by_proximity(duels):
                 "is_warmup_period": [False],
             }
         )
-        # S2 is kept far off every sightline so it never trips the mixed-target check
         pos = {S1: (0.0, 0.0), S2: (0.0, 1200.0), S3: (800.0, 0.0), S4: s4_pos}
         yaw_at = {100: 0.0, 150: 90.0, 160: 0.0}  # S1's yaw per fire tick
         rows = []
@@ -218,12 +211,11 @@ def test_duel_shots_by_proximity(duels):
                         "Z": 0.0,
                         "pitch": 0.0,
                         "yaw": yaw_at.get(t, 180.0) if sid == S1 else 180.0,
-                        "is_alive": True,
+                        "is_alive": s4_alive or sid != S4,
                         "aim_punch_angle": "0 0 0",
                         "team_num": 2 if sid in (S1, S2) else 3,
                     }
                 )
-        # drop S3's rows at 130/129: the shot without position data must be kept
         ticks = pd.DataFrame(rows)
         ticks = ticks[
             ~((ticks["steamid"] == f64_sid(S3)) & (ticks["tick"].isin([129, 130])))
@@ -239,7 +231,7 @@ def test_duel_shots_by_proximity(duels):
             "ticks": ticks,
             "unsupported": set(),
         }
-    FakeParser.demos["aim.dem"] = make_match_aim(s4_pos=(0.0, 800.0))
+    FakeParser.demos["aim.dem"] = make_match_aim(s4_pos=(1600.0, 0.0))
     demo_a = core.load_demo("aim.dem")
     duels_a = core.build_duels(demo_a, 3.0)
     assert len(duels_a) == 1, "one duel"
@@ -248,15 +240,26 @@ def test_duel_shots_by_proximity(duels):
     assert da["killer_shots_raw"] == 3, "raw counts keep everything"
     assert da["victim_shots"] == 2 and da["victim_shots_raw"] == 2, "no-data shot kept for the victim"
     assert da["first"] == "killer", "first from filtered shots"
-    assert bool(da["low_conf"]), "low_conf when a shot went at another enemy"
+    assert bool(da["low_conf"]), "low_conf when another enemy was closer to the crosshair"
     assert da["killer_first_tick"] == 100, "first tick = first AIMED shot"
-    # S4 far away from the stray shot direction -> clean duel, no flag
+    FakeParser.demos["aim_dead.dem"] = make_match_aim(s4_pos=(1600.0, 0.0), s4_alive=False)
+    assert not bool(core.build_duels(core.load_demo("aim_dead.dem"), 3.0).iloc[0]["low_conf"]), (
+        "a dead enemy on the line is no second target"
+    )
+    FakeParser.demos["aim_view.dem"] = make_match_aim(s4_pos=(800.0, 100.0))
+    assert not bool(core.build_duels(core.load_demo("aim_view.dem"), 3.0).iloc[0]["low_conf"]), (
+        "an enemy farther from the crosshair than the opponent is no ambiguity"
+    )
     FakeParser.demos["aim2.dem"] = make_match_aim(s4_pos=(400.0, -400.0))
     demo_a2 = core.load_demo("aim2.dem")
     duels_a2 = core.build_duels(demo_a2, 3.0)
     assert duels_a2.iloc[0]["killer_shots"] == 2, "stray shot still excluded from duel shots"
     assert not bool(duels_a2.iloc[0]["low_conf"]), "no second target -> low_conf False"
-    # the plain synthetic match: every shot is aimed at the opponent -> unchanged
+    FakeParser.demos["aim3.dem"] = make_match_aim(s4_pos=(0.0, 800.0))
+    demo_a3 = core.load_demo("aim3.dem")
+    duels_a3 = core.build_duels(demo_a3, 3.0)
+    assert duels_a3.iloc[0]["killer_shots"] == 2, "the 90-deg stray shot is no duel shot"
+    assert not bool(duels_a3.iloc[0]["low_conf"]), "a stray raw shot alone is not mixed targets"
     assert (
         duels.iloc[0]["killer_shots"] == 3
         and duels.iloc[0]["killer_shots_raw"] == 3

@@ -39,7 +39,6 @@ class _DuelCtx:
             k: g["tick"].astype(int).to_numpy()
             for k, g in demo.fires.groupby("user_steamid")
         }
-        # (sid, tick) -> the weapon of that fire (the victim's own gun of the duel)
         self.fires_weapon = {
             (sid, int(t)): norm_weapon(w)
             for sid, t, w in zip(
@@ -61,28 +60,33 @@ class _DuelCtx:
         self.aim_deg = aim_deg
 
 
+LC_DEG = 10.0
+
+
 def _aimed_at(ctx: _DuelCtx, ts: int, sh: str, opp: str) -> bool:
     """Was the shooter's crosshair within aim_deg of that opponent?"""
     ra, ro = ctx.rows.get((ts, sh)), ctx.rows.get((ts, opp))
     if ra is None or ro is None:
-        return True  # no data -> keep the shot (old behaviour)
+        return True
     e = angle_err(ra, ro)
     return not np.isfinite(e) or e <= ctx.aim_deg
 
 
 def _aimed_elsewhere(ctx: _DuelCtx, ts: int, sh: str, opp: str) -> bool:
-    """Did the shooter rather aim at a DIFFERENT enemy at that tick?"""
+    """Was ANOTHER living enemy closer to the crosshair than the opponent at
+ that tick (and inside LC_DEG)? Then the shot is ambiguous."""
     ra = ctx.rows.get((ts, sh))
     if ra is None:
         return False
+    e_opp = angle_err(ra, ctx.rows.get((ts, opp)))
     for other in ctx.enemies_of.get(sh, []):
         if other == opp:
             continue
         ro = ctx.rows.get((ts, other))
-        if ro is None:
+        if ro is None or not bool(getattr(ro, "is_alive", True)):
             continue
         e = angle_err(ra, ro)
-        if np.isfinite(e) and e <= ctx.aim_deg:
+        if np.isfinite(e) and e <= LC_DEG and (not np.isfinite(e_opp) or e < e_opp):
             return True
     return False
 
@@ -101,7 +105,7 @@ class DuelShots(NamedTuple):
     @property
     def last_fire(self) -> int | None:
         """The latest RAW window shot of either side (the position snapshot a
-        death-time measure reads: everyone has a tick row at a fire tick)."""
+ death-time measure reads: everyone has a tick row at a fire tick)."""
         ticks = list(self.kw_raw) + list(self.vw_raw)
         return int(max(ticks)) if ticks else None
 
@@ -118,9 +122,10 @@ def _duel_shots(ctx: _DuelCtx, k: str, v: str, t: int) -> DuelShots:
     kw_raw, vw_raw = _shots_in_window(ctx, k, t), _shots_in_window(ctx, v, t)
     kw = np.array([int(ts) for ts in kw_raw if _aimed_at(ctx, int(ts), k, v)], dtype=int)
     vw = np.array([int(ts) for ts in vw_raw if _aimed_at(ctx, int(ts), v, k)], dtype=int)
-    low_conf = any(_aimed_elsewhere(ctx, int(ts), k, v) for ts in kw_raw) or any(
-        _aimed_elsewhere(ctx, int(ts), v, k) for ts in vw_raw
+    amb = sum(_aimed_elsewhere(ctx, int(ts), k, v) for ts in kw) + sum(
+        _aimed_elsewhere(ctx, int(ts), v, k) for ts in vw
     )
+    low_conf = amb > 0 and 2 * amb >= len(kw) + len(vw)
     return DuelShots(
         kw,
         vw,
@@ -165,7 +170,7 @@ def _err_hw(err: float, ang: float) -> float:
 
 def _would_head(err: float, ang: float) -> bool:
     """Crosshair inside the head box (within half a head width of
-    its center) at the moment of the first shot."""
+ its center) at the moment of the first shot."""
     return bool(np.isfinite(err) and np.isfinite(ang) and err <= ang / 2)
 
 
@@ -245,7 +250,6 @@ def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
         "thrusmoke": bool(getattr(r, "thrusmoke", False)),
         "attackerblind": bool(getattr(r, "attackerblind", False)),
         "penetrated": int(getattr(r, "penetrated", 0) or 0) > 0,
-        # when and where the duel ended (kill-time values)
         "round_sec": _row_round_sec(r),
         "killer_zone": _zone(getattr(r, "attacker_last_place_name", None)),
         "victim_zone": _zone(getattr(r, "user_last_place_name", None)),
@@ -280,8 +284,9 @@ def build_duels(
     demo: Demo, window_s: float = 3.0, aim_deg: float = 30.0
 ) -> pd.DataFrame:
     """One row per enemy kill with the shots both players fired in the window before it,
-    aimed within `aim_deg` of each other. Shots without positions are kept. `low_conf`:
-    either player also aimed at another enemy in the window."""
+ aimed within `aim_deg` of each other. Shots without positions are kept. `low_conf`:
+ at least half of the duel's attributed shots had another living enemy closer to
+ the crosshair than the opponent (see LC_DEG)."""
     ctx = _DuelCtx(demo, window_s, aim_deg)
     d = demo.deaths
     if not len(d) or "attacker_steamid" not in d.columns:
@@ -291,8 +296,6 @@ def build_duels(
         & d["user_steamid"].isin(demo.names)
         & (d["attacker_steamid"] != d["user_steamid"])
     ]
-    # duels are gun fights: knife / grenade / zeus / world kills have no shots to
-    # analyse (the overview K/D still counts them)
     if "weapon" in d.columns and len(d):
         d = d[d["weapon"].map(is_gun)]
     out = []
@@ -300,7 +303,6 @@ def build_duels(
         k, v, t = r.attacker_steamid, r.user_steamid, int(r.tick)
         if demo.teams.get(k) == demo.teams.get(v):
             continue
-        # a demo without the round counter still has the windows
         rd = round_of_tick(getattr(demo, "round_windows", None) or {}, t)
         if rd is None:
             rd = _safe_int(getattr(r, "total_rounds_played", 0)) + 1
@@ -310,7 +312,7 @@ def build_duels(
 
 def duels_for(duels: pd.DataFrame, me: str, side: str | None = None) -> pd.DataFrame:
     """Duels from one player's perspective (kills and deaths). `side` keeps the rounds
-    the player spent on it: a raw duel has both sides, so apply_filters cannot."""
+ the player spent on it: a raw duel has both sides, so apply_filters cannot."""
     parts = []
     for role, mine, opp in (
         ("kill", "killer", "victim"),
@@ -330,8 +332,6 @@ def duels_for(duels: pd.DataFrame, me: str, side: str | None = None) -> pd.DataF
                     "opponent": df[opp],
                     "weapon": df["weapon"],
                     "weapon_class": df["weapon_class"],
-                    # what the OPPONENT fought this duel with: the killer's gun is
-                    # `weapon`; the victim's is inferred from his window shots
                     "opp_weapon": (
                         df["victim_weapon"] if mine == "killer" else df["weapon"]
                     ),

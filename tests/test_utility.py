@@ -22,7 +22,6 @@ def test_nade_frames_keep_played_rounds_and_kinds():
         }
     )
     nd = nade_throws(fires, WINDOWS)
-    # the rifle is no grenade; the HE between the rounds is dropped
     assert list(nd["kind"]) == ["flash", "molotov", "decoy"]
     assert list(nd["round"]) == [1, 1, 2]
 
@@ -36,7 +35,6 @@ def test_nade_frames_keep_played_rounds_and_kinds():
         }
     )
     uh = util_damage(hurts, WINDOWS)
-    # self damage and the gun hit left out; the fire is "fire"
     assert list(zip(uh["attacker"], uh["victim"], uh["kind"], uh["dmg"], strict=True)) == [
         ("A", "X", "he", 40), ("B", "A", "fire", 8)
     ]
@@ -54,12 +52,10 @@ def test_nade_frames_keep_played_rounds_and_kinds():
         WINDOWS,
     )
     assert list(bl["dur"]) == [2.0] and list(bl["entity"]) == [7]
-    # an old parser without attacker_steamid: no blinds rather than wrong ones
     assert not len(blind_rows(pd.DataFrame({"tick": [1], "user_steamid": ["X"], "blind_duration": [1.0]}), WINDOWS))
 
 
 def test_held_at_death_reads_the_inventory_a_tick_before():
-    # steamids as the parser gives them: deaths fixed already, the tick rows raw floats
     deaths = pd.DataFrame({"tick": [500, 2500], "user_steamid": ["111", "222"]})
     lookup = {111.0: ["111"], 222.0: ["222"]}
 
@@ -126,7 +122,7 @@ def _demo(held="default"):
         [
             (60, 1, "A", "X", 40.0, "he"),
             (60, 1, "A", "B", 10.0, "he"),     # team damage
-            (2070, 2, "X", "A", 20.0, "fire"),  # X is CT now, A is T: enemy
+            (2070, 2, "X", "A", 20.0, "fire"),
         ],
         columns=["tick", "round", "attacker", "victim", "dmg", "kind"],
     )
@@ -174,13 +170,10 @@ def test_utility_table_rules():
 def test_utility_table_follows_side_filter_and_unknown_held():
     ct = utility_table(_demo(), core.Filters(side="CT"))
     a, x = _row(ct, "A"), _row(ct, "X")
-    # A was CT in round 1 only, X in round 2 only
     assert (a["rounds"], a["thrown"], a["enemies_flashed"], a["flash_assists"], a["he_dmg"]) == (1, 2, 1, 1, 40.0)
     assert (x["rounds"], x["thrown"], x["molotov"], x["fire_dmg"]) == (1, 1, 1, 20.0)
-    # the held inventory unknown (old parser): NaN, not "nothing left"
     nh = utility_table(_demo(held=None))
     assert nh[["deaths_held", "unused", "unused_value"]].isna().all().all()
-    # a demo parsed before the utility frames: empty, the page says so
     d = _demo()
     d.nades = None
     assert not core.utility_known(d) and not len(utility_table(d))
@@ -194,7 +187,7 @@ def test_utility_tab_draws_both_teams():
     extra["tick"], extra["weapon"] = 105, "weapon_flashbang"
     ev["weapon_fire"] = pd.concat([fires, extra], ignore_index=True)
     at = ad.open_demo(m, "utility.dem", me=S1)
-    ad.goto(at, "utility")
+    ad.goto_tab(at, "utility")
     assert not at.exception, ad.err_of(at)
     keys = [k for k in ad.RAWS if k.startswith("ut_grid_")]
     assert sorted(keys) == ["ut_grid_CT", "ut_grid_T"], keys
@@ -202,17 +195,16 @@ def test_utility_tab_draws_both_teams():
     assert {"u_thrown", "u_ef", "u_unused"} <= set(rows)
     allp = np.concatenate([np.asarray(ad.RAWS[k]["u_flash"]) for k in keys])
     assert allp.sum() == 1, "the one flashbang thrown in round 1"
-    # the shooting numbers keep ignoring the grenade
-    ad.goto(at, "overview")
+    ad.goto_tab(at, "overview")
     assert sum(ad.RAWS["ov_all"]["shots"]) == 6
 
 
 def test_utility_tab_has_only_rounds_and_side_filters():
     """Grenades are no gun numbers: the weapon and distance filters are neither drawn
-    nor applied on the Utility tab, and its Reset leaves them to the other tabs."""
+ nor applied on the Utility tab, and its Reset leaves them to the other tabs."""
     at = ad.open_demo(make_match_sides(), "utility_flt.dem", me=S1)
     ad.set_chips(at, "flt_weapons", ["ak47"])
-    ad.goto(at, "utility")
+    ad.goto_tab(at, "utility")
     assert not at.exception, ad.err_of(at)
     for kind, k in (("pills", "flt_preset"), ("segmented_control", "flt_side")):
         assert ad.widget(at, kind, k) is not None, f"{k} in the bar"
@@ -223,5 +215,5 @@ def test_utility_tab_has_only_rounds_and_side_filters():
     ad.act(at, "reset", lambda: at.button(key="flt_reset").click().run())
     assert ad.ss_get(at, "flt_side") == "all"
     assert ad.ss_get(at, "flt_weapons") == ["ak47"], "the other tabs keep their weapon pick"
-    ad.goto(at, "overview")
+    ad.goto_tab(at, "overview")
     assert ad.widget(at, "selectbox", "flt_dist") is not None

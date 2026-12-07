@@ -27,11 +27,8 @@ def benchmarks_path() -> str:
     return os.path.join(data_dir(), "benchmarks.json")
 
 
-# bump when an entry changes meaning: the file rewrites itself with the new
-# defaults (the user's own copy is kept - only missing keys fill in)
 BENCH_VERSION = 1
 
-# [excellent, ok, weak] from each metric's good direction
 DEFAULTS: dict[str, dict] = {
     # ---- aim
     "aim_err_deg": {"best": "low", "bands": [1.5, 3.0, 6.0]},
@@ -62,9 +59,9 @@ DEFAULTS: dict[str, dict] = {
 
 def read_benchmarks() -> dict:
     """The benchmark bands: the user's file where it exists, the defaults where
-    it does not. A broken or partial file never breaks the app: the defaults
-    fill the gaps, and an unreadable file is rewritten on the next Dashboard
-    run."""
+ it does not. A broken or partial file never breaks the app: the defaults
+ fill the gaps, and an unreadable file is rewritten on the next Dashboard
+ run."""
     got = read_json(benchmarks_path())
     if not got or not isinstance(got.get("metrics"), dict):
         got = {}
@@ -87,7 +84,7 @@ def read_benchmarks() -> dict:
 
 def write_benchmarks(d: dict) -> bool:
     """(Re)write benchmarks.json; a failure only notes the log - the app runs
-    on the defaults."""
+ on the defaults."""
     if not write_json(benchmarks_path(), d):
         log_note("benchmarks", "benchmarks.json write failed")
         return False

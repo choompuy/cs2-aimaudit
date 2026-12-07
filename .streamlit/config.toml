@@ -9,7 +9,7 @@ textColor = "#f2f1f7"
 borderColor = "#34313f"
 baseRadius = "0.25rem"
 font = "Inter"
-chartCategoricalColors = ["#e8507f", "#7c4fd0", "#56b4e9", "#4fd1b0", "#e6c34a", "#8899aa"]
+chartCategoricalColors = ["#56b4e9", "#4fd1b0", "#e6c34a", "#ef8a4c", "#8899aa", "#7c4fd0"]
 paddingTop = "1.5rem"
 paddingBottom = "2rem"
 
