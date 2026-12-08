@@ -1,13 +1,18 @@
-"""Value formatters shared by the pages; configure() sets the translator once per run."""
+"""Value formatters shared by the pages; configure() sets the translator once per run.
+
+The number rules and the display-name dictionaries live in ui/fmt.py:
+this module keeps the run-configured helpers (the translator, the player-name
+map) and routes map/weapon names through the single dictionaries, so 'de_dust2'
+and 'Dust2' can never diverge between pages again."""
 
 import unicodedata
 
 import pandas as pd
 
-# Glyphs many times wider than a letter (the Bismillah ligature is ~10 letters on
-# its own); a nickname of them would stretch every table, plate and tooltip.
+from ui import fmt as _fmt
+
 _WIDE = {0xFDFD: 11, 0xFDFA: 6, 0xFDFB: 6}
-NAME_UNITS = 32  # a Steam name is at most 32 chars: a plain Latin one never clips
+NAME_UNITS = 32
 
 
 def _units(ch: str) -> int:
@@ -21,7 +26,7 @@ def _units(ch: str) -> int:
 
 def short_name(name, limit: int = NAME_UNITS) -> str:
     """A player name for display: at most `limit` letter-widths (an ellipsis past
-    that) and at most two stacked combining marks per letter (zalgo)."""
+ that) and at most two stacked combining marks per letter (zalgo)."""
     out: list[str] = []
     used = marks = 0
     for ch in str(name):
@@ -72,9 +77,10 @@ def num(v, nd: int = 1) -> str:
 
 
 def map_name(name: str | None) -> str:
-    """'de_mirage' -> 'Mirage'; unknown names stay as they are."""
-    if not name:
-        return ""
-    if name.startswith("de_"):
-        return name[3:].replace("_", " ").title()
-    return name
+    """'de_dust2' -> 'Dust2' - one spelling everywhere (ui.fmt.map_display)."""
+    return _fmt.map_display(name)
+
+
+def weapon_name(w) -> str:
+    """'Ak47' -> 'AK-47' - the kill-feed name (ui.fmt.weapon_name)."""
+    return _fmt.weapon_name(w)

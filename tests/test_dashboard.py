@@ -31,7 +31,6 @@ def test_matchstats_v2(demo):
     stats = _stats_of_entry(entry)
     assert stats["version"] == core.matchstats.STATS_VERSION
     assert stats["me_sid"] == S1 and stats["me_name"] == "Alpha"
-    # raw counts, so cross-match aggregates stay weighted
     assert stats["shots"] == 3 and stats["hits"] == 1
     assert stats["hs_kills"] == 1 and stats["open_attempts"] == 1
     # the per-side blocks
@@ -41,12 +40,9 @@ def test_matchstats_v2(demo):
     # the per-weapon block
     w = stats["weapons"]["ak47"]
     assert (w["shots"], w["hits"], w["kills"], w["deaths"], w["hs_kills"]) == (3, 1, 1, 0, 1)
-    # the duel rows: one kill duel, marked as the round's opening duel
     d = stats["duels"]
     assert len(d) == 1 and d[0]["res"] == "kill" and d[0]["op"] is True
     assert d[0]["w"] == "ak47" and d[0]["s"] == "T" and d[0]["hs"] is True
-    # v3: the round facts (one kill in round 1, alive in both rounds) and the
-    # counter-strafe counts (S1's 256 u/s shot is the one not stopped)
     assert stats["mk"] == [1, 1, 0, 0, 0, 0] and stats["kast_rounds"] == 2
     assert stats["died_rounds"] == 0 and stats["assists"] == 0
     assert (stats["speed_shots"], stats["still_shots"]) == (3, 2)
@@ -78,10 +74,9 @@ def _mk_stats(i, map_, result, kills, deaths, hs, open_wins=1, open_attempts=2,
               sides=None, weapons=None, duels=None):
     return {
         "version": 3, "map": map_, "rounds": 24, "score": [13, 11],
-        # v3: the round facts (mk sums to the 24 rounds; 18 + i kills are not
-        # matched to them on purpose - the rating reads the counts as given)
         "kast_rounds": 18, "died_rounds": 12, "rounds_won": 13, "assists": 4,
         "flash_assists": 1, "speed_shots": 160, "still_shots": 120,
+        "kast_k": 10, "kast_a": 5, "kast_s": 12, "kast_t": 3,
         "mk": [6, 10, 5, 2, 1, 0], "clutches": _CLUTCH,
         "result": result, "kills": kills, "deaths": deaths,
         "kd": kills / max(1, deaths), "adr": 70.0 + i, "hs_pct": hs,
@@ -166,12 +161,9 @@ def test_one_match():
     v = agg.apply_view(frames)
     s = agg.summarize(v)
     assert s["n"] == 1 and s["n_prev"] == 0
-    # weighted K/D = 18 / 16 (the single match's raw counts)
     assert s["cur"]["kd"] == pytest.approx(18 / 16)
     assert s["cur"]["win_rate"] == 0.0  # match 0 is a loss
     assert np.isnan(s["prev"]["kd"])
-    # one match: every map / window candidate stays grey (a weapon with enough
-    # duels may still earn a verdict - its n is the duel count, not the match count)
     ins = agg.insights(v, s)
     assert ins and all(i["low"] for i in ins if i["kind"] != "weapon")
 
@@ -182,16 +174,13 @@ def test_side_filter():
     s_all = agg.summarize(v_all)
     v_ct = agg.apply_view(frames, side="CT")
     s_ct = agg.summarize(v_ct)
-    # the side pick rewrites the metric columns with the CT block
     tot_kills_ct = sum(int(x) for x in v_ct.matches["kills"])
     assert tot_kills_ct == sum(
         e_k // 2 for e_k in (18, 19, 20, 21)
     )
     assert s_ct["cur"]["kd"] < s_all["cur"]["kd"]  # CT halves are weaker here
-    # the duels follow the side filter too
     assert set(v_ct.duels["s"]) == {"CT"}
     assert set(v_all.duels["s"]) <= {"CT", "T"}
-    # the by-side split works without the side filter
     sides = agg.by_side(v_all)
     assert set(sides["side"]) == {"CT", "T"}
     assert int(sides.loc[sides["side"] == "CT", "kills"].iloc[0]) == tot_kills_ct
@@ -202,14 +191,12 @@ def test_window_delta():
     v = agg.apply_view(frames, last_n=5)
     s = agg.summarize(v)
     assert s["n"] == 5 and s["n_prev"] == 5
-    # the previous window is the 5 matches right before the current 5
     prev_kills = sum(18 + i for i in range(5))
     cur_kills = sum(23 + i for i in range(5))
     prev_deaths = sum(16 - i for i in range(5))
     cur_deaths = sum(11 - i for i in range(5))
     assert s["cur"]["kd"] == pytest.approx(cur_kills / cur_deaths)
     assert s["prev"]["kd"] == pytest.approx(prev_kills / prev_deaths)
-    # no period cut: no previous window, no deltas
     s_all = agg.summarize(agg.apply_view(frames))
     assert s_all["n_prev"] == 0
 
@@ -219,14 +206,12 @@ def test_trend_and_distribution():
     v = agg.apply_view(frames)
     tr = agg.trend(v, "kd", 5)
     assert len(tr) == 12 and tr["value"].iloc[0] == pytest.approx(18 / 16)
-    # the rolling mean of a growing series is between the first and last value
     assert tr["value"].iloc[0] <= tr["roll"].iloc[-1] <= tr["value"].iloc[-1]
     # the corridor covers the values
     assert (tr["lo"] <= tr["value"]).all() and (tr["hi"] >= tr["value"]).all()
     d = agg.distribution(v, "err")
     assert d["n"] == 12 * 6
     assert d["p25"] <= d["median"] <= d["p75"]
-    # per-duel medians over the view, not a mean of per-match percents
     assert d["median"] == pytest.approx(float(np.median([2.0 + j * 0.2 for j in range(6)] * 12)))
 
 
@@ -242,7 +227,6 @@ def test_breakdowns():
     ak = weapons[weapons["weapon"] == "ak47"].iloc[0]
     assert int(ak["duels"]) == sum(18 + i for i in range(4)) + sum(16 - i for i in range(4))
     bands = agg.by_band(v)
-    # synthetic distances 300..1300 -> close and mid bands
     assert set(bands["band"]) <= {"close", "mid", "long"}
     types = agg.by_duel_type(v)
     assert set(types["type"]) == {"opening", "other", "trades"}
@@ -259,12 +243,10 @@ def test_insights_rules():
     assert ins, "a 6-vs-6 window on 12 matches has trends"
     trend = next(i for i in ins if i["kind"] == "trend")
     assert trend["kw"]["n"] == 6 and trend["kw"]["n_prev"] == 6
-    assert trend["good"] in (True, False) and trend["hint"].startswith("dash_hint_")
-    # a small window (2 matches) is below MIN_WINDOW_MATCHES: grey, no verdict
+    assert trend["good"] in (True, False) and trend["hint"].startswith("dhint_")
     small = agg.insights(agg.apply_view(frames, last_n=2), agg.summarize(
         agg.apply_view(frames, last_n=2)))
     assert all(i["low"] for i in small if i["kind"] == "trend")
-    # the breakdown verdicts respect their own thresholds
     entries, frames = _frames_of(4)
     v4 = agg.apply_view(frames)
     ins4 = agg.insights(v4, agg.summarize(v4))
@@ -279,7 +261,6 @@ def test_best_worst():
     entries, frames = _frames_of(8)
     v = agg.apply_view(frames)
     bw = agg.best_worst(v)
-    # the synthetic deagle is strictly worse than ak47 (1 kill / 2 deaths per match)
     assert bw["weapon"][0]["label"] == "ak47" and bw["weapon"][1]["label"] == "deagle"
     assert bw["weapon"][1]["n"] == 8 * 3
     # one candidate only: no "worst"
@@ -313,17 +294,14 @@ def test_round_level_metrics():
     assert list(cl["att"]) == [6, 3, 0, 0, 3] and list(cl["won"]) == [3, 0, 0, 0, 0]
     mkb = agg.multikills(v)
     assert mkb["rounds"] == 72 and mkb["k"] == {1: 30, 2: 15, 3: 6, 4: 3, 5: 0}
-    # the per-match trend of the rating matches the formula per match
     tr = agg.trend(v, "rating", 1)
     assert tr["value"].iloc[0] == pytest.approx(_rating10(18, 12, 24, [6, 10, 5, 2, 1, 0]))
-    # per side: the side blocks' own counts
     sides = agg.by_side(v).set_index("side")
     assert sides.loc["CT", "round_win"] == pytest.approx(100 * 8 / 12)
     assert sides.loc["T", "clutch_att"] == 12
     assert sides.loc["CT", "rating"] == pytest.approx(
         _rating10(sum((18 + i) // 2 for i in range(3)), 18, 36, [9, 15, 9, 3, 0, 0])
     )
-    # the side filter carries the round facts too
     s_ct = agg.summarize(agg.apply_view(frames, side="CT"))
     assert s_ct["cur"]["kast"] == pytest.approx(100 * 27 / 36)
     # the maps' halves
@@ -332,7 +310,7 @@ def test_round_level_metrics():
 
 
 def test_form_and_records():
-    entries, frames = _frames_of(7)  # results: L W W L W W L (i % 3 == 0 -> loss)
+    entries, frames = _frames_of(7)
     v = agg.apply_view(frames)
     f = agg.form(v, n=5)
     assert [x["result"] for x in f["last"]] == ["win", "loss", "win", "win", "loss"]
@@ -347,7 +325,7 @@ def test_form_and_records():
 
 def test_round_facts_rules():
     """core.roundstats on a hand-made 5-round match: KAST (kill / assist / survive /
-    trade), the 0-5 kill rounds, a won 1v1 clutch and the rounds won."""
+ trade), the 0-5 kill rounds, a won 1v1 clutch and the rounds won."""
     import pandas as pd
 
     from core.roundstats import players_facts, round_facts
@@ -358,11 +336,11 @@ def test_round_facts_rules():
     def kill(r, t, k, v_, a=None):
         rows.append((r, r * 10_000 + t, k, v_, a))
 
-    kill(1, 100, me, x)          # r1: a kill, then the 1v1 after B and C fall, won
+    kill(1, 100, me, x)
     kill(1, 200, y, b)
     kill(1, 300, y, c)
     kill(1, 400, me, y)
-    kill(2, 100, x, me)          # r2: died, traded by B 1 s later
+    kill(2, 100, x, me)
     kill(2, 164, b, x)
     kill(3, 100, b, x, a=me)     # r3: an assist, then died untraded
     kill(3, 150, y, me)
@@ -400,7 +378,6 @@ def test_round_facts_rules():
     assert f["clutches"]["1"] == [1, 1] and f["clutches"]["2"] == [0, 0]
     assert f["assists"] == 1 and f["rounds_won"] == 3
     assert f["sides"]["CT"]["kast_rounds"] == 4 and f["sides"]["T"]["rounds"] == 0
-    # a round filter (keep) counts only its rounds; every player from one shared pass
     g = round_facts(_Demo(), me, winners, keep=lambda r, _s: r >= 3)
     assert g["rounds"] == 3 and g["kast_rounds"] == 2 and g["mk"] == [2, 0, 1, 0, 0, 0]
     both = players_facts(_Demo(), [me, b], winners)
@@ -409,25 +386,22 @@ def test_round_facts_rules():
 
 def test_overview_scoreboard_columns(demo, shots, duels):
     """player_summary carries the scoreboard's round columns for every player (the
-    Overview table): Rating 1.0, KAST, ADR, assists, 2K+ rounds, clutches - and they
-    follow the Side filter like the K/D."""
+ Overview table): Rating 1.0, KAST, ADR, assists, 2K+ rounds, clutches - and they
+ follow the Side filter like the K/D."""
     from core.roundstats import rating1
 
     sm = core.player_summary(demo, duels, shots, 40).set_index("sid")
     for col in ("rating", "kast", "adr", "assists", "mk_multi", "clutch_won", "clutch_att"):
         assert col in sm.columns, col
     me = sm.loc[S1]
-    # S1: one kill in round 1, alive in both rounds (as test_matchstats_v2)
     assert me["rounds"] == 2 and me["kast"] == 100.0 and me["assists"] == 0
     assert me["rating"] == round(rating1(1, 0, 2, [1, 0, 0, 0, 0]), 2)
     assert me["adr"] >= 0
-    # S1 plays T in both rounds: the CT filter leaves no rounds
     ct = core.player_summary(demo, duels, shots, 40, f=core.Filters(side="CT"))
     ct_me = ct.set_index("sid").loc[S1]
     assert ct_me["rounds"] == 0 and np.isnan(ct_me["rating"]) and np.isnan(ct_me["kast"])
     t_me = core.player_summary(demo, duels, shots, 40, f=core.Filters(side="T"))
     assert t_me.set_index("sid").loc[S1, "rounds"] == 2
-    # the cache's compute skips the per-round pass for the others
     lean = core.player_summary(demo, duels, shots, 40, facts=False)
     assert "rating" not in lean.columns
 
@@ -518,35 +492,34 @@ def test_dashboard_page_renders():
     _prime(demos)
     at = _dash_at([(d, f) for d, f in demos])
     assert not at.exception, ad.err_of(at)
-    # the frames cover all three matches of the saved player
     v = ad.ss_get(at, "dsh_view")
     assert v is not None and len(v.matches) == 3
-    # the summary tiles drew (K/D of 3x "kills 4, deaths 0" matches)
     import i18n
 
     t_en = i18n.make_t("en")
-    labels = [m.label for m in at.metric]
-    assert t_en("m_kd") in labels, labels
-    assert t_en("dash_win_rate") in labels and t_en("dash_matches") in labels
-    # the recent matches are the app's own grid (never st.dataframe), newest first
-    assert not at.dataframe, "the Dashboard draws no st.dataframe"
+    page_html = "\n".join(str(h.value) for h in at.html)
+    page_caps = "\n".join(str(c.value) for c in at.caption)
+    assert t_en("m_err") in page_html, "the aim-error tile is in the html grid"
+    assert t_en("dc_key_metrics") in page_caps, "the key-metrics grid is labelled"
+    assert t_en("dc_score_aim") in page_html and t_en("dc_score_utility") in page_html
+    assert not at.dataframe, "the Overview page draws no st.dataframe"
     assert len(ad.RAWS["dsh_recent"]["demo_id"]) == 3
     assert ad.GRIDS["dsh_recent"].columns[0] == t_en("col_mmap")
-    # the breakdown card draws one table at a time, the maps first
-    assert "dsh_tbl_map" in ad.GRIDS and len(ad.GRIDS["dsh_tbl_map"])
     assert ad.widget(at, "download_button", "dsh_csv") is not None
-    # the player line shows the display name
     texts = [str(m.value) for m in at.markdown] + [str(c.value) for c in at.caption]
+    texts += [str(h.value) for h in at.html]
     assert any("Alpha" in x for x in texts), texts[:5]
 
 
 def test_dashboard_side_filter_updates_everything():
     demos = [(ad.make_match([r for r in range(1, 13)]), "side_a.dem")]
-    _prime(demos)
-    at = _dash_at(demos)
+    for demo, fname in demos:
+        _stats_of_entry(store.get_demo(ad.register_demo(demo, fname)))
+    at = ad.fresh_at()
+    store.write_accounts({"steam_id64": S1, "display_name": "Alpha"})
+    ad.goto(at, "dashboard")
     v0 = ad.ss_get(at, "dsh_view")
     assert len(v0.matches) == 1
-    # S1 is T in rounds 1-12 of this fake: the CT pick leaves nothing
     ad.pick(at, "segmented_control", "dsh_side", "CT")
     v1 = ad.ss_get(at, "dsh_view")
     assert not len(v1.matches), "the side filter cut the only match (S1 played T)"
@@ -577,12 +550,11 @@ def test_dashboard_queue_recomputes_pending():
     store.write_accounts({"steam_id64": S1})
     ad.run_page(at, "dashboard")
     assert not at.exception, ad.err_of(at)
-    # no cached summary yet: the pending entry went to the queue
     q = ad.ss_get(at, "dsh_queue")
     assert q is not None
     q.wait(60)
     assert q.counts()["done"] == 1
-    at.run()  # a rerun picks up the fresh cache (the fingerprint changed)
+    at.run()
     v = ad.ss_get(at, "dsh_view")
     assert v is not None and len(v.matches) == 1
 
@@ -605,15 +577,34 @@ def test_dashboard_empty_library():
     at = ad.fresh_at()
     ad.goto(at, "dashboard")
     assert not at.exception, ad.err_of(at)
-    # no identity and no library: the manual SteamID64 input
     assert ad.widget(at, "text_input", "dsh_sid") is not None
 
 
+def test_dashboard_tabs_render():
+    """Every one of the eight analysis PAGES draws on the fake library without
+ errors (the tabs are pages in the sidebar nav now: shooting / duels / ...
+ have their own url_path)."""
+    demos = [
+        (ad.make_match([1, 2, 3, 4, 5, 6]), "tabs_a.dem"),
+        (ad.make_match([1, 2, 3, 4, 5, 6, 7, 8]), "tabs_b.dem"),
+    ]
+    _prime(demos)
+    at = _dash_at(demos)
+    for page in ("dashboard", "shooting", "duels", "utility",
+                 "impact", "maps", "progress"):
+        ad.goto(at, page)
+        assert not at.exception, f"{page}: {ad.err_of(at)}"
+        assert ad.ss_get(at, "page") == page, page
+
+
 def test_dashboard_breakdown_switch():
-    """The breakdown switch swaps the table; every breakdown draws without errors."""
+    """The breakdown switch (on the Duels page) swaps the table; every breakdown
+ draws without errors."""
     demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "brk_a.dem")]
     _prime(demos)
     at = _dash_at(demos)
+    ad.goto(at, "duels")
+    assert not at.exception, ad.err_of(at)
     for which in ("side", "weapon", "band", "type", "map"):
         ad.pick(at, "segmented_control", "dsh_break", which)
         assert not at.exception, ad.err_of(at)
@@ -625,8 +616,6 @@ def test_dashboard_recent_row_opens_match():
     demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "open_a.dem")]
     _prime(demos)
     at = _dash_at(demos)
-    # AppTest cannot click inside the grid component: hand the row over the way its
-    # callback does (the clicked row's demo id into dsh_open_id)
     at.session_state["dsh_open_id"] = ad.RAWS["dsh_recent"]["demo_id"][0]
     at.run()
     assert not at.exception, ad.err_of(at)
@@ -636,9 +625,9 @@ def test_dashboard_recent_row_opens_match():
 
 def test_overview_ordered_by_rating():
     """The Overview's rows come best Rating first (the table's unsorted order), with
-    a Rating bar; the team names stay after the first player by name."""
+ a Rating bar; the team names stay after the first player by name."""
     at = ad.open_demo(make_match(), "ov_rating.dem", me=S1)
-    ad.goto(at, "overview")
+    ad.goto_tab(at, "overview")
     r = [x for x in ad.RAWS["ov_all"]["rating"] if not np.isnan(x)]
     assert r and r == sorted(r, reverse=True)
     from ui import schema

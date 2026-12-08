@@ -15,33 +15,44 @@ import nativedialog
 import state
 import store
 import ui.format
+import ui.layout
 from ui.loading import Loading
 from context import _status, get_demo, get_duels, get_hurts, get_shots
 
 # ------------------------------------------------------------- navigation
 
-# this run's st.Page registry, filled by navigation()
 _PAGES: dict[str, "st.Page"] = {}
 
+# and links, never from the nav.
+NAV_SECTIONS = (
+    ("nav_sec_overview", ("dashboard", "matches")),
+    ("nav_sec_analysis", ("shooting", "duels", "utility", "impact", "maps", "progress")),
+    ("nav_sec_system", ("settings", "guide")),
+)
 NAV_ICONS = {
     "dashboard": ":material/dashboard:",
     "matches": ":material/sports_esports:",
+    "shooting": ":material/gps_fixed:",
+    "duels": ":material/swords:",
+    "utility": ":material/local_fire_department:",
+    "impact": ":material/bolt:",
+    "maps": ":material/map:",
+    "progress": ":material/trending_up:",
     "settings": ":material/settings:",
     "guide": ":material/menu_book:",
 }
 
-# the analysis sliders of the Settings page
 ANALYSIS_DEFAULTS = {"thr": 40, "window_s": 3.0, "safe_dist": 500, "strict_dist": 1500}
 
 
 def apply_match_url() -> None:
     """?m=<demo id> opens a match only on the session's FIRST run (a shared link or a
-    reload, which is a new session). Afterwards the session is the truth: a page switch
-    (the rail's st.page_link) empties the server's copy of the URL but not the address
-    bar, so the next click would send the old ?m back and reopen the previous match.
-    No ?m at all (a rail click, Back) means the list - except a cross-page handover
-    (go_match_page), which carries its demo id in the session because the page switch
-    clears the URL."""
+ reload, which is a new session). Afterwards the session is the truth: a page switch
+ (the rail's st.page_link) empties the server's copy of the URL but not the address
+ bar, so the next click would send the old ?m back and reopen the previous match.
+ No ?m at all (a rail click, Back) means the list - except a cross-page handover
+ (go_match_page), which carries its demo id in the session because the page switch
+ clears the URL."""
     m = st.query_params.get("m", "")
     first = not st.session_state.get("_url_match_done")
     st.session_state["_url_match_done"] = True
@@ -52,7 +63,6 @@ def apply_match_url() -> None:
         state.MATCH.pop()
         return
     if not first:
-        # a stale address bar never reopens a match; sync_nav_url() rewrites it
         return
     if re.fullmatch(r"[0-9a-f]{16}", m) and store.get_demo(m) is not None:
         state.MATCH.set(m)
@@ -61,21 +71,19 @@ def apply_match_url() -> None:
         if tab in state.MATCH_TABS:
             state.MATCH_TAB.set(tab)
     else:
-        del st.query_params["m"]  # a dead link must not come back
+        del st.query_params["m"]
         state.MATCH.pop()
 
 
 def sync_nav_url() -> None:
     """Keep `?m=&tab` in step with the session (bookmark / share / reload).
-    The page is the URL path; other pages keep the URL clean."""
+ The page is the URL path; other pages keep the URL clean."""
     want: dict[str, str] = {}
     if state.PAGE.get() == "matches" and state.MATCH.get():
         want["m"] = state.MATCH.get()
         if state.MATCH_TAB.get() != "overview":
             want["tab"] = state.MATCH_TAB.get()
     if "m" not in want and st.session_state.get("_url_has_m"):
-        # the address bar may still show ?m (a page switch only cleared the server's
-        # copy): clear() always messages the browser, then the other params go back
         rest = {k: st.query_params.get_all(k) for k in st.query_params if k not in ("m", "tab")}
         st.query_params.clear()
         if rest:
@@ -86,8 +94,6 @@ def sync_nav_url() -> None:
         elif k in want and st.query_params.get(k) != want[k]:
             st.query_params[k] = want[k]
     st.session_state["_url_has_m"] = "m" in want
-    # the cross-page handover (go_match_page) lives until a run completes: a rerun
-    # mid-run (the demo's fresh load) skips this sync, and ?m only exists once it ran
     st.session_state.pop("_pending_match", None)
 
 
@@ -100,7 +106,7 @@ def go_page(page: str) -> None:
 
 def go_match(demo_id: str, tab: str = "overview") -> None:
     """The one way to open a match: a list row, a fresh download. Sets the
-    registry keys and the shareable ?m=; the caller reruns."""
+ registry keys and the shareable ?m=; the caller reruns."""
     state.MATCH.set(demo_id)
     state.DEMO_ID.set(demo_id)
     state.MATCH_TAB.set(tab)
@@ -109,42 +115,44 @@ def go_match(demo_id: str, tab: str = "overview") -> None:
 
 def go_match_page(demo_id: str, tab: str = "overview") -> None:
     """Open a match from ANOTHER page (the Dashboard's table): go_match plus the page
-    switch, all in one callback. The id also goes into the session as a handover:
-    the page switch empties the URL, and apply_match_url drops an open match when
-    it finds no ?m there."""
+ switch, all in one callback. The id also goes into the session as a handover:
+ the page switch empties the URL, and apply_match_url drops an open match when
+ it finds no ?m there."""
     go_match(demo_id, tab)
     st.session_state["_pending_match"] = demo_id
     st.switch_page(_PAGES["matches"])
 
 
 def navigation(ctx, page_fns: dict) -> "st.navigation":
-    """Register the pages (hidden: the rail is our own st.page_link list) and fill the run
-    context; the returned object's .run() draws the active page."""
+    """Register the pages in the SIDEBAR (st.navigation position="sidebar",
+ sectioned per NAV_SECTIONS - Streamlit 1.67 supports both) and fill the run
+ context; the returned object's .run() draws the active page."""
     t = i18n.make_t(state.LANG.get() or next(iter(i18n.LANGS)))
     context.set_t(t)
-    pages = []
+    pages = {}
     for pid in state.NAV_PAGES:
-        page = st.Page(
+        pages[pid] = st.Page(
             lambda fn=page_fns[pid]: fn(ctx),
             title=t(f"nav_{pid}"),
             icon=NAV_ICONS[pid],
             url_path=pid,
             default=(pid == "matches"),
         )
-        _PAGES[pid] = page
-        pages.append(page)
-    pg = st.navigation(pages, position="hidden")
+        _PAGES[pid] = pages[pid]
+    sections = {
+        t(sec): [pages[pid] for pid in ids if pid in pages]
+        for sec, ids in NAV_SECTIONS
+    }
+    pg = st.navigation(sections, position="sidebar")
     state.PAGE.set(next(pid for pid, page in _PAGES.items() if page is pg))
     with st.sidebar:
-        for pid in state.NAV_PAGES:
-            st.page_link(_PAGES[pid], label=t(f"nav_{pid}"), icon=NAV_ICONS[pid])
-        st.divider()
         st.selectbox(
             t("language"),
             list(i18n.LANGS),
             format_func=lambda k: i18n.LANGS[k],
             key="lang",
         )
+        ui.layout.inject_density()  # compact spacing, the only mode
     strict_dist = max(
         st.session_state.get("strict_dist", ANALYSIS_DEFAULTS["strict_dist"]),
         st.session_state.get("safe_dist", ANALYSIS_DEFAULTS["safe_dist"]) + 100,
@@ -160,7 +168,7 @@ def navigation(ctx, page_fns: dict) -> "st.navigation":
 
 def match_shell(ctx) -> None:
     """The match view header: back, "map · score", the meta line and the tabs. It renders
-    before the demo loads; context_bar() adds the demo info and the player to its rows."""
+ before the demo loads; context_bar() adds the demo info and the player to its rows."""
     t = ctx.t
     ctx.back_row = st.container(
         horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
@@ -179,9 +187,8 @@ def match_shell(ctx) -> None:
     ctx.tabs_row = st.container(
         horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
     )
-    # not st.tabs: it executes EVERY tab body on every rerun, and code must be able to
     # switch the tab
-    state.MATCH_TAB.set(state.MATCH_TAB.get())  # no pick yet means the default tab
+    state.MATCH_TAB.set(state.MATCH_TAB.get())
     with ctx.tabs_row:
         ctx.tab = st.segmented_control(
             t("nav_pages"),
@@ -198,14 +205,12 @@ def _match_title(ctx) -> None:
     """"map · score", the result and the meta line."""
     t = ctx.t
     entry = store.get_demo(state.MATCH.get())
-    # the same merge the Matches table shows
     row = core.build_rows([], [entry], stats_of=core.matchstats.cached_stats)[0]
     title = [ui.format.map_name(row.map_name) or entry.get("name") or t("mt_title")]
     if row.score:
         title.append(f"{row.score[0]}:{row.score[1]}")
     with ctx.title_slot.container(horizontal=True, vertical_alignment="center"):
         st.header(" · ".join(title), anchor=False, width="content")
-        # colour never stands alone: the badge has its label
         res_color = {"win": "green", "loss": "red", "tie": "gray"}.get(row.result or "")
         if res_color:
             st.badge(t(f"mt_result_{row.result}"), color=res_color)
@@ -240,7 +245,7 @@ def match_stats(ctx) -> None:
 
 def _remember_me(me_sid: str) -> None:
     """Save the picked identity globally: the accounts' SteamID64 - every
-    match resolves on its own from now on, and the Settings field follows."""
+ match resolves on its own from now on, and the Settings field follows."""
     accounts = store.read_accounts()
     accounts["steam_id64"] = me_sid
     accounts.setdefault("version", 1)
@@ -283,7 +288,7 @@ def _ask_who(t, demo, entry: dict) -> None:
 
 def _set_me(demo_id: str, me_sid: str, remember: bool) -> None:
     """The ask card's answer: save the identity and follow it with the
-    player selectbox, so the analysis below opens on the same player."""
+ player selectbox, so the analysis below opens on the same player."""
     if remember:
         _remember_me(me_sid)
     else:
@@ -296,7 +301,6 @@ def _change_me(demo_id: str, me_sid: str, remember: bool) -> None:
     entry = store.get_demo(demo_id) or {}
     if remember:
         _remember_me(me_sid)
-        # a stale per-match pick must not keep winning over the new global
         store.update_meta(demo_id, me_sid=None)
     else:
         store.update_meta(demo_id, me_sid=me_sid)
@@ -307,7 +311,7 @@ def _change_me(demo_id: str, me_sid: str, remember: bool) -> None:
 # ----------------------------------------------------- library actions
 def confirm_delete(did: str) -> None:
     """Remove a demo from the library; an open match that pointed at it
-    closes back to the Matches list."""
+ closes back to the Matches list."""
     freed = store.delete_demo(did)
     for key in (state.DEMO_ID, state.DEMO_LOADED, state.MATCH):
         if key.get() == did:
@@ -324,7 +328,7 @@ def _confirm_clear() -> None:
 
 def _danger_zone(t, entries: list[dict]) -> None:
     """Delete every demo at once (Library and storage); the browser asks first (the
-    confirm guard, views/matches.py)."""
+ confirm guard, views/matches.py)."""
     if not entries:
         return
     with st.container(border=True, key="lib_danger"):
@@ -363,12 +367,11 @@ def locate_demo(t, did: str) -> None:
             state.PICK_ERR.set(str(e))
             return
         if state.DEMO_LOADED.get() == did:
-            st.session_state.pop(state.DEMO_LOADED)  # load it again from the new place
+            st.session_state.pop(state.DEMO_LOADED)
 
 
 # file, date, map, size, kind, buttons
 _LIB_COLS = [5, 2, 2, 2, 2, 3]
-# more demos than this: the list scrolls inside its own box
 _LIB_SCROLL_AT = 6
 
 
@@ -391,8 +394,8 @@ def _entry_date(e: dict) -> str:
 
 def _lib_entry_row(t, e: dict) -> None:
     """One library entry as a table row: name (the path under a linked one), map, size,
-    kind, and the remove / delete buttons its mode allows (a linked demo only drops the
-    list entry)."""
+ kind, and the remove / delete buttons its mode allows (a linked demo only drops the
+ list entry)."""
     c1, c0, c2, c3, c4, c5 = st.columns(_LIB_COLS, vertical_alignment="center")
     warn = ":orange[:material/warning:] " if e["status"] == "missing" else ""
     c1.markdown(f"{warn}**{e['name']}**")
@@ -408,7 +411,6 @@ def _lib_entry_row(t, e: dict) -> None:
     )
     with c5.container(horizontal=True, gap="small", horizontal_alignment="right"):
         if e["mode"] == "link":
-            # a linked demo: only the list entry goes, the user's file stays
             if e["status"] == "missing":
                 st.button(
                     t("lib_locate"),
@@ -515,7 +517,7 @@ def library_panel(t, entries: list[dict]) -> None:
 
 def _missing_demo_card(t, entry: dict) -> None:
     """A linked demo whose file is gone: a clear card with the three
-    ways out (locate it, drop the entry, back to the list), not a crash."""
+ ways out (locate it, drop the entry, back to the list), not a crash."""
     with st.container(border=True):
         st.error(t("lib_missing", path=entry["path"]))
         m1, m2, m3 = st.columns(3)
@@ -543,7 +545,7 @@ def _missing_demo_card(t, entry: dict) -> None:
 
 def _load_or_stop(t, path: str, mtime: float, fresh_load: bool):
     """get_demo with a loading status (only while this file is not loaded yet); st.stop()s
-    on failure."""
+ on failure."""
     status = Loading(t("loading"), 0.02) if fresh_load else None
     _status["box"] = status
     try:
@@ -587,7 +589,7 @@ def open_demo(ctx) -> None:
     by_id = {e["id"]: e for e in lib}
     _loaded_id = state.DEMO_LOADED.get()
     entry = by_id.get(state.DEMO_ID.get())
-    if entry is None:  # the demo left the library since the list was drawn
+    if entry is None:
         state.leave_match()
         st.rerun()
     if entry["status"] == "missing":
@@ -613,10 +615,8 @@ def open_demo(ctx) -> None:
         tickrate=int(demo.tickrate),
         players=[str(n) for n in demo.players["name"]],
     )
-    # the demo is now loaded: remember it and fold the "Change demo" panel
     state.DEMO_LOADED.set(entry["id"])
     if fresh_load:
-        # replace the loading state with the compact header right away
         st.rerun()
 
     # -------------------------------------------------------------- metrics
@@ -655,13 +655,12 @@ def _demo_info(ctx) -> None:
 
 def _delete_here(t, entry: dict) -> None:
     """Delete the open demo (a linked one: only its library entry); the browser asks
-    first (the confirm guard). The page goes back to the Matches list."""
+ first (the confirm guard). The page goes back to the Matches list."""
     did = entry["id"]
     link = entry.get("mode") == "link"
     with st.container(key="md_del_box"):
         st.button(
             t("lib_remove" if link else "md_delete"),
-            # rm_ / del_: the guard's question for a linked / a copied demo
             key="rm_match" if link else "del_match",
             on_click=confirm_delete, args=(did,),
             help=t("lib_remove_help" if link else "lib_delete_help"),
@@ -693,7 +692,6 @@ def _player_row(ctx, saved: dict, demo: core.Demo, t) -> None:
         _n=demo.players["name"].astype(str).str.lower()
     ).sort_values(["team", "_n"])
     me_opts = plist["sid"].tolist()
-    # preselect the remembered player (and drop a stale pick from another demo)
     if state.ME.get() not in me_opts:
         last = saved.get("last_player")
         state.ME.set(last if last in me_opts else me_opts[0])
@@ -713,7 +711,6 @@ def _player_row(ctx, saved: dict, demo: core.Demo, t) -> None:
         me = st.selectbox(
             t("player"),
             me_opts,
-            # the sides in order (T→CT): the starting team alone reads wrong on
             # the second half
             format_func=lambda s: f"{name_of.get(s, s)} ({'→'.join(demo.side_history(s))})",
             key="me",
@@ -722,7 +719,6 @@ def _player_row(ctx, saved: dict, demo: core.Demo, t) -> None:
             width=240,
         )
         for delta, key, shortcut in ((-1, "me_prev", "Up"), (1, "me_next", "Down")):
-            # no label of its own: Streamlit draws the shortcut's arrow
             st.button(
                 "",
                 key=key,

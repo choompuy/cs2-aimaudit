@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 EN, RU = i18n.STR["en"], i18n.STR["ru"]
 CONFIG = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
 
-# the app's own modules: {dotted name: path}
 MODULES = {
     p.relative_to(ROOT).with_suffix("").as_posix().replace("/", ".").removesuffix(".__init__"): p
     for pattern in ("*.py", "core/*.py", "ui/*.py", "theme/*.py", "views/*.py", "sources/*.py", "store/*.py")
@@ -47,24 +46,26 @@ def test_used_keys_exist():
     assert not USED_KEYS - set(EN)
 
 
-# strings that are the same in both languages
 SAME_IN_RU = {
     "col_adr", "col_hs", "col_kast", "col_mk_multi", "col_u_he", "ut_kind_he", "dash_kast", "dash_rec_adr", "dash_rec_kast",
     "dash_res_u", "dash_sid_label", "first_none", "k_BACK",
     "k_FORWARD", "k_LEFT", "k_RIGHT", "kind_faceit", "none_val", "m_k2", "m_k3", "m_k4",
     "rr_pt_hp", "rr_pt_money", "rr_u_s", "weapon_none",
+    "dc_dyaw", "dc_dpitch", "dc_part_kast", "side_ct", "side_t",
 }
 
 
 def test_ru_is_translated():
     assert not set(RU) - set(EN), "keys unknown to en"
-    # weapon names may be left out: i18n falls back to English
     assert not {k for k in set(EN) - set(RU) if not k.startswith("weapon_")}, "missing in ru"
     assert not {k for k in RU if RU[k] == EN[k]} - SAME_IN_RU, "still English in ru"
 
 
 def test_no_dead_keys():
     literals = set(re.findall(r"""["']([a-z_0-9]{3,})["']""", APP_CODE))
+    for m in re.finditer(r'(?:label|help)\s*=\s*"([a-z_0-9]+)"',
+                         (ROOT / "ui" / "tables.toml").read_text(encoding="utf-8")):
+        literals.add(m.group(1))
     prefixes = set(re.findall(r"""\bt\(f["']([a-z_0-9]+_)""", APP_CODE))
     prefixes |= set(re.findall(r"""\bt\(["']([a-z_0-9]+_)["']\s*\+""", APP_CODE))
     prefixes |= {"col_", "weapon_"}  # ui/schema.py, ui/icons.py
@@ -101,7 +102,7 @@ def test_formatting(lang):
 def test_navigation_labels():
     for key in [f"nav_{p}" for p in state.NAV_PAGES] + [f"tab_{p}" for p in state.MATCH_TABS]:
         assert key in EN and key in RU
-    assert not set(state.NAV_PAGES) & set(state.MATCH_TABS)
+    assert not set(f"nav_{p}" for p in state.NAV_PAGES) - set(EN)
 
 
 def test_core_attrs_exist():
@@ -117,8 +118,6 @@ def test_no_telemetry():
 
 
 def test_start_bat():
-    # Streamlit asks for an email on the very first launch and waits for
-    # Enter: an empty credentials.toml skips the prompt
     assert b"credentials.toml" in BAT and b"email = " in BAT
     assert b"\n" not in BAT.replace(b"\r\n", b""), "cmd.exe may mis-parse LF endings"
     assert b"fetch_radars.py --if-missing" in BAT and b"AIMAUDIT_NO_RADARS" in BAT

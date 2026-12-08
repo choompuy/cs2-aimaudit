@@ -110,12 +110,12 @@ surface-selected = "pink-strong" # selected row highlight
 side-ct = "ct-400"               # CT on the 2D replay (markers, names, marks)
 side-t = "t-400"                 # T on the 2D replay
 context = "grey-400"             # context series: misses, baselines, thresholds
-chart-1 = "accent"               # categorical palette leads with the brand pair
-chart-2 = "opponent"
-chart-3 = "blue-400"
-chart-4 = "teal-400"
-chart-5 = "yellow-400"
-chart-6 = "grey-400"
+chart-1 = "blue-400"              # the default data series: neutral blue, never the pink accent
+chart-2 = "teal-400"
+chart-3 = "yellow-400"
+chart-4 = "orange-400"
+chart-5 = "grey-400"
+chart-6 = "violet-500"
 # the grenade kinds (Utility tab): flash bright, smoke cool, HE green like its body,
 # fire hot, decoy context; always with the kind's name or count next to it
 nade-flash = "yellow-400"
