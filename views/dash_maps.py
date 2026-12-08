@@ -101,7 +101,7 @@ def _compare(t, d) -> None:
         )
         fig.update_xaxes(title_text=t("dash_win_rate"), range=[-8, 108])
         fig.update_yaxes(title_text="ADR")
-        dc.render_chart(fig, "dsh_map_compare", height=380)
+        dc.render_chart(fig, "dsh_map_compare", height=320)
 
 
 def _detail(t, d) -> None:

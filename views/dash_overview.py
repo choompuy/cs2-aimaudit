@@ -7,6 +7,7 @@ records."""
 
 from __future__ import annotations
 
+import html
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -211,7 +212,7 @@ def _open_all_maps() -> None:
 
 
 def _map_performance(t, d) -> None:
-    """Responsive map cards with benchmark-coloured Rating and win rate."""
+    """Compact map summary: one shared header and dense, aligned rows."""
     with ul.card():
         with st.container(horizontal=True, vertical_alignment="center"):
             st.markdown(f"**:material/map: {t('dash_map_performance')}**")
@@ -223,32 +224,49 @@ def _map_performance(t, d) -> None:
             st.caption(t("dash_map_no_data"))
             return
         maps = maps.sort_values("n", ascending=False).head(6)
-        with ul.grid(min(2, len(maps)), ul.W_SMALL):
-            for row in maps.itertuples(index=False):
-                raw = str(row.map) if pd.notna(row.map) else ""
-                label = (map_name(raw) or raw) if raw else "—"
-                n = int(row.n) if pd.notna(row.n) else 0
-                rating = ufmt.fmt_ratio(row.rating) if pd.notna(row.rating) else "—"
-                wr = ufmt.fmt_pct(row.win_rate, 0) if pd.notna(row.win_rate) else "—"
-                with ul.card():
-                    with st.container(horizontal=True, vertical_alignment="center"):
-                        st.markdown(f"**{label}**")
-                        st.space("stretch")
-                        st.caption(t("dash_w_matches", n=ufmt.fmt_int(n)))
-                    metrics = st.columns(2, gap="small")
-                    with metrics[0]:
-                        st.metric(t("dash_rating"), rating)
-                        if n >= agg.MIN_N_MATCHES and pd.notna(row.rating):
-                            dc.show_grade(t, d.bench, "rating", row.rating)
-                    with metrics[1]:
-                        st.metric(t("dash_win_rate"), wr)
-                        if n >= agg.MIN_N_MATCHES and pd.notna(row.win_rate):
-                            dc.show_grade(t, d.bench, "win_rate", row.win_rate)
-                    st.button(
-                        t("dash_map_open", map=label), key=f"dsh_map_open_{raw}",
-                        on_click=_open_map_filter, args=(raw,), type="tertiary",
-                        width="stretch", disabled=not raw,
-                    )
+
+        # Labels are shared by every row; avoid repeating large st.metric
+        # blocks and nested bordered cards in this narrow dashboard column.
+        header = st.columns([1.15, 0.72, 0.72, 0.28], gap="small")
+        header[1].markdown(
+            f'<div class="aa-map-perf-label">{html.escape(t("dash_rating"))}</div>',
+            unsafe_allow_html=True,
+        )
+        header[2].markdown(
+            f'<div class="aa-map-perf-label">{html.escape(t("dash_win_rate"))}</div>',
+            unsafe_allow_html=True,
+        )
+        for index, row in enumerate(maps.itertuples(index=False)):
+            raw = str(row.map) if pd.notna(row.map) else ""
+            label = (map_name(raw) or raw) if raw else "—"
+            n = int(row.n) if pd.notna(row.n) else 0
+            rating = ufmt.fmt_ratio(row.rating) if pd.notna(row.rating) else "—"
+            wr = ufmt.fmt_pct(row.win_rate, 0) if pd.notna(row.win_rate) else "—"
+            cols = st.columns([1.15, 0.72, 0.72, 0.28], gap="small", vertical_alignment="center")
+            cols[0].markdown(
+                '<div class="aa-map-perf-name">' + html.escape(label) + '</div>'
+                + '<div class="aa-map-perf-count">'
+                + html.escape(t("dash_w_matches", n=ufmt.fmt_int(n))) + '</div>',
+                unsafe_allow_html=True,
+            )
+            rating_badge = dc.grade_badge(t, d.bench, "rating", row.rating) if n >= agg.MIN_N_MATCHES and pd.notna(row.rating) else ""
+            wr_badge = dc.grade_badge(t, d.bench, "win_rate", row.win_rate) if n >= agg.MIN_N_MATCHES and pd.notna(row.win_rate) else ""
+            cols[1].markdown(
+                '<div class="aa-map-perf-value">' + html.escape(rating) + '</div>' + rating_badge,
+                unsafe_allow_html=True,
+            )
+            cols[2].markdown(
+                '<div class="aa-map-perf-value">' + html.escape(wr) + '</div>' + wr_badge,
+                unsafe_allow_html=True,
+            )
+            with cols[3]:
+                st.button(
+                    "↗", key=f"dsh_map_open_{raw}", help=t("dash_map_open", map=label),
+                    on_click=_open_map_filter, args=(raw,), type="tertiary",
+                    width="content", disabled=not raw,
+                )
+            if index < len(maps) - 1:
+                st.markdown('<div class="aa-map-perf-divider"></div>', unsafe_allow_html=True)
 
 
 def _insight_card(t, d) -> None:

@@ -187,7 +187,7 @@ def _bias_scatter(t, d) -> None:
                     scaleanchor="x", scaleratio=1,
                     title_text=f"{t('dc_dpitch')}, ° ({t('dc_up_pos')})",
                 )
-                dc.render_chart(fig, "dsh_bias", height=440)
+                dc.render_chart(fig, "dsh_bias", height=360)
                 dc.card_footer(
                     t("dc_bias_outliers", n=n_out) if n_out else "",
                     t(
@@ -285,7 +285,8 @@ def _accuracy_block(t, d) -> None:
         100.0 * v.matches["hs_hits"].sum() / hits
         if "hs_hits" in v.matches and hits else np.nan
     )
-    with ul.grid(2):
+    cols = st.columns([2, 1], gap="medium")
+    with cols[0]:
         with ul.card():
             st.markdown(f"**{t('dc_acc_family')}**", help=t("m_acc_help"))
             rows = []
@@ -310,6 +311,7 @@ def _accuracy_block(t, d) -> None:
                     )
                 fig = dc.forest_figure(t, rows)
                 dc.render_chart(fig, "dsh_acc_family", height=36 * len(rows) + 90)
+    with cols[1]:
         ucards.kpi_grid(
             [
                 {

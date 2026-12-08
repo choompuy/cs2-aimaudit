@@ -421,3 +421,37 @@ textarea:focus-visible,
   line-height: 1.5;
   font-weight: 650;
 }
+
+/* Compact Dashboard map-performance rows. */
+.aa-map-perf-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  padding-bottom: 3px;
+}
+.aa-map-perf-name {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.aa-map-perf-count {
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.2;
+  margin-top: 3px;
+}
+.aa-map-perf-value {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 3px;
+}
+.aa-map-perf-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 5px 0;
+}

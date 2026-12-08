@@ -244,6 +244,12 @@ def test_graphite_palette_and_metric_semantics():
     }
 
 
+def test_overview_key_tiles_respect_requested_groups():
+    source = (ROOT / "views" / "dash_overview.py").read_text(encoding="utf-8")
+    assert "selected = set(groups) if groups else None" in source
+    assert "if selected is not None and label not in selected:" in source
+
+
 def test_movement_is_part_of_shooting_not_a_separate_page():
     assert "movement" not in state.NAV_PAGES
     assert '"movement": _dash_page("movement")' not in (ROOT / "app.py").read_text(encoding="utf-8")
