@@ -2,8 +2,8 @@
 (Aim / Utility / Impact 0-100, transparently built from benchmarks.json), the
 12-tile key-metric grid with the adaptive deltas, the WHAT-TO-TRAIN block
 (focus of the week + 2-4 insight cards), the why-I-lose-duels 100% bar, the
-profile radar, the strengths / weaknesses card, the form and the recent
-matches."""
+profile radar, the strengths / weaknesses card, the form and personal
+records."""
 
 from __future__ import annotations
 
@@ -13,26 +13,27 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import core.aggregate as agg
+import shell
 import ui.layout as ul
+import theme
 from ui import cards as ucards
 from ui import fmt as ufmt
-from ui import schema
-from ui.charts import PAL, alpha
+from ui.charts import PAL, alpha, style_figure
 from ui.format import map_name
 from views import dash_common as dc
 
 _KEY_GROUPS = (
+    ("dash_g_overall", (
+        ("rating", "rating"), ("kd", "kd"), ("adr", "adr"), ("kast", "kast_pct"),
+    )),
     ("dash_g_aim", (
         ("aim_err", "aim_err_deg"), ("first_acc", "first_acc_pct"),
         ("accuracy", "accuracy_pct"), ("onhead", "onhead_pct"),
-        ("hs_pct", None),
+        ("hs_pct", "hs_kills_pct"),
     )),
     ("dash_g_impact", (
         ("open_win_pct", "open_wr_pct"), ("traded_pct", "traded_pct"),
-        ("clutch_pct", None), ("kpr", None),
-    )),
-    ("dash_g_overall", (
-        ("kd", None), ("adr", None), ("rating", None),
+        ("clutch_pct", "clutch_pct"), ("kpr", "kpr"),
     )),
 )
 
@@ -65,6 +66,7 @@ def _headline(t, d) -> None:
     if pd.notna(r2):
         parts.append(t("dc_rating2", v=ufmt.fmt_ratio(r2)))
     st.caption(" · ".join(parts), help=t("dc_rating2_help"))
+    dc.show_grade(t, d.bench, "win_rate", cur.get("win_rate"))
 
 
 def _score_row(t, d) -> None:
@@ -102,7 +104,7 @@ def _score_row(t, d) -> None:
             )
 
 
-def _key_tiles(t, d) -> None:
+def _key_tiles(t, d, groups=None, *, show_note: bool = True) -> None:
     """The key-metric grid: 12 tiles in three groups (Aim / Impact / Общее),
  each with its unit, its adaptive delta (the last W matches against the
  W before them - never a missing delta at 8 matches) and its sparkline."""
@@ -114,13 +116,139 @@ def _key_tiles(t, d) -> None:
             [
                 dc.kpi_dict(
                     t, mid, s["cur"].get(mid), delta=delta.get(mid),
-                    spark=d.sparks.get(mid),
+                    spark=d.sparks.get(mid), spark_dates=d.spark_dates.get(mid),
                     bench_key=bk or "", bench=d.bench,
                 )
                 for mid, bk in tiles
             ]
         )
-    st.caption(dc.delta_note(t, s) + " · " + t("dc_bench_editable"))
+    if show_note:
+        st.caption(dc.delta_note(t, s) + " · " + t("dc_bench_editable"))
+
+
+def _performance_trend(t, d) -> None:
+    """Four-metric chronological trend; index mode normalizes each series to its own median."""
+    with ul.card():
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.markdown(f"**{t('dash_performance_trend')}**")
+            st.space("stretch")
+            st.segmented_control(
+                t("dash_trend_mode"), ["index", "single"],
+                format_func=lambda value: t(f"dash_trend_{value}"),
+                key="dsh_overview_trend_mode", label_visibility="collapsed",
+                default="index", width="content",
+            )
+            mode = st.session_state.get("dsh_overview_trend_mode", "index")
+            metric = None
+            if mode == "single":
+                mids = ("rating", "kd", "adr", "kast")
+                metric = st.selectbox(
+                    t("dash_trend_metric"), mids,
+                    format_func=lambda mid: t(agg.METRICS[mid]["label"]),
+                    key="dsh_overview_trend_metric", label_visibility="collapsed",
+                    width=150,
+                )
+        mids = (metric,) if metric else ("rating", "kd", "adr", "kast")
+        fig = go.Figure()
+        added = 0
+        for mid in mids:
+            tr = agg.trend(d.v, mid, 1)
+            if not len(tr) or tr["value"].dropna().empty:
+                continue
+            values = pd.to_numeric(tr["value"], errors="coerce")
+            median = float(values.median())
+            if mode == "index":
+                if not np.isfinite(median) or median == 0:
+                    continue
+                plotted = values / median * 100.0
+            else:
+                plotted = values
+            color = theme.METRIC_COLOR.get(mid, theme.tok("primary"))
+            spec = agg.METRICS[mid]
+            custom = [
+                [
+                    pd.to_datetime(row.date).strftime("%d.%m.%y")
+                    if pd.notna(row.date) else "—",
+                    (map_name(str(row.map)) or str(row.map)) if pd.notna(row.map) else "—",
+                    str(row.result or "—"),
+                    spec["fmt"].format(float(row.value)) + spec["unit"]
+                    if pd.notna(row.value) else "—",
+                ]
+                for row in tr.itertuples(index=False)
+            ]
+            fig.add_trace(go.Scatter(
+                x=tr["i"], y=plotted, mode="lines+markers", name=t(spec["label"]),
+                line=dict(color=color, width=2), marker=dict(size=5, color=color),
+                customdata=custom,
+                hovertemplate=(
+                    "%{customdata[0]} · %{customdata[1]} · %{customdata[2]}<br>"
+                    + t(spec["label"]) + ": %{customdata[3]}<extra></extra>"
+                ),
+            ))
+            added += 1
+        if not added:
+            st.caption(t("dash_trend_empty"))
+            return
+        style_figure(
+            fig, height=300, legend=(mode == "index"),
+            y_title=t("dash_trend_index_axis") if mode == "index" else t(agg.METRICS[metric]["label"]),
+            x_title=t("dash_trend_x"),
+        )
+        if mode == "index":
+            fig.add_hline(y=100, line=dict(color=theme.tok("text-muted"), dash="dot", width=1))
+        fig.update_xaxes(dtick=1 if len(d.v.matches) <= 20 else None)
+        dc.render_chart(fig, "dsh_overview_performance", height=300)
+
+
+def _open_map_filter(map_id: str) -> None:
+    st.session_state["dsh_maps"] = [map_id]
+    shell.go_page("maps")
+
+
+def _open_all_maps() -> None:
+    st.session_state["dsh_maps"] = []
+    shell.go_page("maps")
+
+
+def _map_performance(t, d) -> None:
+    """Responsive map cards with benchmark-coloured Rating and win rate."""
+    with ul.card():
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"**:material/map: {t('dash_map_performance')}**")
+            st.space("stretch")
+            st.button(t("dash_map_view_all"), key="dsh_map_view_all", type="tertiary",
+                      on_click=_open_all_maps, width="content")
+        maps = agg.by_map(d.v)
+        if not len(maps):
+            st.caption(t("dash_map_no_data"))
+            return
+        maps = maps.sort_values("n", ascending=False).head(6)
+        with ul.grid(min(2, len(maps)), ul.W_SMALL):
+            for row in maps.itertuples(index=False):
+                raw = str(row.map) if pd.notna(row.map) else ""
+                label = (map_name(raw) or raw) if raw else "—"
+                n = int(row.n) if pd.notna(row.n) else 0
+                rating = ufmt.fmt_ratio(row.rating) if pd.notna(row.rating) else "—"
+                wr = ufmt.fmt_pct(row.win_rate, 0) if pd.notna(row.win_rate) else "—"
+                with ul.card():
+                    with st.container(horizontal=True, vertical_alignment="center"):
+                        st.markdown(f"**{label}**")
+                        st.space("stretch")
+                        st.caption(t("dash_w_matches", n=ufmt.fmt_int(n)))
+                    metrics = st.columns(2, gap="small")
+                    with metrics[0]:
+                        st.metric(t("dash_rating"), rating)
+                        if n >= agg.MIN_N_MATCHES and pd.notna(row.rating):
+                            dc.show_grade(t, d.bench, "rating", row.rating)
+                    with metrics[1]:
+                        st.metric(t("dash_win_rate"), wr)
+                        if n >= agg.MIN_N_MATCHES and pd.notna(row.win_rate):
+                            dc.show_grade(t, d.bench, "win_rate", row.win_rate)
+                    st.button(
+                        t("dash_map_open", map=label), key=f"dsh_map_open_{raw}",
+                        on_click=_open_map_filter, args=(raw,), type="tertiary",
+                        width="stretch", disabled=not raw,
+                    )
 
 
 def _insight_card(t, d) -> None:
@@ -206,18 +334,10 @@ def _kw(t, kw: dict) -> dict:
             out[k] = m["fmt"].format(float(v)) + m["unit"]
         elif k == "delta" and m is not None and pd.notna(v):
             out[k] = dc.fmt_delta(str(mid), v)
-        elif k in ("rate", "zone", "swr", "mwr") and pd.notna(v):
+        elif k == "rate" and pd.notna(v):
             out[k] = ufmt.fmt_pct(v, 1)
-        elif k in ("hs", "fa") and pd.notna(v):
-            out[k] = ufmt.fmt_pct(v, 0)
-        elif k in ("err", "val") and pd.notna(v):
-            out[k] = ufmt.fmt_deg(v)
-        elif k in ("pp", "d") and pd.notna(v):
-            out[k] = ufmt.fmt_signed(float(v), 1)
-        elif k in ("n", "n_prev", "d") and isinstance(v, int):
+        elif k in ("n", "n_prev") and isinstance(v, int):
             out[k] = ufmt.fmt_int(v)
-        elif k == "v" and pd.notna(v):
-            out[k] = ufmt.fmt_money(v)
         else:
             out[k] = v
     return out
@@ -377,66 +497,21 @@ def _records_card(t, d) -> None:
         ucards.kpi_grid(rows)
 
 
-def _recent(t, d) -> None:
-    """The recent matches (the app's grid; a row click opens that match)."""
-    v = d.v
-    with ul.card():
-        st.markdown(f"**:material/history: {t('dash_recent')}**")
-        rows = v.matches.iloc[::-1].reset_index(drop=True)  # newest first
-        rating = agg._rating_rows(rows)
-        kast = [
-            100.0 * k / r if pd.notna(k) and pd.notna(r) and r > 0 else None
-            for k, r in zip(rows["kast_rounds"], rows["rounds"], strict=True)
-        ]
-
-        def _i(x) -> str:
-            return "—" if pd.isna(x) else f"{int(x)}"
-
-        dates = pd.to_datetime(rows["played_at"])
-        ids = [str(x) for x in rows["demo_id"]]
-
-        def _score(sc, r) -> str:
-            a, b = (sc[0], sc[1]) if sc else (0, 0)
-            return f"{a}:{b} · {t(f'mt_result_{r}')}" if r else "—"
-
-        cells = {
-            "mmap": [map_name(m) or m or "—" for m in rows["map"]],
-            "mdate": [dt.strftime("%d.%m.%y %H:%M") for dt in dates],
-            "date_sort": [-dt.timestamp() for dt in dates],
-            "mscore": [_score(sc, r) for sc, r in zip(rows["score"], rows["result"], strict=True)],
-            "result_raw": [str(r or "") for r in rows["result"]],
-            "kda": [
-                f"{_i(k)} / {_i(dd)} / {_i(a)}"
-                for k, dd, a in zip(
-                    rows["kills"], rows["deaths"], rows["assists"], strict=True
-                )
-            ],
-            "kda_sort": [None if pd.isna(x) else float(x) for x in rows["kills"]],
-            "rating": [None if pd.isna(x) else float(x) for x in rating],
-            "adr": [None if pd.isna(x) else float(x) for x in rows["adr"]],
-            "kast": [None if x is None else float(x) for x in kast],
-            "hs_kills": [None if pd.isna(x) else float(x) for x in rows["hs_pct"]],
-            "aim_err": [None if pd.isna(x) else float(x) for x in rows["aim_err"]],
-            "duration": [None if pd.isna(x) else float(x) for x in rows["duration"]],
-            "demo_id": ids,
-        }
-
-        def _open(i: int) -> None:
-            if 0 <= int(i) < len(ids):
-                st.session_state["dsh_open_id"] = ids[int(i)]
-
-        schema.table("dash_recent", cells, key="dsh_recent", on_click=_open, row_keys=ids)
-        st.caption(t("dash_recent_note"))
-
 
 def render(d) -> None:
     """Draw the Overview page."""
     t = d.t
     _headline(t, d)
-    _score_row(t, d)
     st.caption(f"**:material/key: {t('dc_key_metrics')}**")
-    _key_tiles(t, d)
+    _key_tiles(t, d, ("dash_g_overall",), show_note=False)
+    cols = st.columns([2, 1], gap="medium")
+    with cols[0]:
+        _performance_trend(t, d)
+    with cols[1]:
+        _map_performance(t, d)
+    _score_row(t, d)
     _insight_card(t, d)
+    _key_tiles(t, d, ("dash_g_aim", "dash_g_impact"))
     with ul.grid(2):
         _why_lose(t, d)
         _radar_card(t, d)
@@ -444,4 +519,3 @@ def render(d) -> None:
         _bw_card(t, d)
         _form_card(t, d)
     _records_card(t, d)
-    _recent(t, d)

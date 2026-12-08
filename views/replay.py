@@ -61,10 +61,11 @@ def _replay_colors() -> dict:
         "bad": PAL["bad"],
         "warn": theme.tok("warning"),
         "bg": theme.tok("bg-app"),
-        "grid": theme.tok("border-subtle"),
+        "grid": theme.tok("text-secondary"),
         "text": theme.tok("text-primary"),
         "text2": theme.tok("text-secondary"),
         "acc": theme.tok("accent"),
+        "bomb": theme.tok("text-primary"),
     }
 
 

@@ -262,3 +262,162 @@ body {
 .aa-nade-he { background: var(--nade-he); }
 .aa-nade-molotov { background: var(--nade-molotov); }
 .aa-nade-decoy { background: var(--nade-decoy); }
+
+/* ---- graphite product shell ------------------------------------------------ */
+:root {
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-testid="stSidebar"] {
+  width: 230px !important;
+  min-width: 230px !important;
+  border-right: 1px solid var(--border-subtle);
+}
+
+[data-testid="stMainBlockContainer"] {
+  max-width: none;
+  padding-top: 1.75rem;
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] > div {
+  border-radius: var(--radius-lg);
+  border-color: var(--border-subtle);
+  background: var(--surface-1);
+}
+
+[data-testid="stVerticalBlockBorderWrapper"] > div:hover {
+  border-color: var(--border-strong);
+}
+
+[data-testid="stButton"] button,
+[data-testid="stDownloadButton"] button,
+[data-testid="stPopover"] button {
+  min-height: 40px;
+  border-radius: var(--radius-md);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+[data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input,
+[data-testid="stSelectbox"] [data-baseweb="select"],
+[data-testid="stMultiSelect"] [data-baseweb="select"],
+[data-testid="stDateInput"] input {
+  border-radius: var(--radius-md);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[role="combobox"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: 2px;
+}
+
+[data-testid="stMetricValue"],
+[data-testid="stDataFrame"],
+[data-testid="stTable"],
+[data-testid="stPlotlyChart"] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-testid="stTabs"] [role="tab"] {
+  min-height: 42px;
+}
+[data-testid="stBadge"] { border-radius: var(--radius-sm); }
+
+[data-testid="stPlotlyChart"] {
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  [data-testid="stMainBlockContainer"] {
+    padding: 1rem 0.75rem 2rem;
+  }
+  [data-testid="stVerticalBlockBorderWrapper"] > div {
+    border-radius: 12px;
+  }
+  [data-testid="stButton"] button,
+  [data-testid="stDownloadButton"] button,
+  [data-testid="stPopover"] button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+.aa-map-row {
+  display: grid;
+  width: 100%;
+  flex: 1;
+  grid-template-columns: 34px minmax(0, 1fr) auto auto 28px;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.aa-map-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--primary);
+  background: var(--tint-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.aa-map-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.aa-map-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.aa-map-stat b { font-size: 13px; font-weight: 600; }
+.aa-map-stat small, .aa-map-count { color: var(--text-muted); font-size: 11px; }
+@media (max-width: 768px) {
+  .aa-map-row { grid-template-columns: 32px minmax(0, 1fr) auto auto 24px; gap: 6px; }
+}
+
+
+.aa-player-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--primary);
+  background: var(--tint-primary);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Plotly's SVG hover text uses browser font metrics to position its text
+   independently from the label background. Keep a stable system font so the
+   text and background share the same measured line box in Chromium. */
+.st-key-aa_hoverfit { display: none !important; }
+.js-plotly-plot .hoverlayer .hovertext text {
+  font-family: Arial, sans-serif !important;
+  font-variant-numeric: normal !important;
+}
+.aa-grade {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 650;
+}

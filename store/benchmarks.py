@@ -30,13 +30,20 @@ def benchmarks_path() -> str:
 BENCH_VERSION = 1
 
 DEFAULTS: dict[str, dict] = {
+    # ---- core performance (rough club-level reference bands)
+    "rating": {"best": "high", "bands": [1.20, 0.90, 0.60]},
+    "kd": {"best": "high", "bands": [1.40, 1.00, 0.70]},
+    "adr": {"best": "high", "bands": [90.0, 75.0, 60.0]},
+    "win_rate": {"best": "high", "bands": [60.0, 50.0, 40.0]},
+    "round_win": {"best": "high", "bands": [60.0, 50.0, 40.0]},
+    "kpr": {"best": "high", "bands": [0.85, 0.70, 0.55]},
     # ---- aim
     "aim_err_deg": {"best": "low", "bands": [1.5, 3.0, 6.0]},
     "onhead_pct": {"best": "high", "bands": [35.0, 25.0, 15.0]},
     "first_acc_pct": {"best": "high", "bands": [40.0, 25.0, 15.0]},
-    "accuracy_pct": {"best": "high", "bands": [30.0, 20.0, 12.0]},
+    "accuracy_pct": {"best": "high", "bands": [28.0, 18.0, 10.0]},
     "cs_pct": {"best": "high", "bands": [70.0, 50.0, 30.0]},
-    "hs_kills_pct": {"best": "high", "bands": [40.0, 25.0, 12.0]},
+    "hs_kills_pct": {"best": "high", "bands": [60.0, 40.0, 20.0]},
     # ---- utility
     "enemies_per_flash": {"best": "high", "bands": [1.2, 0.7, 0.3]},
     "blind_s_per_flash": {"best": "high", "bands": [2.2, 1.2, 0.5]},
@@ -47,7 +54,7 @@ DEFAULTS: dict[str, dict] = {
     # ---- impact
     "open_wr_pct": {"best": "high", "bands": [55.0, 45.0, 35.0]},
     "traded_pct": {"best": "high", "bands": [40.0, 25.0, 12.0]},
-    "kast_pct": {"best": "high", "bands": [78.0, 68.0, 55.0]},
+    "kast_pct": {"best": "high", "bands": [78.0, 70.0, 62.0]},
     "clutch_pct": {"best": "high", "bands": [45.0, 30.0, 15.0]},
     "open_attempts_per_round": {"best": "high", "bands": [0.25, 0.15, 0.07]},
     # ---- movement / discipline

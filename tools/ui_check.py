@@ -24,10 +24,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-WIDTHS = ((390, 844), (768, 1024), (1280, 800), (1920, 1080), (2560, 1440))
+WIDTHS = ((390, 844), (768, 1024), (1280, 800), (1600, 1000), (1920, 1080), (2560, 1440))
 PAGES = (
     ("", "dashboard"), ("shooting", "shooting"), ("duels", "duels"),
-    ("utility", "utility"), ("impact", "impact"),
+    ("movement", "movement"), ("utility", "utility"), ("impact", "impact"),
     ("maps", "maps"), ("progress", "progress"), ("matches", "matches"),
 )
 
@@ -64,7 +64,14 @@ def run(data_dir: str, out: Path, url_base: str) -> int:
         for w, h in WIDTHS:
             page = browser.new_page(viewport={"width": w, "height": h})
             console = []
+            external = []
             page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)
+            page.on(
+                "request",
+                lambda req: external.append(req.url)
+                if not req.url.startswith(("http://localhost", "http://127.0.0.1", "data:", "blob:"))
+                else None,
+            )
             for path, name in PAGES:
                 console.clear()
                 page.goto(f"{url_base}/{path}", wait_until="networkidle")
@@ -93,6 +100,9 @@ def run(data_dir: str, out: Path, url_base: str) -> int:
                     problems.append(f"{name} @ {w}px: a chart is {tall:.0%} of the viewport")
                 if console:
                     problems.append(f"{name} @ {w}px: console errors: {console[:2]}")
+                if external:
+                    problems.append(f"{name} @ {w}px: external requests: {external[:3]}")
+                    external.clear()
             page.close()
         browser.close()
     if problems:

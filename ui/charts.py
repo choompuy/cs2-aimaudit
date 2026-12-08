@@ -17,19 +17,20 @@ import plotly.io as pio
 import theme
 
 PAL = {
-    "you": theme.tok("info"),
-    "ctx": theme.tok("context"),
+    "you": theme.tok("primary"),
+    "ctx": theme.tok("text-muted"),
     "bad": theme.tok("negative"),
-    "good": theme.tok("info"),
+    "good": theme.tok("positive"),
     "win": theme.tok("positive"),
     "loss": theme.tok("negative"),
-    "kill": theme.tok("info"),
+    "kill": theme.tok("secondary"),
     "death": theme.tok("negative"),
-    "ct": theme.tok("side-ct"),
-    "t": theme.tok("side-t"),
-    "neutral": theme.tok("context"),
+    "ct": theme.tok("secondary"),
+    "t": theme.tok("quaternary"),
+    "neutral": theme.tok("text-muted"),
     "unclassified": theme.tok("text-muted"),
 }
+
 # for traces without a semantic role
 CHART_COLORS = theme.chart_colors()
 
@@ -66,7 +67,7 @@ def style_figure(
     fig.update_layout(
         template=PLOTLY_TEMPLATE,
         height=height,
-        margin=margin or dict(t=36 if legend else 12, r=12, l=8, b=8),
+        margin=margin or dict(t=30 if legend else 10, r=10, l=6, b=6),
         paper_bgcolor=theme.TRANSPARENT,
         plot_bgcolor=theme.TRANSPARENT,
         font=dict(
@@ -76,13 +77,19 @@ def style_figure(
         ),
         colorway=CHART_COLORS,
         hoverlabel=dict(
-            bgcolor=theme.tok("surface-3"),
+            bgcolor=theme.tok("surface-hover"),
             bordercolor=theme.tok("border-strong"),
-            font=dict(color=theme.tok("text-primary")),
+            align="left",
+            font=dict(
+                color=theme.tok("text-primary"), size=12,
+                family="Arial, sans-serif",
+            ),
         ),
+        hoverdistance=24,
+        spikedistance=-1,
         legend=dict(
             orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
-            font=dict(size=11), title_text="",
+            font=dict(size=11, color=theme.tok("text-secondary")), title_text="",
         ) if legend else None,
         showlegend=bool(legend),
     )
@@ -90,8 +97,9 @@ def style_figure(
         update_axis(
             automargin=True,
             gridcolor=theme.tok("chart-grid"),
-            zerolinecolor=theme.tok("chart-grid"),
-            tickfont=dict(color=theme.tok("chart-axis")),
+            zeroline=False,
+            showline=False,
+            tickfont=dict(color=theme.tok("chart-axis"), size=11),
         )
     if x_title is not None:
         fig.update_xaxes(title_text=x_title)

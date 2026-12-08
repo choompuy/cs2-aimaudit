@@ -1,143 +1,87 @@
-# ============================================================================
-# CS2-AimAudit — design tokens. The single source of truth for every colour,
-# radius, shadow, spacing and font size in the app. Charts, Styler tables,
-# HTML chips and .streamlit/config.toml all derive from this file.
-#
-# Layers
-#   [primitive.*]  raw named values; references are not allowed in here
-#   [semantic.*]   the design tokens; a value is either a primitive name
-#                  (resolved automatically) or a literal (#hex, 12px, 0.25rem)
-#   [themes.*]     per-theme overrides merged on top of [semantic]
-#
-# Active theme: the AIMAUDIT_THEME environment variable, default "violet".
-# [themes.violet] is empty on purpose — violet IS the set of defaults.
-#
-# How to change the palette: edit values here, then run
-#     python tools/sync_theme.py
-# and restart the app. sync_theme.py regenerates the [theme] section of
-# .streamlit/config.toml (native widgets); charts and tables read tokens
-# directly at import time.
-#
-# How to switch theme (the env var must be set for BOTH steps — native
-# widgets read config.toml, charts and chips read the tokens directly):
-#     AIMAUDIT_THEME=green python tools/sync_theme.py
-#     set AIMAUDIT_THEME=green   (then start.bat)
-#
-# Contrast: tests/test_static.py verifies WCAG AA (>= 4.5:1) for text-primary /
-# text-secondary on every surface and text-inverse on accent, in every theme.
-# ============================================================================
+# CS2 AimAudit design tokens. Change this file, then run python tools/sync_theme.py.
+# Base colours are primitives; alpha/lighten tokens are derived in theme/loader.py.
 
 [primitive]
-# --- violet-tinted dark neutrals (default theme surfaces)
-v950 = "#15141c"
-v900 = "#1d1b26"
-v850 = "#25232f"
-v800 = "#2e2b3a"
-v750 = "#34313f"
-v700 = "#413e50"
-# --- green-tinted near-black neutrals (green theme surfaces, refs 4-6)
-g950 = "#0c100e"
-g900 = "#131714"
-g850 = "#1a1f1c"
-g800 = "#222a26"
-g750 = "#2b352f"
-g700 = "#3a4a41"
-# --- text ramps (violet theme / green theme)
-ink-hi = "#f2f1f7"
-ink-mid = "#a7a4b5"
-ink-lo = "#6f6c80"
-mint-hi = "#eef3ef"
-mint-mid = "#9fada4"
-mint-lo = "#67736b"
-# --- brand roles
-pink-500 = "#e8507f"    # "you" accent, violet theme
-violet-500 = "#7c4fd0"  # "opponent", violet theme
-green-500 = "#3ddc84"   # "you" accent, green theme
-amber-500 = "#f0a950"   # "opponent", green theme
-# --- status / value tiers (colour-blind-safe hues, Okabe-Ito derived)
-teal-400 = "#4fd1b0"    # tier elite
-lime-400 = "#8fd16a"    # tier good
-yellow-400 = "#e6c34a"  # tier mid / warning
-orange-400 = "#ef8a4c"  # tier poor
-red-400 = "#e8625a"     # tier bad / loss
-win-400 = "#5fd0a0"     # result win / positive
-blue-400 = "#56b4e9"    # info / good-series
-grey-400 = "#8899aa"    # context series (misses, baselines, thresholds)
-# --- the two teams on the 2D replay (muted: there are many of them on a screen)
-ct-400 = "#70adec"
-t-400 = "#e8a757"
-# --- subtle team row tints (backgrounds, not text colours)
-tint-t = "#2a2118"
-tint-ct = "#182432"
-# --- accent-tinted backgrounds (~20-25% blend on surface)
-pink-soft = "#3d2535"
-pink-strong = "#4a2a40"
-violet-soft = "#2e2646"
-green-soft = "#1b3e2c"
-green-strong = "#234e36"
-amber-soft = "#3f3420"
+graphite-bg = "#101214"
+graphite-surface = "#191D21"
+graphite-surface-2 = "#20262B"
+graphite-surface-3 = "#282F35"
 
-# ---------------------------------------------------------------- semantic
-# Defaults = the violet theme. A value may name a primitive ("pink-500")
-# or another token ("accent"): aliases below keep the palette consistent —
-# chart-1 = "accent" means a new accent automatically leads the chart
-# palette too. chart-3..6 stay colour-blind-safe across themes.
+graphite-primary = "#F0F1ED"
+graphite-secondary = "#6FA8C9"
+graphite-tertiary = "#A78BC4"
+graphite-quaternary = "#D5A45F"
+
+graphite-positive = "#78AD8B"
+graphite-negative = "#D47777"
+
+graphite-text = "#E8EAE7"
+graphite-muted = "#929A9F"
 
 [semantic]
-bg-app = "v950"
-surface-1 = "v900"
-surface-2 = "v850"
-surface-3 = "v800"
-border-subtle = "v750"
-border-strong = "v700"
-text-primary = "ink-hi"
-text-secondary = "ink-mid"
-text-muted = "ink-lo"
-text-inverse = "v950"            # text on accent / status chips
-accent = "pink-500"              # "you"
-accent-soft = "pink-soft"        # accent-tinted background (hover, chips)
-opponent = "violet-500"          # "opponent"
-opponent-soft = "violet-soft"    # opponent-tinted background
-positive = "win-400"
-warning = "yellow-400"
-negative = "red-400"
-info = "blue-400"
+bg-app = "graphite-bg"
+surface-1 = "graphite-surface"
+surface-2 = "graphite-surface-2"
+surface-3 = "graphite-surface-3"
+surface-hover = "lighten:surface-1:0.04"
+border-subtle = "alpha:text-primary:0.08"
+border-strong = "alpha:text-primary:0.14"
+text-primary = "graphite-text"
+text-secondary = "graphite-muted"
+text-muted = "graphite-muted"
+text-inverse = "bg-app"
+primary = "graphite-primary"
+secondary = "graphite-secondary"
+tertiary = "graphite-tertiary"
+quaternary = "graphite-quaternary"
+accent = "primary"
+accent-soft = "tint-primary"
+opponent = "tertiary"
+opponent-soft = "tint-tertiary"
+positive = "graphite-positive"
+warning = "quaternary"
+negative = "graphite-negative"
+info = "secondary"
 result-win = "positive"
 result-loss = "negative"
-team-t = "tint-t"                # T row background tint
-team-ct = "tint-ct"              # CT row background tint
-surface-selected = "pink-strong" # selected row highlight
-side-ct = "ct-400"               # CT on the 2D replay (markers, names, marks)
-side-t = "t-400"                 # T on the 2D replay
-context = "grey-400"             # context series: misses, baselines, thresholds
-chart-1 = "blue-400"              # the default data series: neutral blue, never the pink accent
-chart-2 = "teal-400"
-chart-3 = "yellow-400"
-chart-4 = "orange-400"
-chart-5 = "grey-400"
-chart-6 = "violet-500"
-# the grenade kinds (Utility tab): flash bright, smoke cool, HE green like its body,
-# fire hot, decoy context; always with the kind's name or count next to it
-nade-flash = "yellow-400"
-nade-smoke = "blue-400"
-nade-he = "teal-400"
-nade-molotov = "orange-400"
-nade-decoy = "grey-400"
-chart-grid = "border-subtle"
+team-t = "tint-quaternary"
+team-ct = "tint-secondary"
+surface-selected = "tint-primary"
+side-ct = "secondary"
+side-t = "quaternary"
+context = "text-muted"
+chart-1 = "primary"
+chart-2 = "secondary"
+chart-3 = "tertiary"
+chart-4 = "quaternary"
+chart-5 = "negative"
+chart-6 = "text-muted"
+nade-flash = "secondary"
+nade-smoke = "primary"
+nade-he = "tertiary"
+nade-molotov = "quaternary"
+nade-decoy = "text-muted"
+chart-grid = "alpha:text-primary:0.06"
 chart-axis = "text-secondary"
+tint-primary = "alpha:primary:0.12"
+tint-secondary = "alpha:secondary:0.12"
+tint-tertiary = "alpha:tertiary:0.12"
+tint-quaternary = "alpha:quaternary:0.12"
+tint-positive = "alpha:positive:0.12"
+tint-negative = "alpha:negative:0.12"
 
 [semantic.tier]
-elite = "teal-400"
-good = "lime-400"
+elite = "secondary"
+good = "positive"
 neutral = "text-secondary"
-mid = "yellow-400"
-poor = "orange-400"
-bad = "red-400"
+mid = "quaternary"
+poor = "tertiary"
+bad = "negative"
 
 [semantic.radius]
-sm = "0.25rem"    # matches the Streamlit baseRadius the app ships with
-md = "0.375rem"
-lg = "0.5rem"
+sm = "6px"
+md = "10px"
+lg = "14px"
 pill = "999px"
 
 [semantic.space]
@@ -148,62 +92,30 @@ lg = "16px"
 xl = "24px"
 
 [semantic.shadow]
-sm = "0 1px 2px rgba(0,0,0,0.4)"
-md = "0 8px 24px rgba(0,0,0,0.5)"
+sm = "none"
+md = "none"
 
 [semantic.font]
-# family-ui: the single family name, must match [[fontface]].family and
-# becomes [theme].font in .streamlit/config.toml.
 family-ui = "Inter"
-# family-stack: CSS/Plotly font stack built on family-ui.
-family-stack = "Inter, system-ui, 'Segoe UI', sans-serif"
-size-xs = "11px"
-size-sm = "12px"
+family-stack = "Inter, system-ui, sans-serif"
+size-xs = "12px"
+size-sm = "13px"
 size-md = "14px"
-size-lg = "17px"
-size-xl = "21px"
+size-lg = "16px"
+size-xl = "20px"
 size-2xl = "28px"
 weight-medium = "500"
 weight-semibold = "600"
 weight-bold = "700"
 
-# ---------------------------------------------------------------- themes
-# Each table overrides [semantic] tokens (same key names, may use dotted
-# keys like tier.neutral). Unknown keys are an error — see theme/loader.py.
+[themes.graphite]
+# Canonical theme: uses the semantic defaults above.
 
 [themes.violet]
-# Violet is the default look: its values ARE the [semantic] defaults above,
-# so this table stays empty on purpose. Only add overrides if violet should
-# ever differ from the defaults.
+# Legacy environment alias: uses the graphite palette.
 
 [themes.green]
-# Near-black background, neutral grey surfaces, green accent (refs 4-6).
-# chart-1/2, chart-grid/axis and tier.neutral need no overrides: they are
-# aliases of accent / opponent / border-subtle / text-secondary above.
-bg-app = "g950"
-surface-1 = "g900"
-surface-2 = "g850"
-surface-3 = "g800"
-border-subtle = "g750"
-border-strong = "g700"
-text-primary = "mint-hi"
-text-secondary = "mint-mid"
-text-muted = "mint-lo"
-text-inverse = "g950"
-accent = "green-500"
-accent-soft = "green-soft"
-opponent = "amber-500"
-opponent-soft = "amber-soft"
-surface-selected = "green-strong"
-
-# ---------------------------------------------------------------- fonts
-# Local font files (SIL OFL 1.1, license in static/fonts/OFL.txt) served
-# from static/fonts/ through server.enableStaticServing — the app never
-# fetches fonts from the network: no Google Fonts, no CDN.
-# "file" is the path in the repo, "url" is the served URL, "weight" is the
-# variable-font range. sync_theme.py turns these tables into
-# [[theme.fontFaces]] in .streamlit/config.toml; family must match
-# font.family-ui above.
+# Legacy environment alias: uses the graphite palette.
 
 [[fontface]]
 family = "Inter"

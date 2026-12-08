@@ -949,6 +949,7 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
                                 "hi_side": g["wr"].idxmax(),
                                 "lo_side": g["wr"].idxmin(),
                                 "hi": hi * 100, "lo": lo * 100,
+                                "d": (hi - lo) * 100,  # the gap, in pp
                                 "n": int(g["n"].sum()),
                             },
                             "score": (hi - lo) * 100 * min(int(g["n"].sum()), 60),

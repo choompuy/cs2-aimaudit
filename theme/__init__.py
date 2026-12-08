@@ -43,6 +43,32 @@ def chart_colors() -> list[str]:
     return [tok(f"chart-{i}") for i in range(1, 7)]
 
 
+# Stable metric semantics shared by KPI tiles and chart builders.
+METRIC_COLOR = {
+    "rating": tok("primary"),
+    "kd": tok("secondary"),
+    "adr": tok("tertiary"),
+    "kast": tok("quaternary"),
+}
+
+EVENT_COLOR = {
+    "kill": tok("secondary"),
+    "death": tok("negative"),
+    "win": tok("positive"),
+    "loss": tok("negative"),
+    "player": tok("primary"),
+    "opponent": tok("tertiary"),
+}
+
+GRENADE_COLOR = {
+    "flash": tok("nade-flash"),
+    "smoke": tok("nade-smoke"),
+    "he": tok("nade-he"),
+    "molotov": tok("nade-molotov"),
+    "decoy": tok("nade-decoy"),
+}
+
+
 def css_variables() -> str:
     """:root CSS variables for every token ("tier.good" -> --tier-good)."""
     lines = [":root {"]
@@ -73,23 +99,28 @@ def plotly_template():
 
     stack = tok("font.family-stack")
     axis = dict(
+        zeroline=False,
+        showline=False,
+        showgrid=True,
         gridcolor=tok("chart-grid"),
-        zerolinecolor=tok("chart-grid"),
-        linecolor=tok("border-subtle"),
-        tickfont=dict(color=tok("chart-axis"), family=stack, size=12),
-        title_font=dict(color=tok("text-secondary"), family=stack, size=13),
+        tickfont=dict(color=tok("chart-axis"), family=stack, size=11),
+        title_font=dict(color=tok("text-secondary"), family=stack, size=12),
     )
     layout = go.Layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family=stack, size=13, color=tok("text-primary")),
+        font=dict(family=stack, size=12, color=tok("text-primary")),
         colorway=chart_colors(),
         hoverlabel=dict(
-            bgcolor=tok("surface-3"),
+            bgcolor=tok("surface-hover"),
             bordercolor=tok("border-strong"),
-            font=dict(family=stack, size=13, color=tok("text-primary")),
+            align="left",
+            font=dict(family="Arial, sans-serif", size=12, color=tok("text-primary")),
         ),
-        xaxis=axis,
+        hovermode="closest",
+        hoverdistance=24,
+        spikedistance=-1,
+        xaxis=dict(axis, showgrid=False),
         yaxis=axis,
         legend=dict(
             bgcolor="rgba(0,0,0,0)",

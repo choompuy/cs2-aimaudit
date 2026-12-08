@@ -27,8 +27,8 @@ _NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 def _delta_num(tl: dict, delta) -> float:
     """The delta's numeric value for the arrow: callers hand the tile either
  a number ("delta_num" - kpi_dict sets it) or the FORMATTED chip string
- ('+0 ms', '-1%', '+0.0\u00b0'). Unparseable / NaN -> 0.0, the flat
- dot: the chip still renders, the arrow just never lies."""
+ ('+0 ms', '-1%', '+0.0\u00b0'). Unparseable / NaN -> 0.0, the neutral
+ approximation marker: the chip still renders, the arrow never implies significance."""
     num = tl.get("delta_num")
     if num is not None and not (isinstance(num, float) and math.isnan(num)):
         return float(num)
@@ -40,29 +40,50 @@ def _delta_num(tl: dict, delta) -> float:
     return float(m.group()) if m else 0.0
 
 
-def _spark(points: list[float], good_up: bool) -> str:
-    """A 60x18 inline SVG sparkline with the last point marked."""
-    pts = [float(x) for x in points if x is not None and not (isinstance(x, float) and math.isnan(x))]
-    if len(pts) < 2:
+def _spark(points: list[float], color: str, dates: list[str] | None = None) -> str:
+    """A compact, data-faithful SVG sparkline; empty, singleton and flat series are safe."""
+    pts, labels = [], []
+    for index, value in enumerate(points or []):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(number):
+            pts.append(number)
+            labels.append(str(dates[index]) if dates and index < len(dates) else "")
+    if not pts:
         return ""
+    w, h = 60.0, 20.0
     lo, hi = min(pts), max(pts)
-    span = (hi - lo) or 1.0
-    w, h = 60.0, 18.0
-    step = w / (len(pts) - 1)
-    coord = " ".join(
-        f"{i * step:.1f},{h - 2 - (p - lo) / span * (h - 4):.1f}" for i, p in enumerate(pts)
+    span = hi - lo
+    step = w / max(1, len(pts) - 1)
+    coords = [
+        (i * step, h / 2 if span == 0 else h - 2 - (value - lo) / span * (h - 4))
+        for i, value in enumerate(pts)
+    ]
+    coord = " ".join(f"{x:.1f},{y:.1f}" for x, y in coords)
+    last_x, last_y = coords[-1]
+    area = f"0,{h:.0f} {coord} {w:.0f},{h:.0f}"
+    latest = f"{labels[-1]}: {pts[-1]:.3f}" if labels[-1] else f"Latest value: {pts[-1]:.3f}"
+    label = _esc(latest)
+    markers = "".join(
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.5" fill="currentColor" opacity="0.7">'
+        f'<title>{_esc(day + ": " if day else "Value: ")}{value:.3f}</title></circle>'
+        for (x, y), value, day in zip(coords, pts, labels, strict=True)
     )
-    color = theme.tok("chart-axis")
-    line = theme.tok("info")
-    last_x, last_y = w, h - 2 - (pts[-1] - lo) / span * (h - 4)
-    dot = theme.tok("positive") if good_up else theme.tok("negative")
+    line = (
+        f'<polyline points="{coord}" fill="none" stroke="currentColor" stroke-width="2" '
+        f'stroke-linecap="round" stroke-linejoin="round"/>'
+        if len(pts) > 1 else ""
+    )
     return (
-        f'<svg class="aa-spark" viewBox="0 0 {w:.0f} {h:.0f}" width="{w:.0f}" '
-        f'height="{h:.0f}" aria-hidden="true">'
-        f'<polyline points="{coord}" fill="none" stroke="{line}" stroke-width="1.5" '
-        f'opacity="0.9"/>'
-        f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="2.2" fill="{dot}"/>'
-        f"</svg>"
+        f'<svg class="aa-spark" style="color:{_esc(color)}" viewBox="0 0 {w:.0f} {h:.0f}" '
+        f'width="{w:.0f}" height="{h:.0f}" role="img" aria-label="{label}">'
+        f'<polygon points="{area}" fill="currentColor" opacity="0.12"/>'
+        + line
+        + markers
+        + f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="2.5" fill="currentColor"><title>{label}</title></circle>'
+        + "</svg>"
     )
 
 
@@ -77,29 +98,36 @@ _KPI_CSS = f"""
 .aa-kpi {{
   background: {alpha(theme.tok('surface-1'), 0.65)};
   border: 1px solid {theme.tok('border-subtle')};
-  border-radius: 0.375rem;
-  padding: 0.55rem 0.7rem 0.45rem;
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+  transition: background 140ms ease, border-color 140ms ease;
   min-width: 0;
 }}
-.aa-kpi .lbl {{ font-size: 11.5px; color: {theme.tok('text-secondary')};
+.aa-kpi:hover {{ background: {theme.tok('surface-hover')}; border-color: {theme.tok('border-strong')}; }}
+.aa-kpi .lbl {{ font-size: 12px; color: {theme.tok('text-secondary')};
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.aa-kpi .val {{ font-size: 21px; font-weight: 650; color: {theme.tok('text-primary')};
+.aa-kpi .val {{ font-size: 30px; line-height: 1.2; font-weight: 600; color: var(--metric-color, {theme.tok('text-primary')}); font-variant-numeric: tabular-nums;
   margin-top: 2px; letter-spacing: -0.01em; }}
 .aa-kpi .val small {{ font-size: 12px; font-weight: 500; color: {theme.tok('text-secondary')}; }}
-.aa-kpi .sub {{ display: flex; align-items: center; gap: 6px; margin-top: 3px;
+.aa-kpi .sub {{ display: flex; align-items: center; gap: 8px; margin-top: 6px;
   font-size: 11px; color: {theme.tok('text-muted')}; }}
 .aa-delta {{ padding: 0 5px; border-radius: 999px; font-weight: 600; }}
 .aa-delta.up {{ color: {theme.tok('positive')}; background: {alpha(theme.tok('positive'), 0.12)}; }}
 .aa-delta.down {{ color: {theme.tok('negative')}; background: {alpha(theme.tok('negative'), 0.12)}; }}
 .aa-delta.flat {{ color: {theme.tok('text-muted')}; }}
-.aa-kpi .note {{ font-size: 10.5px; color: {theme.tok('text-muted')}; }}
+.aa-kpi .note {{ font-size: 12px; color: {theme.tok('text-muted')}; margin-top: 5px; }}
+.aa-grade {{ display: inline-flex; align-items: center; width: fit-content; padding: 2px 7px;
+  border-radius: 999px; font-size: 10px; line-height: 1.5; font-weight: 650; }}
+.aa-kpi .grade-row {{ margin-top: 7px; }}
+.aa-kpi .aa-spark {{ color: var(--metric-color, {theme.tok('primary')}); flex: 0 0 60px; }}
+@media (prefers-reduced-motion: reduce) {{ .aa-kpi {{ transition: none; }} }}
 </style>
 """
 
 
 def kpi_grid(tiles: list[dict]) -> None:
     """The KPI tile wall as ONE html block: each tile = label, value +
- unit, the delta chip (coloured by what the metric's direction makes of it),
+ unit, the delta chip (neutral unless an uncertainty-aware verdict exists),
  the sparkline with the last point marked, and a small note (n / grade).
 
  tiles: {label, value, unit, delta, delta_good (bool | None), spark,
@@ -118,16 +146,21 @@ def kpi_grid(tiles: list[dict]) -> None:
             good = tl.get("delta_good")
             cls = "flat" if good is None else ("up" if good else "down")
             dnum = _delta_num(tl, delta)
-            arrow = "▲" if dnum > 0 else ("▼" if dnum < 0 else "•")
+            arrow = "▲" if dnum > 0 else ("▼" if dnum < 0 else "≈")
             d_html = f'<span class="aa-delta {cls}">{arrow} {_esc(delta)}</span>'
-        spark = _spark(tl.get("spark") or [], bool(tl.get("good_up", True)))
+        spark = _spark(
+            tl.get("spark") or [], tl.get("metric_color") or theme.tok("primary"),
+            tl.get("spark_dates"),
+        )
+        metric_color = _esc(tl.get("metric_color") or theme.tok("primary"))
         note = _esc(tl.get("note") or "")
         tip = _esc(tl.get("tip") or "")
         blocks.append(
-            '<div class="aa-kpi" title="' + tip + '">'
+            '<div class="aa-kpi" style="--metric-color:' + metric_color + '" title="' + tip + '">'
             f'<div class="lbl">{_esc(tl.get("label") or "")}</div>'
             f'<div class="val">{val_html}{"<small>" + unit + "</small>" if unit else ""}</div>'
             '<div class="sub">' + d_html + spark + "</div>"
+            + (f'<div class="grade-row">{tl.get("grade_html", "")}</div>' if tl.get("grade_html") else "")
             + (f'<div class="note">{note}</div>' if note else "")
             + "</div>"
         )

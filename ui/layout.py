@@ -21,9 +21,10 @@ _DENSITY_CSS = """
 /* CS2-AimAudit density (ui/layout.py): smaller block gaps so a wide screen
  fits more statistics. The `html` prefix keeps the specificity above the
  app's emotion classes. */
-html [data-testid="stVerticalBlock"] { gap: 0.6rem; }
+html [data-testid="stVerticalBlock"] { gap: 0.75rem; }
 html section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.35rem; }
-html .stMetric { --metric-bottom-margin: 0.25rem; }
+html .stMetric { --metric-bottom-margin: 0.25rem; font-variant-numeric: tabular-nums; }
+html [data-testid="stVerticalBlockBorderWrapper"] { min-width: 0; }
 </style>
 """
 
@@ -36,7 +37,7 @@ def inject_density() -> None:
 def grid(n: int, min_px: int = W_CHART):
     """A row of n cards sharing the full width; it wraps to fewer columns
  when a card would get narrower than min_px."""
-    return st.grid(max(1, min(int(n), 24)), min_column_width=min_px, gap=10)
+    return st.grid(max(1, min(int(n), 24)), min_column_width=min_px, gap=16)
 
 
 def card():

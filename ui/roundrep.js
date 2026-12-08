@@ -72,7 +72,7 @@ export default function (component) {
   const THR = typeof d.thr === "number" ? d.thr : null;
   const GRENADES = ["hegrenade", "flashbang", "smokegrenade", "molotov", "incgrenade", "decoy"];
   // the bomb carrier's bomb on the map: white, the yellow one is lost on the radar
-  const BOMB_WHITE = "#ffffff";
+  const BOMB_WHITE = C.bomb || C.text;
   // the ink of the map: the text colour, a little towards the background (pure
   // white on the dark art is harsh)
   const INK = C.text && C.bg ? mixHex(C.text, C.bg, 0.92) : C.text;

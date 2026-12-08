@@ -503,8 +503,6 @@ def test_dashboard_page_renders():
     assert t_en("dc_key_metrics") in page_caps, "the key-metrics grid is labelled"
     assert t_en("dc_score_aim") in page_html and t_en("dc_score_utility") in page_html
     assert not at.dataframe, "the Overview page draws no st.dataframe"
-    assert len(ad.RAWS["dsh_recent"]["demo_id"]) == 3
-    assert ad.GRIDS["dsh_recent"].columns[0] == t_en("col_mmap")
     assert ad.widget(at, "download_button", "dsh_csv") is not None
     texts = [str(m.value) for m in at.markdown] + [str(c.value) for c in at.caption]
     texts += [str(h.value) for h in at.html]
@@ -611,12 +609,12 @@ def test_dashboard_breakdown_switch():
         assert f"dsh_tbl_{which}" in ad.GRIDS, which
 
 
-def test_dashboard_recent_row_opens_match():
-    """A row click on the recent matches lands on the match view."""
+def test_dashboard_open_id_opens_match():
+    """dsh_open_id (set by a dashboard jump to a match) lands on the match view."""
     demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "open_a.dem")]
     _prime(demos)
     at = _dash_at(demos)
-    at.session_state["dsh_open_id"] = ad.RAWS["dsh_recent"]["demo_id"][0]
+    at.session_state["dsh_open_id"] = store.list_demos()[0]["id"]
     at.run()
     assert not at.exception, ad.err_of(at)
     assert ad.ss_get(at, "page") == "matches", "the match page opened"

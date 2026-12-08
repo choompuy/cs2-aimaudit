@@ -614,24 +614,6 @@ label = "col_dtype"
 [table.dash_types.override.kdr]
 grade = [0.7, 1.0, 1.4]
 
-# Recent matches, newest first: the Matches-page columns plus the per-match rates; a
-# row click opens that match. The date sorts through negative timestamps (newest
-# first on the first click), the score badge is coloured by the result.
-[table.dash_recent]
-columns = [
-  "mmap", "mdate", "mscore", "kda", "rating", "adr", "kast", "hs_kills", "aim_err",
-  "duration",
-]
-extra = ["date_sort", "result_raw", "demo_id", "kda_sort"]
-selectable = true
-max_height = 520
-
-[table.dash_recent.override.aim_err]
-label = "dash_short_err"
-
-[table.dash_recent.override.duration]
-label = "col_duel_time"
-
 # 1v1..1v5 of the Dashboard: attempts, wins, the win share
 [table.dash_clutch]
 columns = ["dlabel", "cwa", "cpct"]

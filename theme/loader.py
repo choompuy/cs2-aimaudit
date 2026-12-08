@@ -2,7 +2,8 @@
 
 - [primitive]: raw literals; [semantic]: the default tokens, sub-tables flattened to
   dotted keys; [themes.<name>]: overrides (unknown keys fail fast).
-- A token may name a primitive or another token (resolved recursively, cycles detected);
+- A token may name a primitive or another token (resolved recursively, cycles detected),
+  or use alpha:<token>:<ratio> / lighten:<token>:<ratio> for derived colours;
   anything else is literal."""
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 DIR = Path(__file__).resolve().parent
 TOKENS_FILE = DIR / "tokens.toml"
 
-DEFAULT_THEME = "violet"
+DEFAULT_THEME = "graphite"
 ENV_THEME = "AIMAUDIT_THEME"
 
 
@@ -78,6 +79,24 @@ def _tokens_for(theme: str) -> dict:
     def resolve(value: Any, seen: frozenset[str]) -> Any:
         if not isinstance(value, str):
             return value
+        if value.startswith("alpha:"):
+            _, ref, amount = value.split(":", 2)
+            base = resolve(ref, seen)
+            h = str(base).lstrip("#")
+            if len(h) != 6:
+                raise ValueError(f"alpha token requires a hex colour: {value!r}")
+            r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+            return f"rgba({r},{g},{b},{float(amount):.3f})"
+        if value.startswith("lighten:"):
+            _, ref, amount = value.split(":", 2)
+            base = resolve(ref, seen)
+            h = str(base).lstrip("#")
+            if len(h) != 6:
+                raise ValueError(f"lighten token requires a hex colour: {value!r}")
+            a = float(amount)
+            rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+            rgb = [round(c + (255 - c) * a) for c in rgb]
+            return "#" + "".join(f"{c:02x}" for c in rgb)
         if value in primitive:
             literal = primitive[value]
             if isinstance(literal, str) and (literal in primitive or literal in merged):

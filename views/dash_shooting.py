@@ -20,8 +20,7 @@ from ui import fmt as ufmt
 from ui import hitbody as uhitbody
 from ui import icons
 from ui.charts import PAL, alpha
-from views import dash_common as dc
-from views import dash_movement
+from views import dash_common as dc, dash_movement
 
 _LADDER_MIN_SHOTS = 50
 
@@ -57,10 +56,8 @@ def _err_block(t, d) -> None:
                       mean=dc.fmt("aim_err", dist["mean"]),
                       p25=dc.fmt("aim_err", dist["p25"]),
                       p75=dc.fmt("aim_err", dist["p75"])),
-                    t("dc_bench_tag") + ": " + dc.bench_grade(
-                        t, bench, "aim_err_deg", dist["median"]
-                    ),
                 )
+                dc.show_grade(t, bench, "aim_err_deg", dist["median"])
         _trend_block(t, d, "aim_err")
 
 
@@ -577,8 +574,8 @@ def render(d) -> None:
     _onhead_band(t, d)
     _accuracy_block(t, d)
     _ladder_block(t, d)
-    st.subheader(f":material/directions_run: {t('sec_movement')}")
-    dash_movement.render(d)
+    st.markdown(f"**:material/directions_run: {t('sec_movement')}**")
+    dash_movement.render_section(d)
     _hitgroups_block(t, d)
     _flick_block(t, d)
     st.markdown(f"**{t('weapons')}**", help=t("sh_weapons_help"))
