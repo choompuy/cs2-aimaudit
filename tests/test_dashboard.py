@@ -419,8 +419,8 @@ def test_stats_queue_runs():
         return "ok"
 
     q = aggqueue.StatsQueue(analyze)
+    q.set_player(S1)  # before the first add: the worker reads the player when it starts
     assert q.add("a", "Mirage") and not q.add("a", "Mirage"), "dedup while running"
-    q.set_player(S1)
     gate.set()
     assert q.wait(10) and not q.active()
     assert done == [("a", S1)] and q.counts()["done"] == 1
