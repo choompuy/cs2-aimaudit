@@ -16,7 +16,7 @@ import ui.layout as ul
 from ui import fmt as ufmt
 from ui import schema
 from ui.charts import PAL, alpha
-from ui.format import map_name
+from ui.fmt import map_display
 from views import dash_common as dc
 
 
@@ -43,7 +43,7 @@ def _openings(t, d) -> None:
         for map_, g in op.groupby("map"):
             k = int((g["res"] == "kill").sum())
             rows.append(
-                {"label": map_name(str(map_)) or str(map_), "n": len(g), "wins": k,
+                {"label": map_display(str(map_)) or str(map_), "n": len(g), "wins": k,
                  "wr": 100.0 * k / len(g),
                  "note": " · " + t("dash_low_tag") if 0 < len(g) < agg.MIN_N_DUELS else ""}
             )

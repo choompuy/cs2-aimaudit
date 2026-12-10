@@ -14,7 +14,7 @@ from context import memo
 from core.nades import KINDS
 
 from ui import icons, schema
-from ui.format import short_name
+from ui.fmt import short_name
 from views.overview import _SIDE_MD, _md
 
 

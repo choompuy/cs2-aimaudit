@@ -48,7 +48,6 @@ written here, so the doc and the guardrails stay honest.
 | `ui/component.py` | Custom-component glue shared by table / chips / meters / roundrep: declares `ui/X.js` + `ui/X.css` with `ui/common.js` in front, wires the event callbacks, renders the payload. |
 | `ui/schema.py` + `ui/tables.toml` | The table schema: loader, `build_cols`, `table` (selected/on_click + the checkbox column passthrough), `validate`; the TOML is the single source of truth for grids (incl. `[table.matches]`). |
 | `ui/charts.py` | `style_figure` and shared chart builders. |
-| `ui/format.py` | `fmt_result`, `fmt_first`, `pct`, `num`, `duel_label`, `map_name`. |
 | `ui/meters.py` + `.js` / `.css` | Metric tiles: value, fill bar on a fixed scale, a tick at the norm, the grade colour (`gradeColor` in `common.js`). |
 | `ui/chips.py` + `.js` / `.css` | Toggle chips (multi-select): the filter bar's weapon silhouettes and hand-picked rounds tinted by side. |
 | `ui/icons.py` | The icon set loader: SVG sanitizer, SHA-256 verification, weapon-name aliases, `weapon_cells` for grids, `bundle` / `weapon_labels` for the replay. |
@@ -70,8 +69,9 @@ written here, so the doc and the guardrails stay honest.
 | `store/importdata.py` | accounts.json / matches.json: atomic writes, a corrupt file counts as empty. |
 | `state.py` | The `session_state` registry: `Key` objects for the keys shared by 2+ modules, and the match-level mutators (`go_tab`/`leave_match`). |
 | `nativedialog.py` | Native Windows file dialogs (tkinter in a child process): gives the real path a browser upload never reveals. |
-| `downloads.py` | The Matches page's download queue (one background thread, heartbeat-stop). |
-| `aggqueue.py` | The Dashboard's recompute queue: matches without a usable summary are parsed and re-cached on a background thread (one per session, stopped when the page is left). |
+| `jobqueue.py` | The shared worker-thread queue (heartbeat-stop) under both queues below. |
+| `downloads.py` | The Matches page's download queue (a `JobQueue`). |
+| `aggqueue.py` | The Dashboard's recompute queue (a `JobQueue`): matches without a usable summary are parsed and re-cached on a background thread (one per session, stopped when the page is left). |
 
 Support: `tests/` (pytest: unit tests on synthetic matches, `test_app.py`
 and `test_walk.py` drive the real app under AppTest, `test_static.py` holds

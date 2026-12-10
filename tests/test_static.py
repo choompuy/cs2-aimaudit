@@ -218,16 +218,16 @@ def test_no_import_cycles():
 
 def test_graphite_palette_and_metric_semantics():
     tokens = theme.tokens()
-    assert tokens["bg-app"] == "#101412"
-    assert tokens["surface-1"] == "#181E1A"
-    assert tokens["primary"] == "#A8C978"
-    assert tokens["secondary"] == "#78A9C8"
-    assert tokens["tertiary"] == "#A99ACB"
-    assert tokens["quaternary"] == "#D2A46F"
-    assert tokens["positive"] == "#78BD83"
-    assert tokens["negative"] == "#D87575"
-    assert tokens["surface-hover"] == "#212723"
-    assert tokens["border-subtle"].endswith(",0.080)")
+    assert tokens["bg-app"] == "#101214"
+    assert tokens["surface-1"] == "#191D21"
+    assert tokens["primary"] == "#F0F1ED"
+    assert tokens["secondary"] == "#6FA8C9"
+    assert tokens["tertiary"] == "#A78BC4"
+    assert tokens["quaternary"] == "#D5A45F"
+    assert tokens["positive"] == "#78AD8B"
+    assert tokens["negative"] == "#D47777"
+    assert tokens["surface-hover"] == "#22262a"
+    assert tokens["border-subtle"].endswith(",0.090)")
     assert tokens["border-strong"].endswith(",0.140)")
     assert tokens["chart-grid"].endswith(",0.060)")
     assert theme.METRIC_COLOR == {

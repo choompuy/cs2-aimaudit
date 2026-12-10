@@ -20,7 +20,7 @@ import theme
 from ui import cards as ucards
 from ui import fmt as ufmt
 from ui.charts import PAL, alpha, style_figure
-from ui.format import map_name
+from ui.fmt import map_display
 from views import dash_common as dc
 
 _KEY_GROUPS = (
@@ -111,7 +111,10 @@ def _key_tiles(t, d, groups=None, *, show_note: bool = True) -> None:
  W before them - never a missing delta at 8 matches) and its sparkline."""
     s = d.s
     delta = s.get("delta") or {}
+    selected = set(groups) if groups else None
     for label, tiles in _KEY_GROUPS:
+        if selected is not None and label not in selected:
+            continue
         st.caption(f":material/label: {t(label)}")
         ucards.kpi_grid(
             [
@@ -170,7 +173,7 @@ def _performance_trend(t, d) -> None:
                 [
                     pd.to_datetime(row.date).strftime("%d.%m.%y")
                     if pd.notna(row.date) else "—",
-                    (map_name(str(row.map)) or str(row.map)) if pd.notna(row.map) else "—",
+                    (map_display(str(row.map)) or str(row.map)) if pd.notna(row.map) else "—",
                     str(row.result or "—"),
                     spec["fmt"].format(float(row.value)) + spec["unit"]
                     if pd.notna(row.value) else "—",
@@ -238,7 +241,7 @@ def _map_performance(t, d) -> None:
         )
         for index, row in enumerate(maps.itertuples(index=False)):
             raw = str(row.map) if pd.notna(row.map) else ""
-            label = (map_name(raw) or raw) if raw else "—"
+            label = (map_display(raw) or raw) if raw else "—"
             n = int(row.n) if pd.notna(row.n) else 0
             rating = ufmt.fmt_ratio(row.rating) if pd.notna(row.rating) else "—"
             wr = ufmt.fmt_pct(row.win_rate, 0) if pd.notna(row.win_rate) else "—"
@@ -335,7 +338,7 @@ def _kw(t, kw: dict) -> dict:
         if k == "metric" and v in a.METRICS:
             out[k] = t(a.METRICS[v]["label"])
         elif k == "map":
-            out[k] = map_name(str(v)) or str(v)
+            out[k] = map_display(str(v)) or str(v)
         elif k in ("band",):
             out[k] = t(f"flt_dist_{v}")
         elif k == "weapon":
@@ -451,7 +454,7 @@ def _badge(t, key: str, cell, good: bool) -> str:
         return ":gray-badge[—]"
     lab = cell["label"]
     if key == "map":
-        lab = map_name(lab) or lab
+        lab = map_display(lab) or lab
     elif key == "weapon":
         lab = ufmt.weapon_name(lab)
     n = (
@@ -507,7 +510,7 @@ def _records_card(t, d) -> None:
             where = ""
             if r["map"] is not None:
                 when = pd.to_datetime(r["played_at"]).strftime("%d.%m.%y")
-                where = f"{map_name(r['map']) or r['map']} · {when}"
+                where = f"{map_display(r['map']) or r['map']} · {when}"
             rows.append(
                 {"label": t("dash_rec_" + r["id"]), "value_str": val,
                  "unit": "", "spark": [], "note": where or "—"}

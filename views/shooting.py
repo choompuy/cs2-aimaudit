@@ -13,7 +13,7 @@ import state
 from ui import hitbody, icons, meters
 from ui import schema
 from ui.charts import PAL, style_figure
-from ui.format import num, pct
+from ui.fmt import fmt_pct, fmt_ratio
 
 HG_ORDER = [
     "head", "neck", "chest", "stomach", "left_arm", "right_arm", "left_leg",
@@ -281,10 +281,10 @@ def _metric_tiles(t, s) -> None:
     """One headline tile per theme; the rest behind "All metrics"."""
     meters.meters(
         [
-            _tile(t, "m_acc", "m_acc_help", pct(s.acc_pct), s.acc_pct, _SPEC["acc"]),
-            _tile(t, "m_risky", "m_risky_help", pct(s.risky_pct), s.risky_pct, _SPEC["risky"]),
-            _tile(t, "m_err", "m_err_help", num(s.err, 1), s.err, _SPEC["err"]),
-            _tile(t, "m_first", "m_first_help", pct(s.first_pct), s.first_pct, _SPEC["first"]),
+            _tile(t, "m_acc", "m_acc_help", fmt_pct(s.acc_pct), s.acc_pct, _SPEC["acc"]),
+            _tile(t, "m_risky", "m_risky_help", fmt_pct(s.risky_pct), s.risky_pct, _SPEC["risky"]),
+            _tile(t, "m_err", "m_err_help", fmt_ratio(s.err, 1), s.err, _SPEC["err"]),
+            _tile(t, "m_first", "m_first_help", fmt_pct(s.first_pct), s.first_pct, _SPEC["first"]),
         ],
         key="sh_m_head",
     )
@@ -292,12 +292,12 @@ def _metric_tiles(t, s) -> None:
         _all_metrics_tiles(t, s)
 
 
-def _imp(t, s, field, fmt=num):
+def _imp(t, s, field, fmt=fmt_ratio):
     """An impact-row value formatted, "—" without the row."""
     if s.imp_me is None:
         return t("none_val"), None
     v = s.imp_me[field]
-    return (fmt(v) if fmt is pct else fmt(v, 0)), v
+    return (fmt(v) if fmt is fmt_pct else fmt(v, 0)), v
 
 
 def _group(t, label_key, help_keys, parts, span=2) -> dict:
@@ -315,25 +315,25 @@ def _accuracy_movement_rows(t, s) -> dict:
         "sec_accuracy": [
             _tile(t, "m_hits", "m_hits_help", str(s.hits_n),
                   sub=t("m_of_shots", n=len(s.sh_me))),
-            _tile(t, "m_hs", "m_hs_help", pct(s.hs_hits), s.hs_hits, _SPEC["hs"]),
-            _tile(t, "m_onhead", "m_onhead_help", pct(s.onhead_pct), s.onhead_pct,
+            _tile(t, "m_hs", "m_hs_help", fmt_pct(s.hs_hits), s.hs_hits, _SPEC["hs"]),
+            _tile(t, "m_onhead", "m_onhead_help", fmt_pct(s.onhead_pct), s.onhead_pct,
                   _SPEC["onhead"]),
         ],
         "sec_movement": [
-            _tile(t, "m_moving", "m_moving_help", pct(s.moving_pct), s.moving_pct,
+            _tile(t, "m_moving", "m_moving_help", fmt_pct(s.moving_pct), s.moving_pct,
                   _SPEC["moving"]),
-            _tile(t, "m_speed", "m_speed_help", num(s.spd, 0), s.spd, _SPEC["speed"]),
-            _tile(t, "m_cs", "m_cs_help", pct(s.cs_pct), s.cs_pct, _SPEC["cs"]),
+            _tile(t, "m_speed", "m_speed_help", fmt_ratio(s.spd, 0), s.spd, _SPEC["speed"]),
+            _tile(t, "m_cs", "m_cs_help", fmt_pct(s.cs_pct), s.cs_pct, _SPEC["cs"]),
         ],
         "sec_first": [
-            _tile(t, "m_first_acc", "m_first_acc_help", pct(s.first_acc), s.first_acc,
+            _tile(t, "m_first_acc", "m_first_acc_help", fmt_pct(s.first_acc), s.first_acc,
                   _SPEC["first_acc"],
                   sub=(f"{s.first_acc - s.follow_acc:+.0f} pp"
                        if pd.notna(s.first_acc) and pd.notna(s.follow_acc) else "")),
             _tile(t, "m_first_n", "m_first_n_help", str(s.first_n)),
             _tile(
                 t, "m_swing_med", "m_swing_med_help",
-                num(s.swing_med, 0) + " ct" if pd.notna(s.swing_med) else num(s.swing_med, 0),
+                fmt_ratio(s.swing_med, 0) + " ct" if pd.notna(s.swing_med) else fmt_ratio(s.swing_med, 0),
             ),
         ],
     }
@@ -347,13 +347,13 @@ def _duel_impact_rows(t, s) -> dict:
         if s.imp_me is not None
         else t("none_val")
     )
-    rate_txt, rate = _imp(t, s, "open_rate", pct)
+    rate_txt, rate = _imp(t, s, "open_rate", fmt_pct)
     duels = [
         _tile(t, "m_kd", "m_kd_help", f"{s.kills} / {s.dths}", kd, _SPEC["kd"]),
         _tile(t, "m_open", ("m_open_help", "m_open_rate_help"), open_wl, rate,
               _SPEC["open_rate"],
               sub=f"{t('m_open_rate')}: {rate_txt}"),
-        _tile(t, "m_dur", "m_dur_help", num(s.dur, 2) + " s"),
+        _tile(t, "m_dur", "m_dur_help", fmt_ratio(s.dur, 2) + " s"),
     ]
     if s.imp_me is None:
         return {"sec_duels": [duels[0], duels[2]]}
@@ -368,7 +368,7 @@ def _duel_impact_rows(t, s) -> dict:
             ]),
             _group(t, "m_trades", ["m_trade_kills_help", "m_traded_help"], [
                 ("m_trade_kills", _imp(t, s, "trade_kills")[0]),
-                ("m_traded", _imp(t, s, "traded_pct", pct)[0]),
+                ("m_traded", _imp(t, s, "traded_pct", fmt_pct)[0]),
             ], span=1),
             _group(t, "m_assists", ["m_assists_help", "m_flash_help"], [
                 ("m_assists", _imp(t, s, "assists")[0]),

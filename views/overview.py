@@ -11,7 +11,7 @@ from context import get_round_outcomes
 
 from ui import icons
 from ui import schema
-from ui.format import short_name
+from ui.fmt import short_name
 
 # the team colours: the stripe tones of tables.toml [table.overview] (T starters
 # warning, CT starters info), as Streamlit markdown colours

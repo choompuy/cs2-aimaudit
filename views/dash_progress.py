@@ -21,7 +21,7 @@ import ui.layout as ul
 from ui import cards as ucards
 from ui import fmt as ufmt
 from ui.charts import PAL, alpha
-from ui.format import map_name
+from ui.fmt import map_display
 from views import dash_common as dc
 
 
@@ -200,7 +200,7 @@ def _records(t, d) -> None:
         i = m["aim_err"].idxmin()
         extra.append(
             (t("m_err"),
-             f"{ufmt.fmt_deg(m.loc[i, 'aim_err'])} · {map_name(m.loc[i, 'map']) or m.loc[i, 'map']}")
+             f"{ufmt.fmt_deg(m.loc[i, 'aim_err'])} · {map_display(m.loc[i, 'map']) or m.loc[i, 'map']}")
         )
     rows = []
     for r in recs:
@@ -211,7 +211,7 @@ def _records(t, d) -> None:
         where = ""
         if r["map"] is not None:
             when = pd.to_datetime(r["played_at"]).strftime("%d.%m.%y")
-            where = f"{map_name(r['map']) or r['map']} · {when}"
+            where = f"{map_display(r['map']) or r['map']} · {when}"
         rows.append(
             {"label": t("dash_rec_" + r["id"]), "value_str": val, "unit": "",
              "spark": [], "note": where or "—"}

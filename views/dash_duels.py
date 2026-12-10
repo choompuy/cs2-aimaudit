@@ -16,7 +16,7 @@ import core.aggregate as agg
 import ui.layout as ul
 from ui import fmt as ufmt
 from ui.charts import PAL, alpha, labeled_heatmap
-from ui.format import map_name
+from ui.fmt import map_display
 from views import dash_common as dc
 
 _LOSS_VIEWS = ("map", "side", "weapon")
@@ -392,7 +392,7 @@ def _loss_split(t, d) -> None:
                   "lowconf")
         disp = []
         if which == "map":
-            disp = [map_name(str(x)) or str(x) for x in groups]
+            disp = [map_display(str(x)) or str(x) for x in groups]
         elif which == "weapon":
             disp = [ufmt.weapon_name(x) for x in groups]
         else:
@@ -507,7 +507,7 @@ def _break_rows(t, v, which: str):
         low = [int(n) < agg.MIN_N_MATCHES for n in rows["n"]]
         return "dash_maps", {
             "dlabel": [
-                _low(map_name(m) or m, lo)
+                _low(map_display(m) or m, lo)
                 for m, lo in zip(rows["map"], low, strict=True)
             ],
             "dmatches": _num(rows["n"]),

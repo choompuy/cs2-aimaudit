@@ -14,6 +14,7 @@ Rules:
 from __future__ import annotations
 
 import math
+import unicodedata
 
 # ------------------------------------------------------------- the numbers
 _NONE = "—"
@@ -215,3 +216,37 @@ def n_ties(n: int, lang: str) -> str:
     if lang == "ru":
         return f"{n} {plural(n, 'ничья', 'ничьи', 'ничьих')}"
     return f"{n} {plural_en(n, 'tie', 'ties')}"
+
+
+# ------------------------------------------------------------ player names
+_WIDE = {0xFDFD: 11, 0xFDFA: 6, 0xFDFB: 6}
+NAME_UNITS = 32
+
+
+def _units(ch: str) -> int:
+    o = ord(ch)
+    if o in _WIDE:
+        return _WIDE[o]
+    if 0x12000 <= o <= 0x1254F:  # cuneiform
+        return 4
+    return 2 if unicodedata.east_asian_width(ch) in "WF" else 1
+
+
+def short_name(name, limit: int = NAME_UNITS) -> str:
+    """A player name for display: at most `limit` letter-widths (an ellipsis past
+    that) and at most two stacked combining marks per letter (zalgo)."""
+    out: list[str] = []
+    used = marks = 0
+    for ch in str(name):
+        if unicodedata.combining(ch):
+            marks += 1
+            if marks <= 2:
+                out.append(ch)
+            continue
+        marks = 0
+        u = _units(ch)
+        if used + u > limit:
+            return "".join(out).rstrip() + "…"
+        out.append(ch)
+        used += u
+    return "".join(out)

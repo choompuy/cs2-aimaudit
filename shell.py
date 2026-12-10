@@ -15,7 +15,7 @@ import nativedialog
 import state
 import store
 import ui.component
-import ui.format
+import ui.fmt
 import ui.layout
 from ui.loading import Loading
 from context import _status, get_demo, get_duels, get_hurts, get_shots
@@ -217,7 +217,7 @@ def _match_title(ctx) -> None:
     t = ctx.t
     entry = store.get_demo(state.MATCH.get())
     row = core.build_rows([], [entry], stats_of=core.matchstats.cached_stats)[0]
-    title = [ui.format.map_name(row.map_name) or entry.get("name") or t("mt_title")]
+    title = [ui.fmt.map_display(row.map_name) or entry.get("name") or t("mt_title")]
     if row.score:
         title.append(f"{row.score[0]}:{row.score[1]}")
     with ctx.title_slot.container(horizontal=True, vertical_alignment="center"):
@@ -414,7 +414,7 @@ def _lib_entry_row(t, e: dict) -> None:
         c1.caption(e["path"])
     c0.markdown(_entry_date(e))
     mp = e.get("map") or (e.get("match") or {}).get("map") or ""
-    c2.markdown(ui.format.map_name(mp) or "—")
+    c2.markdown(ui.fmt.map_display(mp) or "—")
     c3.markdown(store.human_size(e["size"]))
     c4.markdown(
         f":blue-badge[{t('lib_badge_link')}]" if e["mode"] == "link"
@@ -696,7 +696,7 @@ def _excluded_line(demo: core.Demo, t) -> None:
 def _player_row(ctx, saved: dict, demo: core.Demo, t) -> None:
     """[selectbox] [prev] [next] [identity]; Up/Down, since the duels use Left/Right."""
     name_of = {
-        sid: ui.format.short_name(n)
+        sid: ui.fmt.short_name(n)
         for sid, n in zip(demo.players["sid"], demo.players["name"], strict=True)
     }
     plist = demo.players.assign(

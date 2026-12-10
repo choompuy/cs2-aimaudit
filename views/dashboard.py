@@ -35,7 +35,7 @@ import shell
 import state
 import store
 from ui import fmt as ufmt
-from ui.format import map_name
+from ui.fmt import map_display
 from views import (
     dash_duels,
     dash_impact,
@@ -376,7 +376,7 @@ def _queue_panel(pending: list, entries: list[dict], me_sid: str) -> None:
     if pending:
         labels = {
             e["id"]: (
-                map_name(e.get("map") or (e.get("match") or {}).get("map") or "")
+                map_display(e.get("map") or (e.get("match") or {}).get("map") or "")
                 or e.get("name")
                 or e["id"][:8]
             )
@@ -434,7 +434,7 @@ def _filter_chips(t, f: dict) -> str:
  counts line are the only copies)."""
     parts = []
     if f["maps"]:
-        parts.append(" · ".join(map_name(m) or m for m in f["maps"]))
+        parts.append(" · ".join(map_display(m) or m for m in f["maps"]))
     if f["kinds"]:
         parts.append(" · ".join(t(f"kind_{k}") for k in f["kinds"]))
     if f["weapons"]:
@@ -518,7 +518,7 @@ def _page_filter_row(t, frames) -> dict:
             st.multiselect(
                 t("dash_maps"),
                 f_maps,
-                format_func=lambda m: map_name(m) or m,
+                format_func=lambda m: map_display(m) or m,
                 key="dsh_maps",
                 placeholder=t("all"),
                 persist_state="session",

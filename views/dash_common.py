@@ -39,7 +39,7 @@ from ui.charts import (
     mini_hist,
     style_figure,
 )
-from ui.format import map_name
+from ui.fmt import map_display
 
 
 # ------------------------------------------------------------- the context
@@ -253,7 +253,7 @@ def trend_figure(t, tr: pd.DataFrame, mid: str, win: int, iqr: bool = False) -> 
             mode="markers",
             marker=dict(color=theme.METRIC_COLOR.get(mid, PAL["you"]), size=6),
             customdata=[
-                [map_name(mm) or str(mm), dt.strftime("%d.%m %H:%M"), res or "—"]
+                [map_display(mm) or str(mm), dt.strftime("%d.%m %H:%M"), res or "—"]
                 for mm, dt, res in zip(
                     tr["map"], tr["date"], tr["result"], strict=True
                 )
@@ -326,7 +326,7 @@ def scatter_quadrants(
     customdata = None
     hovertemplate = "%{x:.2f} · %{y:.2f}<extra></extra>"
     if hover and "map" in e.columns and len(e):
-        names = [map_name(m) or str(m) for m in e["map"]]
+        names = [map_display(m) or str(m) for m in e["map"]]
         if hover != "map" and hover in e.columns:
             customdata = [
                 [n, v] for n, v in zip(names, e[hover], strict=True)

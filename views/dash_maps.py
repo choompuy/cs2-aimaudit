@@ -15,7 +15,7 @@ import theme
 import ui.layout as ul
 from ui import fmt as ufmt
 from ui.charts import MAP_CONFIG, PAL
-from ui.format import map_name
+from ui.fmt import map_display
 from views import dash_common as dc
 
 
@@ -41,7 +41,7 @@ def _cards(t, d) -> None:
                 elif r["map"] == worst["map"]:
                     tag = f" :red-badge[:material/arrow_downward: {t('dash_worst')}]"
             with ul.card():
-                st.markdown(f"**{map_name(r['map']) or r['map']}**{tag}")
+                st.markdown(f"**{map_display(r['map']) or r['map']}**{tag}")
                 st.caption(
                     t("dash_w_matches", n=int(r["n"])) + " · "
                     + (t("dc_wr_ci", v=ufmt.fmt_pct(r["win_rate"], 0), lo=lo, hi=hi)
@@ -90,7 +90,7 @@ def _compare(t, d) -> None:
                 mode="markers+text",
                 marker=dict(size=14 + rows["n"], color=PAL["you"],
                             line=dict(width=1.5, color=theme.tok("bg-app"))),
-                text=[map_name(m) or m for m in rows["map"]],
+                text=[map_display(m) or m for m in rows["map"]],
                 textposition="top center",
                 cliponaxis=False,
                 customdata=list(zip(rows["map"], rows["n"], strict=True)),
@@ -125,7 +125,7 @@ def _detail_frag(t, d, maps) -> None:
         with c1:
             st.selectbox(
                 t("dash_maps"), maps,
-                format_func=lambda m: map_name(m) or m,
+                format_func=lambda m: map_display(m) or m,
                 key="dsh_map_pick",
                 label_visibility="collapsed",
                 persist_state="session",
@@ -160,7 +160,7 @@ def _detail_frag(t, d, maps) -> None:
 
         radar = core.load_radar(str(mp))
         hover = [
-            f"{map_name(str(mp))} · {t('col_round')} {int(r['r'])}<br>"
+            f"{map_display(str(mp))} · {t('col_round')} {int(r['r'])}<br>"
             f"{ufmt.weapon_name(r['w'])} → {ufmt.weapon_name(r.get('ow') or r['w'])}<br>"
             f"{t('col_distance')}: {ufmt.fmt_int(r['d'])} u"
             f" · {t('col_result')}: {t('res_kill' if r['res'] == 'kill' else 'res_death')}"

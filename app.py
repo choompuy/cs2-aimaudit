@@ -14,7 +14,6 @@ import shell
 import state
 import store
 import theme
-import ui.format
 import views
 
 st.set_page_config(
@@ -92,7 +91,6 @@ def _match(ctx) -> None:
         shell.open_demo(ctx)
         shell.match_stats(ctx)
         shell.context_bar(ctx)
-        ui.format.configure(ctx.t, ctx.name_of)
         filters_ui.render(ctx)
     context.page_metrics(ctx)
 
@@ -117,7 +115,6 @@ def main() -> None:
     filters_ui.load_url_state()
     ctx = context.Ctx()
     pg = shell.navigation(ctx, _PAGE_FNS)
-    ui.format.configure(ctx.t, ctx.name_of)
     ctx.prev_view = st.session_state.pop("_view_drawn", None)
     q = st.session_state.get("dl_queue")
     on_list = state.PAGE.get() == "matches" and not state.MATCH.get()

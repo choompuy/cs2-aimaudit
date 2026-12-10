@@ -12,7 +12,6 @@ import core
 import i18n
 import state
 from ui import chips, icons
-from ui.format import fmt_result
 
 # the shareable view in plain query params; lists are comma-joined
 _URL_KEYS = {
@@ -382,7 +381,7 @@ def result_control(t) -> None:
     st.segmented_control(
         t("flt_res"),
         ["both", "kill", "death"],
-        format_func=lambda v: t("res_both") if v == "both" else fmt_result(v),
+        format_func=lambda v: t(f"res_{v}"),
         key="flt_res",
         label_visibility="collapsed",
         required=True,

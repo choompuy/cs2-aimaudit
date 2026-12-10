@@ -14,7 +14,7 @@ import sources
 import sources.http
 import sources.steam
 import store
-import ui.format
+import ui.fmt
 from sources import model as sm
 from views import _shared
 
@@ -173,7 +173,7 @@ def _add_by_share_code(t) -> None:
     ):
         # no network for a code that is in already: say so
         name = " · ".join(
-            x for x in (ui.format.map_name(have.get("map")) or have.get("map"), have.get("date")) if x
+            x for x in (ui.fmt.map_display(have.get("map")) or have.get("map"), have.get("date")) if x
         )
         st.session_state["mt_share_code"] = ""
         st.session_state["mt_share_res"] = ("same", t("mt_share_have", name=name))
@@ -194,7 +194,7 @@ def _add_by_share_code(t) -> None:
     when = rec.played_at.astimezone().strftime("%d.%m.%Y") if rec.played_at else ""
     _remember_code(code, rec, when)
     name = " · ".join(
-        x for x in (ui.format.map_name(rec.map_name) or rec.match_id, when) if x
+        x for x in (ui.fmt.map_display(rec.map_name) or rec.match_id, when) if x
     )
     st.session_state["mt_share_code"] = ""
     st.session_state["mt_share_res"] = (

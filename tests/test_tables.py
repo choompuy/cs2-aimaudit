@@ -99,7 +99,7 @@ def test_table_schema():
 
 
 def test_short_name_clips_wide_and_zalgo_names():
-    from ui.format import short_name
+    from ui.fmt import short_name
 
     # a plain name up to the Steam limit (32 chars) is never touched
     assert short_name("x" * 32) == "x" * 32

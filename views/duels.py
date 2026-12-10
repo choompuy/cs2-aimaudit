@@ -11,7 +11,6 @@ import filters_ui
 import state
 from ui import icons
 from ui import schema
-from ui.format import fmt_first, fmt_result
 
 
 def _duel_flags(ddf: pd.DataFrame, t) -> list[str]:
@@ -37,17 +36,18 @@ def _duel_cells(
     ddf: pd.DataFrame, name_of: dict, t, w_vals, w_labels
 ) -> dict:
     """The duels grid's data columns (schema.table maps them to cols)."""
+    first = {k: t(f"first_{k}") for k in ("me", "opponent", "simultaneous", "none")}
     return {
         "round": ddf["round"].to_numpy(),
         "round_sec": ddf["round_sec"].to_numpy(),
-        "result": [fmt_result(v) for v in ddf["result"]],
+        "result": [t("res_kill") if v == "kill" else t("res_death") for v in ddf["result"]],
         "opponent": [name_of.get(s, s) for s in ddf["opponent"]],
         "weapon": w_vals,
         "weapon_disp": w_labels,
         "hs": ["✓" if v else "" for v in ddf["headshot"]],
         "distance": ddf["distance"].to_numpy(),
         "zone": [z if z else "—" for z in ddf["my_zone"]],
-        "first": [fmt_first(v) for v in ddf["first"]],
+        "first": [first.get(v, str(v)) for v in ddf["first"]],
         "aim_err": ddf["my_err"].to_numpy(),
         "my_shots": ddf["my_shots"].to_numpy(),
         "opp_shots": ddf["opp_shots"].to_numpy(),

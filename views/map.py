@@ -6,7 +6,7 @@ import core
 import mapview
 import theme
 from ui.charts import PAL, style_figure
-from ui.format import num
+from ui.fmt import fmt_ratio
 
 
 _MAP_CONFIG = {
@@ -65,7 +65,7 @@ def _hover_texts(pts, t, name_of):
             rd=int(r["round"]),
             opp=name_of.get(r["opponent"], r["opponent"]),
             weapon=str(r["weapon"]),
-            dist=num(r["distance"], 0),
+            dist=fmt_ratio(r["distance"], 0),
             hs=t("map_hover_hs") if r["headshot"] else "",
         )
 

@@ -22,7 +22,7 @@ import sources.inbox
 import sources.steam
 from core.roundstats import rating1
 from sources import model as sm
-from ui.format import map_name
+from ui.fmt import map_display
 from views import _shared
 
 _PERIODS = ("all", "7", "30", "90", "custom")
@@ -286,7 +286,7 @@ def _row_action(t, row: core.MatchRow) -> None:
 # ------------------------------------------------------------- row helpers
 def _map_disp(name: str | None) -> str:
     """'de_mirage' -> 'Mirage'; unknown names stay as they are."""
-    return map_name(name) or "—"
+    return map_display(name) or "—"
 
 
 def _rel_date(when: datetime | None, t) -> str:
