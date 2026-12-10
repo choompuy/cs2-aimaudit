@@ -118,7 +118,6 @@ def _flash_quality(t, d) -> None:
     bench = d.bench
 
     def _row(label, key, value, nd, unit, n):
-        bands = dc.bench_of(bench, key)
         return {
             "label": label,
             "value_str": (
@@ -126,14 +125,9 @@ def _flash_quality(t, d) -> None:
                 else "—"
             ),
             "unit": "",
-            "note": (
-                f"n={ufmt.fmt_int(n)}"
-                + (
-                    " · " + t("dc_bench_tag") + ": "
-                    + dc.bench_grade(t, bench, key, value)
-                    if dc.bench_grade(t, bench, key, value) else ""
-                )
-            ),
+            "note": f"n={ufmt.fmt_int(n)}",
+            "grade_html": dc.grade_badge(t, bench, key, value),
+            "metric_color": dc.grade_color(bench, key, value),
             "spark": [], "good_up": True, "delta": None,
             "tip": "",
         }
@@ -142,7 +136,7 @@ def _flash_quality(t, d) -> None:
     if u["flash"]:
         rows.append(_row(t("col_u_efpf"), "enemies_per_flash", u["per_flash"], 2, "", u["flash"]))
         rows.append(_row(t("col_u_blind"), "blind_s_per_flash", u["per_enemy"], 1, " s", u["enemies_flashed"]))
-        rows.append(_row(t("dc_assist_share"), "nades_per_round", u["assist_share"], 0, "%", u["flash"]))
+        rows.append(_row(t("dc_assist_share"), "", u["assist_share"], 0, "%", u["flash"]))
     if u["n"]:
         rows.append(_row(
             t("col_u_tf"), "team_flashed_per_flash",
@@ -201,17 +195,18 @@ def _unused(t, d) -> None:
             st.caption(t("dash_dist_empty"))
             return
         vals = u.get("unused_values") or []
-        grade = dc.bench_grade(t, d.bench, "unused_value_per_death",
-                               u["unused_per_death"])
         ucards.kpi_grid(
             [
                 {
                     "label": t("dc_unused_per_death"),
                     "value_str": ufmt.fmt_money(u["unused_per_death"]),
                     "unit": "",
-                    "note": (
-                        f"n={ufmt.fmt_int(u['deaths_held'])}"
-                        + (f" · {t('dc_bench_tag')}: {grade}" if grade else "")
+                    "note": f"n={ufmt.fmt_int(u['deaths_held'])}",
+                    "grade_html": dc.grade_badge(
+                        t, d.bench, "unused_value_per_death", u["unused_per_death"]
+                    ),
+                    "metric_color": dc.grade_color(
+                        d.bench, "unused_value_per_death", u["unused_per_death"]
                     ),
                     "spark": [], "good_up": False, "delta": None,
                     "tip": t("dc_unused_per_death_help"),

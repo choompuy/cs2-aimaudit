@@ -216,6 +216,58 @@ def test_no_import_cycles():
         visit(name, [])
 
 
+def test_graphite_palette_and_metric_semantics():
+    tokens = theme.tokens()
+    assert tokens["bg-app"] == "#101412"
+    assert tokens["surface-1"] == "#181E1A"
+    assert tokens["primary"] == "#A8C978"
+    assert tokens["secondary"] == "#78A9C8"
+    assert tokens["tertiary"] == "#A99ACB"
+    assert tokens["quaternary"] == "#D2A46F"
+    assert tokens["positive"] == "#78BD83"
+    assert tokens["negative"] == "#D87575"
+    assert tokens["surface-hover"] == "#212723"
+    assert tokens["border-subtle"].endswith(",0.080)")
+    assert tokens["border-strong"].endswith(",0.140)")
+    assert tokens["chart-grid"].endswith(",0.060)")
+    assert theme.METRIC_COLOR == {
+        "rating": tokens["primary"], "kd": tokens["secondary"],
+        "adr": tokens["tertiary"], "kast": tokens["quaternary"],
+    }
+    assert theme.EVENT_COLOR["kill"] == tokens["secondary"]
+    assert theme.EVENT_COLOR["death"] == tokens["negative"]
+    assert theme.EVENT_COLOR["win"] == tokens["positive"]
+    assert theme.GRENADE_COLOR == {
+        "flash": tokens["nade-flash"], "smoke": tokens["nade-smoke"],
+        "he": tokens["nade-he"], "molotov": tokens["nade-molotov"],
+        "decoy": tokens["nade-decoy"],
+    }
+
+
+def test_overview_key_tiles_respect_requested_groups():
+    source = (ROOT / "views" / "dash_overview.py").read_text(encoding="utf-8")
+    assert "selected = set(groups) if groups else None" in source
+    assert "if selected is not None and label not in selected:" in source
+
+
+def test_movement_is_part_of_shooting_not_a_separate_page():
+    assert "movement" not in state.NAV_PAGES
+    assert '"movement": _dash_page("movement")' not in (ROOT / "app.py").read_text(encoding="utf-8")
+    shooting = (ROOT / "views" / "dash_shooting.py").read_text(encoding="utf-8")
+    assert "dash_movement.render_section(d)" in shooting
+    assert '"movement": dash_movement' not in (ROOT / "views" / "dashboard.py").read_text(encoding="utf-8")
+
+
+def test_insight_templates_receive_numeric_values_for_numeric_formats():
+    t = i18n.make_t("en")
+    t("dins_bias", val=1.25, dir="left", n=20)
+    t("dins_spray_heads", hs=50.0, fa=20.0, err=4.5, n=30)
+    t("dins_stop_cost", swr=60.0, mwr=45.0, pp=15.0, n=40)
+    t("dins_open_side", hi_side="CT", hi=60.0, lo_side="T", lo=40.0, d=20.0)
+    t("dins_unused", v=250.0, n=20)
+    t("dins_alone", zone=35.0, n=20)
+
+
 @pytest.mark.parametrize("leaf", ["core", "ui", "theme", "sources", "store"])
 def test_layering(leaf):
     banned = {"app", "views", "shell", "filters_ui", "context"}

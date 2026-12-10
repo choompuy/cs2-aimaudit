@@ -85,7 +85,7 @@ def test_kpi_grid_formatted_delta_strings(monkeypatch, cap_html):
     ucards.kpi_grid([_tile("+0 ms"), _tile("-1%"), _tile("+0.0°")])
     html = "".join(cap_html)
     assert "▲" not in html
-    assert html.count("•") == 2 and html.count("▼") == 1
+    assert html.count("≈") == 2 and html.count("▼") == 1
 
 
 def test_kpi_grid_delta_num_wins(monkeypatch, cap_html):
@@ -93,7 +93,7 @@ def test_kpi_grid_delta_num_wins(monkeypatch, cap_html):
     monkeypatch.setattr(ucards.st, "markdown", lambda *a, **k: None)
     ucards.kpi_grid([_tile("+2.5°", delta_num=2.5), _tile("-0.5", delta_num=-0.5)])
     html = "".join(cap_html)
-    assert html.count("▲") == 1 and html.count("▼") == 1 and "•" not in html
+    assert html.count("▲") == 1 and html.count("▼") == 1 and "≈" not in html
 
 
 def test_kpi_dict_emits_delta_num():
@@ -151,7 +151,7 @@ def test_inject_density_is_always_compact(cap_markdown):
  sandboxed st.html iframe, and there is no toggle left to break."""
     ulayout.inject_density()
     body = "".join(cap_markdown)
-    assert "stVerticalBlock" in body and "0.6rem" in body
+    assert "stVerticalBlock" in body and "0.75rem" in body
     assert "<script>" not in body
 
 

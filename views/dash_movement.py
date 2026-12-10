@@ -1,4 +1,4 @@
-"""The Movement section of the Shooting page: one even KPI grid (counter-strafe, stopped
+"""The Movement section embedded in the Shooting analysis page: one even KPI grid (counter-strafe, stopped
 shots, duel time, velocity control, risky, its check, the flashed / slowed
 discipline), the first-shot accuracy by speed bin as BARS with intervals and
 the 80 u/s line and the standing-vs-moving win rate with its
@@ -42,7 +42,8 @@ def _tiles(t, d) -> None:
         [
             dc.kpi_dict(
                 t, "cs_pct", cur.get("cs_pct"), delta=delta.get("cs_pct"),
-                spark=sp.get("cs_pct"), bench_key="cs_pct", bench=d.bench,
+                spark=sp.get("cs_pct"), spark_dates=d.spark_dates.get("cs_pct"),
+                bench_key="cs_pct", bench=d.bench,
                 note=f"{stopped}/{known}",
             ),
             {
@@ -242,8 +243,8 @@ def _standing_vs_moving(t, d) -> None:
             st.caption(t("dc_move_better", pp=-pp, swr=swr, mwr=mwr, n=sn + mn))
 
 
-def render(d) -> None:
-    """Draw the Movement section (inside the Shooting page)."""
+def render_section(d) -> None:
+    """Draw movement analysis inside the Shooting page."""
     t = d.t
     _tiles(t, d)
     with ul.grid(2):

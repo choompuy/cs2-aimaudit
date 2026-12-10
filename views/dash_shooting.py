@@ -20,8 +20,7 @@ from ui import fmt as ufmt
 from ui import hitbody as uhitbody
 from ui import icons
 from ui.charts import PAL, alpha
-from views import dash_common as dc
-from views import dash_movement
+from views import dash_common as dc, dash_movement
 
 _LADDER_MIN_SHOTS = 50
 
@@ -57,10 +56,8 @@ def _err_block(t, d) -> None:
                       mean=dc.fmt("aim_err", dist["mean"]),
                       p25=dc.fmt("aim_err", dist["p25"]),
                       p75=dc.fmt("aim_err", dist["p75"])),
-                    t("dc_bench_tag") + ": " + dc.bench_grade(
-                        t, bench, "aim_err_deg", dist["median"]
-                    ),
                 )
+                dc.show_grade(t, bench, "aim_err_deg", dist["median"])
         _trend_block(t, d, "aim_err")
 
 
@@ -190,7 +187,7 @@ def _bias_scatter(t, d) -> None:
                     scaleanchor="x", scaleratio=1,
                     title_text=f"{t('dc_dpitch')}, ° ({t('dc_up_pos')})",
                 )
-                dc.render_chart(fig, "dsh_bias", height=440)
+                dc.render_chart(fig, "dsh_bias", height=360)
                 dc.card_footer(
                     t("dc_bias_outliers", n=n_out) if n_out else "",
                     t(
@@ -288,7 +285,8 @@ def _accuracy_block(t, d) -> None:
         100.0 * v.matches["hs_hits"].sum() / hits
         if "hs_hits" in v.matches and hits else np.nan
     )
-    with ul.grid(2):
+    cols = st.columns([2, 1], gap="medium")
+    with cols[0]:
         with ul.card():
             st.markdown(f"**{t('dc_acc_family')}**", help=t("m_acc_help"))
             rows = []
@@ -313,6 +311,7 @@ def _accuracy_block(t, d) -> None:
                     )
                 fig = dc.forest_figure(t, rows)
                 dc.render_chart(fig, "dsh_acc_family", height=36 * len(rows) + 90)
+    with cols[1]:
         ucards.kpi_grid(
             [
                 {
@@ -577,8 +576,8 @@ def render(d) -> None:
     _onhead_band(t, d)
     _accuracy_block(t, d)
     _ladder_block(t, d)
-    st.subheader(f":material/directions_run: {t('sec_movement')}")
-    dash_movement.render(d)
+    st.markdown(f"**:material/directions_run: {t('sec_movement')}**")
+    dash_movement.render_section(d)
     _hitgroups_block(t, d)
     _flick_block(t, d)
     st.markdown(f"**{t('weapons')}**", help=t("sh_weapons_help"))

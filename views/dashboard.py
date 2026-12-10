@@ -3,7 +3,7 @@ player, over the cached per-match summaries (core/matchstats) - the pages
 themselves never parse a demo. Matches without a usable summary are recomputed
 on a background thread (aggqueue).
 
-Every analysis page (Обзор / Стрельба / Дуэли / Движение / Утилити / Импакт /
+Every analysis page (Обзор / Стрельба / Дуэли / Утилити / Импакт /
 Карты / Прогресс) runs through render_page(ctx, tab):
 
 - the header row: the player picker, the library line and the CSV export, with
@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
+import html
 import pandas as pd
 import streamlit as st
 
@@ -292,16 +293,21 @@ def _view_data(
     return v, s, more, bench, data
 
 
-def _sparks(v) -> dict:
-    """The summary tiles' sparklines: every metric per match, oldest first (the match
- count has none)."""
-    out: dict[str, list] = {}
+def _sparks(v) -> tuple[dict[str, list], dict[str, list]]:
+    """Per-match values and dates for tooltipped sparklines, oldest first."""
+    values: dict[str, list] = {}
+    dates: dict[str, list] = {}
     if not len(v.matches):
-        return out
+        return values, dates
     for mid in agg.METRICS:
-        vals = agg.trend(v, mid, 1)["value"]
-        out[mid] = [round(float(x), 3) for x in vals if pd.notna(x)]
-    return out
+        trend = agg.trend(v, mid, 1)
+        valid = trend[trend["value"].notna()]
+        values[mid] = [round(float(x), 3) for x in valid["value"]]
+        dates[mid] = [
+            pd.to_datetime(x).strftime("%d.%m.%y") if pd.notna(x) else "—"
+            for x in valid["date"]
+        ]
+    return values, dates
 
 
 # ------------------------------------------------------------------ the queue
@@ -593,16 +599,28 @@ def _counts_line(t, f: dict, n_matches: int, n_rounds: int, n_duels: int) -> str
 
 
 # ----------------------------------------------------------------- the page
-def _header(t, frames, me_sid: str, disp_name: str):
+def page_header(t, frames, me_sid: str, disp_name: str):
     """The page's top row: the player picker, the library line (with the
  matches whose demo is gone) and the CSV slot."""
     line = t(
         "dash_player_line", name=disp_name or me_sid, n=len(frames.matches),
         sid=f"…{me_sid[-6:]}",
     )
+    if len(frames.matches):
+        dates = pd.to_datetime(frames.matches["played_at"]).dropna()
+        if len(dates):
+            line += " · " + t(
+                "dash_date_span", start=dates.min().strftime("%d.%m.%y"),
+                end=dates.max().strftime("%d.%m.%y"),
+            )
     if frames.missing:
         line += f" · :material/warning: {t('dash_missing_n', n=len(frames.missing))}"
+    initials = "".join(part[0] for part in (disp_name or me_sid).split()[:2]).upper() or "?"
     with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(
+            f'<span class="aa-player-avatar">{html.escape(initials[:2])}</span>',
+            unsafe_allow_html=True,
+        )
         _profile_popover(t, frames.players, me_sid, disp_name)
         st.caption(line)
         st.space("stretch")
@@ -691,7 +709,7 @@ def render_page(ctx, tab: str) -> None:
         frames.players.get(me_sid) or ""
     )
 
-    csv_slot = _header(t, frames, me_sid, disp_name)
+    csv_slot = page_header(t, frames, me_sid, disp_name)
     _queue_panel(frames.pending, entries, me_sid)
 
     if not entries or not len(frames.matches):
@@ -728,9 +746,10 @@ def render_page(ctx, tab: str) -> None:
     with csv_slot:
         _export_button(t, v, s)
 
+    sparks, spark_dates = _sparks(v)
     d_ = SimpleNamespace(
         t=t, v=v, s=s, more=more, bench=bench, data=data,
-        sparks=_sparks(v), me_sid=me_sid,
+        sparks=sparks, spark_dates=spark_dates, me_sid=me_sid,
     )
     st.session_state["dsh_dc"] = d_
     st.session_state["dsh_view"] = v

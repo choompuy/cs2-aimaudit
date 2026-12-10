@@ -15,6 +15,7 @@ quantities per match are a square scatter with quadrants."""
 
 from __future__ import annotations
 
+import html
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,6 +27,7 @@ import core.aggregate as agg
 import store
 import theme
 from ui import fmt as ufmt
+from ui import grades
 import ui.layout as ul
 from ui.charts import (
     CHART_H,
@@ -99,29 +101,10 @@ def wilson_note(t, k: int, n: int, pct: float | None = None) -> str:
 
 
 def bench_grade(t, bench: dict, key: str, value: float) -> str:
-    """The benchmark word of one metric ('хорошо' / 'средне' / 'слабо' / 'отлично')
- against the editable bands - an orientation, NOT a percentile."""
-    if value is None or pd.isna(value):
-        return ""
-    m = (bench.get("metrics") or {}).get(key) or {}
-    bands = m.get("bands") or [0, 0, 0]
-    best = m.get("best") or "high"
-    try:
-        great, ok, weak = (float(x) for x in bands)
-        v = float(value)
-    except (TypeError, ValueError):
-        return ""
-    if best == "low":
-        if v <= great:
-            return t("dc_grade_great")
-        if v <= ok:
-            return t("dc_grade_good")
-        return t("dc_grade_weak") if v > weak else t("dc_grade_ok")
-    if v >= great:
-        return t("dc_grade_great")
-    if v >= ok:
-        return t("dc_grade_good")
-    return t("dc_grade_weak") if v < weak else t("dc_grade_ok")
+    """Localized label for a directional benchmark grade."""
+    level = grades.classify(value, bench, key)
+    return t({"great": "dc_grade_great", "good": "dc_grade_good",
+              "ok": "dc_grade_ok", "weak": "dc_grade_weak"}[level]) if level else ""
 
 
 def bench_of(bench: dict, key: str) -> tuple:
@@ -129,23 +112,53 @@ def bench_of(bench: dict, key: str) -> tuple:
     return (m.get("bands") or [0, 0, 0], m.get("best") or "high")
 
 
+def grade_color(bench: dict, key: str, value) -> str | None:
+    """Foreground colour for a benchmarked value; None means ungraded."""
+    level = grades.classify(value, bench, key)
+    return grades.color(level)[0] if level else None
+
+
+def grade_badge(t, bench: dict, key: str, value) -> str:
+    """Small HTML grade badge; safe for use in card footers and compact rows."""
+    level = grades.classify(value, bench, key)
+    if not level:
+        return ""
+    fg, bg = grades.color(level)
+    label = t({"great": "dc_grade_great", "good": "dc_grade_good",
+               "ok": "dc_grade_ok", "weak": "dc_grade_weak"}[level])
+    return (f'<span class="aa-grade" style="display:inline-flex;align-items:center;width:fit-content;padding:2px 7px;border-radius:999px;font-size:10px;line-height:1.5;font-weight:650;color:{fg};background:{bg};">'
+            f'{html.escape(label)}</span>')
+
+
+def show_grade(t, bench: dict, key: str, value) -> None:
+    """Draw the grade badge - nothing at all when there is no grade (an empty
+ st.html body raises)."""
+    badge = grade_badge(t, bench, key, value)
+    if badge:
+        st.html(badge)
+
+
 def kpi_dict(
     t, mid: str, value, delta=None, spark=None, bench_key: str = "", bench=None,
-    note: str = "",
+    note: str = "", spark_dates: list | None = None,
 ) -> dict:
     """One tile of the HTML KPI grid (ui.cards.kpi_grid): the label, the value
- with its unit, the delta chip coloured by the metric's direction, the
+ with its unit, the direction-only neutral delta chip, the
  sparkline with its last point marked and the small n / grade note."""
     m = agg.METRICS.get(mid)
     if m is None:
         return {}
     good_up = m.get("best", "high") == "high"
     d = fmt_delta(mid, delta)
+    level = grades.classify(value, bench, bench_key) if bench_key and bench is not None else None
+    grade_html = ""
+    if level:
+        fg, bg = grades.color(level)
+        grade_label = t({"great": "dc_grade_great", "good": "dc_grade_good",
+                         "ok": "dc_grade_ok", "weak": "dc_grade_weak"}[level])
+        grade_html = (f'<span class="aa-grade" style="color:{fg};background:{bg};">'
+                      f'{html.escape(grade_label)}</span>')
     parts = [note]
-    if bench_key and bench is not None:
-        g = bench_grade(t, bench, bench_key, value)
-        if g:
-            parts.insert(0, t("dc_bench_tag") + ": " + g)
     return {
         "label": t(m["label"]),
         "value_str": fmt(mid, value),
@@ -156,10 +169,15 @@ def kpi_dict(
             if delta is not None and not (isinstance(delta, float) and np.isnan(delta))
             else None
         ),
-        "delta_good": None if not d else good_up == (float(delta) > 0),
+        # The current aggregate exposes point deltas but no uncertainty interval;
+        # keep the chip neutral rather than presenting noise as a significant result.
+        "delta_good": None,
+        "metric_color": grades.color(level)[0] if level else theme.METRIC_COLOR.get(mid, theme.tok("primary")),
         "spark": spark or [],
+        "spark_dates": spark_dates or [],
         "good_up": good_up,
         "note": " · ".join(p for p in parts if p),
+        "grade_html": grade_html,
         "tip": t(m["help"]),
     }
 
@@ -215,7 +233,7 @@ def trend_figure(t, tr: pd.DataFrame, mid: str, win: int, iqr: bool = False) -> 
             x=list(tr["i"]) + list(tr["i"])[::-1],
             y=list(q3) + list(q1)[::-1],
             fill="toself",
-            fillcolor=alpha(PAL["neutral"], 0.15),
+            fillcolor=alpha(theme.METRIC_COLOR.get(mid, PAL["you"]), 0.12),
             line=dict(width=0),
             hoverinfo="skip",
             name=t("dash_trend_corridor", n=win),
@@ -224,7 +242,7 @@ def trend_figure(t, tr: pd.DataFrame, mid: str, win: int, iqr: bool = False) -> 
     fig.add_trace(
         go.Scatter(
             x=tr["i"], y=tr["roll"], mode="lines",
-            line=dict(color=PAL["good"], width=2),
+            line=dict(color=theme.METRIC_COLOR.get(mid, PAL["you"]), width=2),
             name=t("dash_trend_line", n=win),
             hovertemplate=f"{t('dash_trend_line', n=win)}: %{{y:.2f}}<extra></extra>",
         )
@@ -233,7 +251,7 @@ def trend_figure(t, tr: pd.DataFrame, mid: str, win: int, iqr: bool = False) -> 
         go.Scatter(
             x=tr["i"], y=tr["value"],
             mode="markers",
-            marker=dict(color=PAL["you"], size=8),
+            marker=dict(color=theme.METRIC_COLOR.get(mid, PAL["you"]), size=6),
             customdata=[
                 [map_name(mm) or str(mm), dt.strftime("%d.%m %H:%M"), res or "—"]
                 for mm, dt, res in zip(

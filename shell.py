@@ -14,6 +14,7 @@ import i18n
 import nativedialog
 import state
 import store
+import ui.component
 import ui.format
 import ui.layout
 from ui.loading import Loading
@@ -152,7 +153,17 @@ def navigation(ctx, page_fns: dict) -> "st.navigation":
             format_func=lambda k: i18n.LANGS[k],
             key="lang",
         )
+        analyzed = sum(
+            1 for entry in store.list_demos()
+            if core.matchstats.read_cached(store.demo_path(entry))
+        )
+        st.divider()
+        st.caption(t("nav_analyzed_matches", n=analyzed))
         ui.layout.inject_density()  # compact spacing, the only mode
+        # keeps every chart's hover text inside its label box (ui/hoverfit.js)
+        ui.component.render(
+            "hoverfit", key="aa_hoverfit", data={}, trigger="", handler=None,
+        )
     strict_dist = max(
         st.session_state.get("strict_dist", ANALYSIS_DEFAULTS["strict_dist"]),
         st.session_state.get("safe_dist", ANALYSIS_DEFAULTS["safe_dist"]) + 100,

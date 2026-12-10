@@ -11,6 +11,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 import core
+import theme
 
 
 # The 2D replay's radar tone (ui/roundrep.js prepRadar): half the saturation and every
@@ -191,9 +192,9 @@ def build_figure(
     upper | lower."""
     labels = labels or {}
     colors = {
-        "kill": "#56b4e9",
-        "death": "#e8625a",
-        "outline": "#15141c",
+        "kill": theme.tok("secondary"),
+        "death": theme.tok("negative"),
+        "outline": theme.tok("bg-app"),
         **(colors or {}),
     }
     fig = go.Figure()
