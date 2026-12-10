@@ -214,7 +214,7 @@ def _standing_vs_moving(t, d) -> None:
  advice that contradicts the sign."""
     cw = d.data["cond"]
     (sn, sk, swr), (mn, mk, mwr) = cw["standing"], cw["moving"]
-    from core.model import share_diff_significant, wilson_ci
+    from core.model import share_diff_significant
 
     with ul.card():
         st.markdown(f"**{t('dc_stop_card')}**", help=t("dc_wr_standing_help"))

@@ -795,7 +795,6 @@ def leave_guard(t) -> None:
 def render(ctx) -> None:
     t = ctx.t
     _load_url_filters()
-    accounts = store.read_accounts()
     if st.session_state.get("mt_refresh"):
         _refresh(t)
     _notices(t)

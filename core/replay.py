@@ -25,7 +25,6 @@ from core.model import (
     TICKRATE,
     _decode_buttons,
     _safe_int,
-    _speed_from_positions,
     _zone,
     norm_weapon,
 )
@@ -34,7 +33,7 @@ from core.filters import apply_filters
 
 from core.ids import _norm_alive, build_id_lookup, fix_ids
 from core.openings import _enemy_kill_rows
-from core.phases import _parse_ticks_tiered, tickrate_from_header
+from core.phases import _parse_ticks_tiered
 
 if TYPE_CHECKING:
     # for the annotations only
@@ -43,25 +42,8 @@ if TYPE_CHECKING:
 __all__ = [
     "ECONOMY_PROPS", "KILL_POINT_COLS", "kill_points", "load_radar", "on_lower_level",
     "radar_roots", "duel_telemetry", "round_duels", "round_replay_data",
-    "timeline_data", "world_to_radar",
+    "world_to_radar",
 ]
-
-
-def _timeline_speed(df: pd.DataFrame, tickrate: int = TICKRATE) -> pd.DataFrame:
-    """`speed` over a contiguous tick window; gaps, teleports and dead rows are NaN."""
-
-    df = df.copy()
-    if "speed" not in df.columns:
-        df["speed"] = np.nan
-    if not len(df) or not {"X", "Y", "tick"}.issubset(df.columns):
-        return df
-    d = df.sort_values("tick", kind="stable")
-    dt = d["tick"].astype(float).diff()
-    v = _speed_from_positions(d, dt, d["X"].diff(), d["Y"].diff(), tickrate)
-    if "is_alive" in d.columns:
-        v = v.where(d["is_alive"].astype(bool))
-    d["speed"] = v
-    return d
 
 
 # ------------------------------------------------------------ radar map
@@ -234,43 +216,6 @@ def kill_points(demo: Demo, me: str, f: "Filters | None" = None) -> pd.DataFrame
     if f is not None and not f.empty() and len(out):
         _, out, _ = apply_filters(pd.DataFrame(), out, None, f)
     return out.reset_index(drop=True)
-
-
-def timeline_data(
-    path: str,
-    me: str,
-    tick: int,
-    before_s: float = 3.0,
-    after_s: float = 0.25,
-    tickrate: int | None = None,
-):
-    """Tick-level data of one player around an event. Returns (df, missing_buttons)."""
-    parser = DemoParser(path)
-    if tickrate is None:
-        try:
-            tickrate = tickrate_from_header(parser.parse_header())
-        except Exception:  # noqa: BLE001 - header is optional here
-            tickrate = TICKRATE
-    ticks = list(
-        range(tick - int(before_s * tickrate), tick + int(after_s * tickrate) + 1)
-    )
-    df = _parse_ticks_tiered(
-        parser,
-        (
-            POS + BTN_NAMED + ["buttons"] + STATE_KEY_PROPS + ALIVE_PROPS,
-            POS + BTN_NAMED + ["buttons"] + ALIVE_PROPS,
-            POS + ["buttons"] + ALIVE_PROPS,
-            POS + ALIVE_PROPS,
-            POS,
-        ),
-        ticks,
-        players=[int(me)],
-    )
-    df = _decode_buttons(df)
-    df = _norm_alive(df)
-    df = _timeline_speed(df, tickrate)
-    missing = [x for x in BUTTONS if x not in df.columns]
-    return df.sort_values("tick").reset_index(drop=True), missing
 
 
 # what the replay shows besides position / health

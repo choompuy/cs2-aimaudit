@@ -847,7 +847,8 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
     cands: list[dict] = []
     d = view.duels
 
-    for one in agg.insights(view, s):  # the v1 trend/breakdown families
+    v1 = agg.insights(view, s)  # the trend / breakdown families
+    for one in v1:
         if one["kind"] == "trend":
             one["metric"] = one["kw"].get("metric")
             one["score"] = float(one.get("score") or 0.0)
@@ -893,12 +894,15 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
 
     ab = aim_bias_stats(view)
     if ab["n"] >= 20:
-        for ax, val, name in (("dy", ab["dy_med"], "left"), ("dp", ab["dp_med"], "up")):
+        # +dYaw = the target is left of the crosshair, +dPitch = above it
+        for ax, val, pos, neg in (
+            ("dy", ab["dy_med"], "left", "right"), ("dp", ab["dp_med"], "up", "down")
+        ):
             if pd.notna(val) and abs(val) >= 1.0:
                 cands.append(
                     {
                         "key": "dins_bias", "kind": f"bias_{ax}", "low": False,
-                        "kw": {"val": abs(val), "dir": name, "n": ab["n"]},
+                        "kw": {"val": abs(val), "dir": pos if val > 0 else neg, "n": ab["n"]},
                         "score": abs(val) * 2.0 * min(ab["n"], 60),
                         "hint": "dhint_crosshair", "chart": ("shooting", "aim_err"),
                     }
@@ -984,7 +988,7 @@ def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
             }
         )
 
-    for one in agg.insights(view, s):
+    for one in v1:
         if one["kind"] != "trend":
             one["metric"] = None
             one["score"] = float(one.get("score") or 0.0)

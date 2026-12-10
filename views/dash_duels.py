@@ -77,13 +77,13 @@ def _first_shooter(t, d) -> None:
             f"{ufmt.fmt_pct(base, 1) if base is not None else '—'}** "
             f"({dc.wilson_note(t, k, n) if n else '—'})"
         )
-        from core.model import wilson_ci, share_diff_significant
+        from core.model import share_diff_significant
 
         labels = {
             "me": t("first_me"), "opp": t("first_opponent"),
             "simultaneous": t("first_simultaneous"), "none": t("first_none"),
         }
-        parts, bar_rows, table_rows = [], [], []
+        parts, table_rows = [], []
         me_row = next((r for r in rows if r["case"] == "me"), None)
         opp_row = next((r for r in rows if r["case"] == "opp"), None)
         for r in rows:

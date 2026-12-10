@@ -323,65 +323,6 @@ def test_punch_unsupported():
     assert duels3.iloc[0]["killer_err"] < 1.0, "duel err without punch < 1"
 
 
-def test_timeline_buttons():
-    m4 = make_match()
-    tl_rows = []
-    for tick in range(490, 560):
-        tl_rows.append(
-            {
-                "tick": tick,
-                "steamid": f64_sid(S1),
-                "name": "Alpha",
-                "X": (tick - 490) * 4.0,
-                "Y": 0.0,
-                "Z": 0.0,
-                "pitch": 1.0,
-                "yaw": 2.0,
-                "is_alive": tick < 512,  # dies at 512 = the event tick
-            }
-        )
-    m4["ticks"] = pd.DataFrame(tl_rows)
-    # FORWARD(bit3)+DUCK(bit2)+JUMP(bit1)+WALK(bit17)+FIRE(bit0)
-    bits = (1 << 3) | (1 << 2) | (1 << 1) | (1 << 17) | (1 << 0)
-    m4["buttons_bit"] = {(t, f64_sid(S1)): bits for t in range(490, 560)}
-    FakeParser.demos["tl.dem"] = m4
-    df, missing = core.timeline_data("tl.dem", S1, 512, before_s=3.0, after_s=0.25)
-    assert missing == [], "no missing buttons"
-    assert "is_alive" in df.columns, "is_alive in timeline"
-    alive_part = df[df["tick"] < 512]
-    dead_part = df[df["tick"] >= 512]
-    assert abs(alive_part["speed"].dropna() - 256.0).max() < 1e-6, "timeline speed 256 while alive"
-    assert dead_part["speed"].isna().all(), "timeline speed NaN when dead"
-    assert pd.isna(df.iloc[0]["speed"]), "first tick speed NaN (no history)"
-    assert bool(df["DUCK"].all()), "DUCK decoded"
-    assert bool(df["JUMP"].all()), "JUMP decoded"
-    assert bool(df["FORWARD"].all()), "FORWARD present"
-    assert bool(df["WALK"].all()), "WALK present"
-    assert bool(df["FIRE"].all()), "FIRE present"
-    assert not bool(df["LEFT"].any()), "LEFT absent-ish (not pressed)"
-    m5 = make_match()
-    m5["ticks"] = pd.DataFrame(tl_rows)
-    m5["unsupported"] = set(core.BTN_NAMED) | {"buttons"}
-    FakeParser.demos["tl2.dem"] = m5
-    df2, missing2 = core.timeline_data("tl2.dem", S1, 512, before_s=3.0, after_s=0.25)
-    assert missing2 == core.BUTTONS, "all buttons missing"
-    assert len(df2) > 0 and "yaw" in df2.columns, "POS still parsed"
-    m6 = make_match()
-    m6["ticks"] = pd.DataFrame(tl_rows)
-    m6["unsupported"] = set(core.BTN_NAMED)  # named fail, raw buttons ok
-    m6["buttons_bit"] = {(t, f64_sid(S1)): bits for t in range(490, 560)}
-    FakeParser.demos["tl3.dem"] = m6
-    df3, missing3 = core.timeline_data("tl3.dem", S1, 512, before_s=3.0, after_s=0.25)
-    assert "DUCK" in df3.columns and "JUMP" in df3.columns, "named missing but DUCK/JUMP decoded"
-    assert set(core.BTN_NAMED).issubset(set(missing3)), "named in missing list"
-    dftl, _ = core.timeline_data(
-        "tl.dem", S1, 512, before_s=3.0, after_s=0.25, tickrate=128
-    )
-    assert len(dftl) and int(dftl.iloc[0]["tick"]) == 490, "timeline window in ticks scales (first row 490)"
-    sp_tl = dftl[(dftl["tick"] > 490) & (dftl["tick"] < 512)]["speed"].dropna()
-    assert abs(sp_tl.max() - 512.0) < 1e-6, "timeline speed at 128 tick = 512"
-
-
 def test_keys_from_pawn_state():
     """Recent CS2 demos carry neither `buttons` nor WALK: Shift / crouch / jump come from
     the pawn state instead; a real bitfield still wins."""

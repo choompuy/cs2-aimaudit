@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 import theme
 import ui.layout as ul
 from ui import cards as ucards
 from ui import fmt as ufmt
-from ui.charts import PAL, alpha, mini_hist
 from views import dash_common as dc
 
 _KINDS = ("flash", "smoke", "he", "molotov", "decoy")

@@ -57,7 +57,7 @@ parser.list_game_events() -> List[str]   # roughly as slow as parse_event
 - Per-player props per tick. `ticks=[983]` — which ticks; without the arg —
   all ticks.
 - `player=[steamid:int, ...]` — player filter (int!). We pass
-  `players=[int(me)]` in timeline_data.
+  `players=[int(me)]` in the tick parses.
 - Always returns columns `tick`, `steamid`, `name` + the requested props.
 - IMPORTANT (our experience, not from the docs): UInt64 columns with nulls
   turn steamid into float64, and SteamID64 (>2^53) gets ROUNDED — we fix it
@@ -309,7 +309,7 @@ user_team_name` and warmup filter via `is_warmup_period == False`.
    getattr with a default.
 6. `parse_events` returns a list of tuples — wrap in dict().
 7. Buttons may be missing entirely (old demos/versions) — we have
-   missing-mechanism in timeline_data.
+   missing-mechanism in the tiered tick parse (`_parse_ticks_tiered`).
 8. **⚠️⚠️ velocity_X/Y with sparse ticks=** (details in section 3): position
    delta of two previous REQUESTED rows × 64, lagged by a row and ignoring
    the real tick gap. Real speed of 191 u/s in a spray became 1146 (×6),

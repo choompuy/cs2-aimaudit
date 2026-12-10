@@ -32,7 +32,6 @@ import core
 import core.aggregate as agg
 import core.dashagg as dsg
 import shell
-import state
 import store
 from ui import fmt as ufmt
 from ui.fmt import map_display

@@ -287,6 +287,22 @@ def test_insights2_rules_and_n_gates():
     assert not new or all(i.get("low") for i in new), new
 
 
+def test_insight_bias_direction_follows_the_sign():
+    """+dYaw = the target is left of the crosshair, +dPitch = above it: the bias
+ insight names the way the crosshair drifts, not a fixed 'left' / 'up'."""
+
+    def bias_dir(dy, dp):
+        rows = [_duel(res="kill", first="me", dy=dy, dp=dp)] * 24
+        v = _view_of(rows, matches_n=6)
+        ins, _ = dsg.insights2(v, agg.summarize(v), {"metrics": {}})
+        got = [i for i in ins if i["key"] == "dins_bias"]
+        return got[0]["kw"]["dir"] if got else None
+
+    assert bias_dir(1.5, 0.0) == "left" and bias_dir(-1.5, 0.0) == "right"
+    assert bias_dir(0.0, 2.0) == "up" and bias_dir(0.0, -2.0) == "down"
+    assert bias_dir(0.2, 0.3) is None, "a bias under 1 degree is no insight"
+
+
 # ------------------------------------------------------------- the new filters
 def test_duel_level_filters():
     """The weapon / class / duel-type / band / low-conf picks cut the duels

@@ -19,7 +19,7 @@ import ui.layout as ul
 import theme
 from ui import cards as ucards
 from ui import fmt as ufmt
-from ui.charts import PAL, alpha, style_figure
+from ui.charts import style_figure
 from ui.fmt import map_display
 from views import dash_common as dc
 

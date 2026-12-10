@@ -15,7 +15,7 @@ import core.aggregate as agg
 import ui.layout as ul
 from ui import fmt as ufmt
 from ui import schema
-from ui.charts import PAL, alpha
+from ui.charts import PAL
 from ui.fmt import map_display
 from views import dash_common as dc
 

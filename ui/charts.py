@@ -141,7 +141,6 @@ def forest_plot(
     if not rows:
         style_figure(fig, height=height or 140, legend=False)
         return fig
-    ys = list(range(len(rows), 0, -1))
     labels, rates, err_hi, err_lo, ns, opac, text = [], [], [], [], [], [], []
     for r in rows:
         n, k = int(r.get("n") or 0), int(r.get("wins") or 0)

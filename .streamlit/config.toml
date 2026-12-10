@@ -6,11 +6,10 @@ primaryColor = "#F0F1ED"
 backgroundColor = "#101214"
 secondaryBackgroundColor = "#191D21"
 textColor = "#E8EAE7"
-borderColor = "rgba(232,234,231,0.09)"
+borderColor = "rgba(232,234,231,0.090)"
+chartCategoricalColors = ["#F0F1ED", "#6FA8C9", "#A78BC4", "#D5A45F", "#78AD8B", "#D47777"]
 baseRadius = "6px"
 font = "Inter"
-
-chartCategoricalColors = ["#F0F1ED", "#6FA8C9", "#A78BC4", "#D5A45F", "#78AD8B", "#D47777"]
 paddingTop = "1.5rem"
 paddingBottom = "2rem"
 

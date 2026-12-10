@@ -13,7 +13,7 @@ __all__ = [
     "STRICT_DIST", "WEAPON_CLASSES", "aim_bias", "allowed_speed", "angle_err",
     "build_round_info",
     "build_round_windows", "classify_round_end", "head_ang", "norm_weapon",
-    "rank_in_lobby", "round_of_tick", "weapon_class", "wilson_ci",
+    "round_of_tick", "weapon_class", "wilson_ci",
 ]
 
 TICKRATE = 64
@@ -216,26 +216,6 @@ def share_diff_significant(
     if not np.isfinite(se) or se == 0:
         return None
     return bool(abs(p1 - p2) / se >= z)
-
-
-def rank_in_lobby(
-    summary: pd.DataFrame, sid: str, col: str, best: str = "high"
-) -> tuple[int, int] | None:
-    """(position, n) of player `sid` in a summary column, 1 = best; NaN players are
- skipped. None when there is nothing to compare."""
-
-    if (
-        summary is None
-        or col not in getattr(summary, "columns", [])
-        or not len(summary)
-    ):
-        return None
-    vals = summary[["sid", col]].dropna()
-    if sid not in set(vals["sid"]) or len(vals) < 2:
-        return None
-    order = vals.sort_values(col, ascending=(best == "low"), kind="stable")
-    pos = int((order["sid"] == sid).to_numpy().nonzero()[0][0]) + 1
-    return pos, len(vals)
 
 
 def weapon_class(w) -> str:

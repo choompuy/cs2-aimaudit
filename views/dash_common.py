@@ -24,7 +24,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import core.aggregate as agg
-import store
 import theme
 from ui import fmt as ufmt
 from ui import grades
@@ -98,13 +97,6 @@ def wilson_note(t, k: int, n: int, pct: float | None = None) -> str:
     lo, hi = wilson_ci(k, n)
     rate = pct if pct is not None else 100.0 * k / n
     return t("dc_ci_note", rate=rate, lo=lo, hi=hi, n=n)
-
-
-def bench_grade(t, bench: dict, key: str, value: float) -> str:
-    """Localized label for a directional benchmark grade."""
-    level = grades.classify(value, bench, key)
-    return t({"great": "dc_grade_great", "good": "dc_grade_good",
-              "ok": "dc_grade_ok", "weak": "dc_grade_weak"}[level]) if level else ""
 
 
 def bench_of(bench: dict, key: str) -> tuple:

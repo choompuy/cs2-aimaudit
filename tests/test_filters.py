@@ -180,25 +180,6 @@ def test_wilson_ci():
         assert lo - 1e-9 <= k / n * 100 <= hi + 1e-9, f"wilson covers point {k}/{n}"
 
 
-def test_rank_in_lobby():
-    rdf = pd.DataFrame(
-        {
-            "sid": ["p1", "p2", "p3", "p4"],
-            "accuracy": [50.0, 33.3, np.nan, 20.0],
-            "risky": [10.0, 30.0, 5.0, np.nan],
-        }
-    )
-    assert core.rank_in_lobby(rdf, "p1", "accuracy") == (1, 3), "rank high best"
-    assert core.rank_in_lobby(rdf, "p2", "accuracy") == (2, 3), "rank 2nd"
-    assert core.rank_in_lobby(rdf, "p4", "accuracy") == (3, 3), "rank skips NaN players"
-    assert core.rank_in_lobby(rdf, "p3", "risky", "low") == (1, 3), "rank low best"
-    assert core.rank_in_lobby(rdf, "p2", "risky", "low") == (3, 3), "rank low best 2nd"
-    assert core.rank_in_lobby(rdf, "px", "accuracy") is None, "rank unknown player -> None"
-    assert core.rank_in_lobby(rdf, "p3", "accuracy") is None, "rank NaN player -> None"
-    assert core.rank_in_lobby(rdf.iloc[:1], "p1", "accuracy") is None, "rank single player -> None"
-    assert core.rank_in_lobby(rdf, "p1", "nope") is None, "rank missing col -> None"
-
-
 def test_weapon_class():
     assert core.weapon_class("weapon_ak47") == "rifle", "ak47 -> rifle"
     assert core.weapon_class("m4a1_silencer") == "rifle", "m4a1_silencer -> rifle"

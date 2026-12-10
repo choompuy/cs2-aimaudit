@@ -30,7 +30,7 @@ written here, so the doc and the guardrails stay honest.
 | `core/nades.py` | The utility frames `load_demo` builds into `Demo.nades / blinds / util_hurts / held`: grenade throws by kind, `player_blind` rows, grenade / fire damage, the grenades carried at each death (inventory a tick before; `None` when the parser cannot read it). |
 | `core/utility.py` | `utility_table`: per-player grenade numbers (throws, enemies / teammates flashed, blind time, flash assists, HE / fire damage, unused utility) under the round / side filter. |
 | `core/roundstats.py` | Rating 1.0 (`rating1`) and the per-round facts of a match for one player or every player (`players_facts`, optional round / side filter), overall and per side: KAST rounds, rounds died / won, assists and flash assists, 0-5 kill rounds, 1v1-1v5 clutches (the counts behind Rating 1.0, KAST, clutches and multi-kills). |
-| `core/model.py` | Constants, the `Demo` container, pure helpers (weapons, angles, `wilson_ci`, `rank_in_lobby`). |
+| `core/model.py` | Constants, the `Demo` container, pure helpers (weapons, angles, `wilson_ci`). |
 | `core/filters.py` | `Filters`, round halves/pistol rounds, `apply_filters`. |
 | `core/ids.py` | SteamID resolution (`build_id_lookup` / `fix_ids`) and frame normalization (punch, alive, fire-tick speed). |
 | `core/unpack.py` | Compressed demos: `.bz2` / `.gz` / `.zip` / `.zst` stream-decompression into `cache/unpacked`, `.part` safety, ValueError contract. |
@@ -41,7 +41,7 @@ written here, so the doc and the guardrails stay honest.
 | `core/openings.py` | Round structure: `round_outcomes` / `round_winners`, `openings_table`, the shared `_enemy_kill_rows` / `_round_side_keep` / `_top_weapon`. |
 | `core/impact.py` | `impact_stats`: openings, trades, multi-kills, assists from the enemy-kill rows. |
 | `core/summary.py` | `player_summary` (overview row with the scoreboard's Rating / KAST / ADR / assists / 2K+ / clutches, best / died-to weapons; `facts=False` skips that per-round pass for the cache), `weapon_stats`, `hitgroup_counts`, `_hurts_of`. |
-| `core/replay.py` | `timeline_data`, `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns and the round's grenades: flights from `parse_grenades` cut where they went off, smoke / fire / flash / HE / decoy effects from the detonate events; parsed once per demo file in `_nade_memo`; the round's length `round_s` from the game rules' `m_iRoundTime`, read in the same tick parse - the clock over the map), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
+| `core/replay.py` | `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns and the round's grenades: flights from `parse_grenades` cut where they went off, smoke / fire / flash / HE / decoy effects from the detonate events; parsed once per demo file in `_nade_memo`; the round's length `round_s` from the game rules' `m_iRoundTime`, read in the same tick parse - the clock over the map), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
 | `core/checks.py` | `data_checks`, `debug_report`. |
 | `core/__init__.py` | Facade: star-imports the `__all__` of every submodule. |
 | `ui/table.py` + `.js` / `.css` | The universal grid renderer: `Col`, `table_payload` (num / text / badge / icon cells + the checkbox column), `data_table` (custom component). |
