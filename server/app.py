@@ -1,0 +1,68 @@
+"""FastAPI application factory; the Streamlit app remains the legacy entry point."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import ORJSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from server.api.library import router as library_router
+from server.api.filters import router as filters_router
+from server.api.dashboard import router as dashboard_router
+from server.api.matches import router as matches_router
+from server.api.system import router as system_router
+from server.security import LocalSecurityMiddleware, new_token
+from server.services.events import EventHub
+from server.services.cache import DemoLRU
+
+
+def create_app(*, token: str | None = None) -> FastAPI:
+    """Create the local API without starting a server."""
+    demo_cache = DemoLRU(maxsize=3, workers=2)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            demo_cache.close()
+
+    app = FastAPI(
+        title="CS2 AimAudit API",
+        version="0.1.0",
+        default_response_class=ORJSONResponse,
+        docs_url="/api/docs",
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
+    app.state.api_token = token or new_token()
+    app.state.event_hub = EventHub()
+    app.state.demo_cache = demo_cache
+    app.add_middleware(LocalSecurityMiddleware)
+    app.include_router(system_router)
+    app.include_router(library_router)
+    app.include_router(filters_router)
+    app.include_router(dashboard_router)
+    app.include_router(matches_router)
+
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request: Request, exc: StarletteHTTPException):
+        return ORJSONResponse(
+            {"code": f"http_{exc.status_code}", "message": str(exc.detail)},
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError):
+        return ORJSONResponse(
+            {"code": "validation_error", "message": "Request validation failed", "details": exc.errors()},
+            status_code=422,
+        )
+
+    return app

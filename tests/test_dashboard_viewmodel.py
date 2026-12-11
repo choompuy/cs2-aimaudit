@@ -1,0 +1,48 @@
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from server.schemas import FilterSpec
+from server.viewmodels.dashboard import _clean, _period, _apply_exact_distance
+
+
+def test_clean_converts_numpy_pandas_and_non_finite_values():
+    value = {
+        "nan": np.float64(np.nan),
+        "inf": np.float64(np.inf),
+        "array": np.array([1, 2]),
+        "frame": pd.DataFrame([{"x": 1.0}, {"x": np.nan}]),
+        "date": pd.Timestamp("2026-01-02"),
+    }
+    assert _clean(value) == {
+        "nan": None,
+        "inf": None,
+        "array": [1, 2],
+        "frame": [{"x": 1.0}, {"x": None}],
+        "date": "2026-01-02T00:00:00",
+    }
+
+
+def test_period_contract():
+    assert _period(FilterSpec(period="all")) == (None, None, None)
+    assert _period(FilterSpec(period="last_n", last_n=12))[0] == 12
+    assert _period(FilterSpec(period="dates", date_from=date(2026, 1, 1), date_to=date(2026, 1, 2))) == (
+        None, date(2026, 1, 1), date(2026, 1, 2)
+    )
+
+
+def test_exact_distance_only_filters_duel_frames():
+    from core.aggregate import View
+
+    matches = pd.DataFrame({"kills": [1, 2]})
+    view = View(
+        matches=matches, previous=matches.copy(),
+        duels=pd.DataFrame({"d": [10, 50, 100]}),
+        duels_prev=pd.DataFrame({"d": [5, 55, 105]}),
+        base=matches.copy(), weapons=pd.DataFrame(),
+    )
+    filtered = _apply_exact_distance(view, FilterSpec(period="all", distance_min=20, distance_max=80))
+    assert filtered.duels["d"].tolist() == [50]
+    assert filtered.duels_prev["d"].tolist() == [55]
+    assert filtered.matches.equals(view.matches)

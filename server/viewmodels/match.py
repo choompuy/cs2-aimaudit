@@ -1,0 +1,195 @@
+"""Pure-data Match viewmodels built from the existing core analysis functions."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+import core
+import store
+from server.schemas import MatchFilterSpec
+from server.services.cache import TTLCache
+from server.viewmodels.dashboard import _clean
+
+_match_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=12, ttl=1.0)
+
+
+def _frame(value) -> pd.DataFrame:
+    return value.copy() if isinstance(value, pd.DataFrame) else pd.DataFrame()
+
+
+def _match_filters(spec: MatchFilterSpec):
+    from core.filters import Filters
+
+    return Filters(
+        weapons=set(spec.weapons) or None,
+        classes=set(spec.classes) or None,
+        rounds=(spec.round_from, spec.round_to)
+        if spec.round_from is not None and spec.round_to is not None else None,
+        side=None if spec.side == "All" else spec.side,
+        results=set(spec.results) or None,
+        dist=(spec.distance_min if spec.distance_min is not None else 0.0,
+              spec.distance_max if spec.distance_max is not None else float("inf"))
+        if spec.distance_min is not None or spec.distance_max is not None else None,
+    )
+
+
+def _scope_rounds(demo, filters) -> set[int] | None:
+    if filters.rounds is None and not filters.rounds_set:
+        return None
+    rounds = {r for r in (demo.sides or {}) if isinstance(r, int)}
+    if filters.rounds is not None:
+        lo, hi = filters.rounds
+        rounds = {r for r in rounds if lo <= r <= hi}
+    if filters.rounds_set:
+        rounds &= set(filters.rounds_set)
+    return rounds
+
+
+def _weapon_filter(frame: pd.DataFrame, spec: MatchFilterSpec) -> pd.DataFrame:
+    if not len(frame) or not (spec.weapons or spec.classes) or "weapon" not in frame:
+        return frame.copy()
+    from core.model import weapon_class
+
+    masks = []
+    if spec.weapons:
+        masks.append(frame["weapon"].isin(spec.weapons))
+    if spec.classes:
+        masks.append(frame["weapon"].map(weapon_class).isin(spec.classes))
+    mask = masks[0]
+    for item in masks[1:]:
+        mask = mask | item
+    return frame[mask].copy()
+
+
+def build_match_bundle(
+    demo: core.Demo,
+    *,
+    demo_id: str,
+    player: str | None = None,
+    spec: MatchFilterSpec | None = None,
+    thresholds: dict | None = None,
+) -> dict[str, Any]:
+    """Build the full match read model without importing Streamlit or Plotly."""
+    spec = spec or MatchFilterSpec()
+    thresholds = thresholds or {}
+    thr = float(thresholds.get("thr", 40))
+    safe_dist = int(thresholds.get("safe_dist", 500))
+    strict_dist = max(int(thresholds.get("strict_dist", 1500)), safe_dist + 100)
+    window_s = float(thresholds.get("window_s", 3.0))
+    player = str(player or "").strip()
+    if player not in set(map(str, demo.players.get("sid", []))):
+        player = str(demo.players.iloc[0]["sid"]) if len(demo.players) else ""
+
+    material = {
+        "demo": demo_id,
+        "player": player,
+        "filters": spec.model_dump(mode="json"),
+        "thresholds": [thr, safe_dist, strict_dist, window_s],
+    }
+    cache_key = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+    cached = _match_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    filters = _match_filters(spec)
+    shots = _frame(core.shots_table(demo))
+    shots = core.add_stop_quality(core.add_risk(shots, thr, safe_dist, strict_dist), thr)
+    hurts = _frame(core.hurts_table(demo, shots))
+    duels_all = _frame(core.build_duels(demo, window_s))
+    shots_f, duels_f, hurts_f = core.apply_filters(shots, duels_all, hurts, filters)
+    hurts_f = _frame(hurts_f)
+
+    impact = _frame(core.impact_stats(demo, f=filters))
+    summary = _frame(core.player_summary(
+        demo, duels_f, shots_f, thr, safe_dist, strict_dist,
+        hurts=hurts_f, f=filters,
+    ))
+    openings = _frame(core.openings_table(demo))
+    winners = {int(r): outcome["winner"] for r, outcome in core.round_outcomes(demo).items()
+               if outcome.get("winner")}
+    scores = core.team_scores(demo, winners, _scope_rounds(demo, filters), filters.side)
+
+    my_duels = core.duels_for(duels_f, player, filters.side) if player and len(duels_f) else pd.DataFrame()
+    if filters.results and len(my_duels):
+        my_duels = my_duels[my_duels["result"].isin(filters.results)].copy()
+
+    my_shots = shots_f[shots_f["sid"].astype(str) == player].copy() if len(shots_f) else shots_f.copy()
+    my_hurts = hurts_f[hurts_f["attacker_steamid"].astype(str) == player].copy() if len(hurts_f) and "attacker_steamid" in hurts_f else hurts_f.iloc[0:0].copy()
+    hitgroups = core.hitgroup_counts(demo, player, my_hurts) if player else pd.Series(dtype=float)
+    hit_damage = core.hitgroup_damage(demo, player, my_hurts) if player else pd.Series(dtype=float)
+    weapon_stats = core.weapon_stats(demo, shots_f, player, thr, safe_dist, strict_dist, hurts_f) if player else pd.DataFrame()
+
+    duels_for_stats = my_duels
+    duel_kills = int((duels_for_stats["result"] == "kill").sum()) if len(duels_for_stats) else 0
+    duel_deaths = int((duels_for_stats["result"] == "death").sum()) if len(duels_for_stats) else 0
+    known_speed = my_shots["speed"].dropna() if len(my_shots) and "speed" in my_shots else pd.Series(dtype=float)
+    known_risk = my_shots.loc[my_shots["dist"].notna() & my_shots["speed"].notna(), "risky"] if len(my_shots) else pd.Series(dtype=float)
+    stops = my_shots[my_shots["stop"] == "stopped"] if len(my_shots) and "stop" in my_shots else my_shots.iloc[0:0]
+    duel_errors = duels_for_stats["my_err"].dropna() if len(duels_for_stats) and "my_err" in duels_for_stats else pd.Series(dtype=float)
+    first_shots = my_shots[my_shots["first_shot"]] if len(my_shots) and "first_shot" in my_shots else my_shots.iloc[0:0]
+    shooting = {
+        "shots": len(my_shots),
+        "hits": int(my_shots["hit"].sum()) if len(my_shots) else 0,
+        "accuracy_pct": float(my_shots["hit"].mean() * 100) if len(my_shots) else None,
+        "headshot_hit_pct": float(hitgroups.get("head", 0) / hitgroups.sum() * 100) if hitgroups.sum() else None,
+        "moving_shot_pct": float((known_speed > thr).mean() * 100) if len(known_speed) else None,
+        "risky_shot_pct": float(known_risk.mean() * 100) if len(known_risk) else None,
+        "counter_strafe_pct": float(stops["counter_strafe"].mean() * 100) if len(stops) and "counter_strafe" in stops else None,
+        "first_shot_accuracy_pct": float(first_shots["hit"].mean() * 100) if len(first_shots) else None,
+        "duel_kills": duel_kills,
+        "duel_deaths": duel_deaths,
+        "median_aim_error": float(duel_errors.median()) if len(duel_errors) else None,
+        "median_duel_duration": float(duels_for_stats["duration_s"].median()) if len(duels_for_stats) else None,
+        "hitgroups": hitgroups.to_dict(),
+        "damage_by_hitgroup": hit_damage.to_dict(),
+        "weapons": weapon_stats,
+        "shot_rows": my_shots,
+    }
+
+    utility_known = bool(core.utility_known(demo))
+    utility = core.utility_table(demo, filters) if utility_known else pd.DataFrame()
+    map_points = core.kill_points(demo, player, filters) if player else pd.DataFrame()
+    outcomes = core.round_outcomes(demo)
+    rounds = [
+        {"round": int(n), "winner": row.get("winner"), "reason": row.get("reason"),
+         "start_tick": (demo.round_windows or {}).get(int(n), (None, None))[0],
+         "end_tick": (demo.round_windows or {}).get(int(n), (None, None))[1]}
+        for n, row in sorted(outcomes.items())
+    ]
+    bundle = _clean({
+        "demo_id": demo_id,
+        "player": player,
+        "match": {
+            "map": demo.header.get("map_name"),
+            "tickrate": demo.tickrate,
+            "players": len(demo.players),
+            "rounds": len(demo.round_windows or {}),
+            "duration_ticks": max((int(v[1]) for v in (demo.round_windows or {}).values() if v and v[1] is not None), default=0),
+        },
+        "filters": spec.model_dump(mode="json"),
+        "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
+                   "map_points": len(map_points)},
+        "tabs": {
+            "overview": {"players": summary, "scores": scores, "openings": openings,
+                         "rounds": rounds},
+            "shooting": shooting,
+            "duels": {"rows": my_duels, "all_rows": duels_f},
+            "utility": {"known": utility_known, "players": utility},
+            "map": {"map": demo.header.get("map_name"), "points": map_points,
+                    "has_positions": bool(len(map_points))},
+            "replay": {"rounds": rounds, "round_windows": demo.round_windows or {},
+                       "has_data": bool(demo.round_windows)},
+        },
+    })
+    _match_cache.set(cache_key, bundle)
+    return bundle
+
+
+def invalidate_match_cache(demo_id: str | None = None) -> None:
+    # TTL is deliberately short; a full clear is safer than partial key inspection.
+    _match_cache.clear()

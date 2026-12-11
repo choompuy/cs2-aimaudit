@@ -1,0 +1,209 @@
+"""Pure-data Dashboard viewmodel built on the existing core aggregators.
+
+No Streamlit, Plotly, HTML or frontend-specific structures are imported here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import date, timedelta
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+import core.aggregate as aggregate
+import core.dashagg as dashagg
+import core.matchstats as matchstats
+import store
+from server.schemas import FilterSpec
+from server.services.cache import TTLCache
+
+_bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=1.5)
+
+
+def _clean(value: Any) -> Any:
+    """Convert pandas/numpy values into strict JSON values (NaN/Inf -> null)."""
+    if value is None or value is pd.NA:
+        return None
+    if isinstance(value, dict):
+        return {str(k): _clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_clean(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return [_clean(v) for v in value.tolist()]
+    if isinstance(value, pd.DataFrame):
+        return [_clean(row) for row in value.to_dict(orient="records")]
+    if isinstance(value, pd.Series):
+        return [_clean(v) for v in value.tolist()]
+    if isinstance(value, (pd.Timestamp,)):
+        return value.isoformat() if not pd.isna(value) else None
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    if isinstance(value, (date,)):
+        return value.isoformat()
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    if pd.isna(value):
+        return None
+    return str(value)
+
+
+def _library_fingerprint(entries: list[dict]) -> tuple:
+    return tuple(
+        (
+            entry["id"], entry.get("status"),
+            matchstats.cache_mtime(store.demo_path(entry)), entry.get("mtime_ns"),
+        )
+        for entry in entries
+    )
+
+
+def _period(spec: FilterSpec) -> tuple[int | None, date | None, date | None]:
+    today = date.today()
+    if spec.period == "last_n":
+        return spec.last_n, None, None
+    if spec.period == "dates":
+        return None, spec.date_from, spec.date_to
+    if spec.period in {"7d", "30d", "90d"}:
+        days = int(spec.period[:-1])
+        return None, today - timedelta(days=days - 1), today
+    return None, None, None
+
+
+def _apply_exact_distance(view, spec: FilterSpec):
+    if spec.distance_min is None and spec.distance_max is None:
+        return view
+    duels = view.duels
+    previous = view.duels_prev
+    lo = spec.distance_min if spec.distance_min is not None else 0.0
+    hi = spec.distance_max if spec.distance_max is not None else float("inf")
+
+    def cut(frame):
+        if not len(frame) or "d" not in frame.columns:
+            return frame.copy()
+        distance = pd.to_numeric(frame["d"], errors="coerce")
+        return frame[distance.between(lo, hi, inclusive="both")].reset_index(drop=True)
+
+    # View is a dataclass in core.aggregate. Replace only the duel frames; match
+    # aggregates and their semantics remain untouched by duel-only filters.
+    from dataclasses import replace
+
+    return replace(view, duels=cut(duels), duels_prev=cut(previous))
+
+
+def build_dashboard_bundle(
+    spec: FilterSpec,
+    *,
+    entries: list[dict] | None = None,
+    player: str | None = None,
+    stats_of=None,
+    benchmarks: dict | None = None,
+) -> dict[str, Any]:
+    """Build all Dashboard tab data once; injectable dependencies keep it testable."""
+    entries = store.list_demos() if entries is None else entries
+    if player is None:
+        accounts = store.read_accounts()
+        player = str(spec.player or accounts.get("steam_id64") or "").strip()
+    if not player:
+        return {
+            "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},
+            "pending": [], "missing": [], "tabs": {}, "filters": spec.model_dump(mode="json"),
+            "unsupported_filters": ["exclude_multi_target"],
+        }
+
+    stats_of = matchstats.cached_stats if stats_of is None else stats_of
+    benchmarks = store.read_benchmarks() if benchmarks is None else benchmarks
+    fingerprint = _library_fingerprint(entries)
+    cache_material = {
+        "player": player, "library": fingerprint,
+        "filters": spec.model_dump(mode="json"),
+        "stats_version": aggregate.STATS_VERSION,
+        "benchmark_version": benchmarks.get("version"),
+    }
+    cache_key = hashlib.sha256(
+        json.dumps(cache_material, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+
+    def build():
+        frames = aggregate.build_frames(entries, player, stats_of)
+        last_n, date_from, date_to = _period(spec)
+        view = aggregate.apply_view(
+            frames,
+            side=spec.side,
+            maps=spec.maps,
+            last_n=last_n,
+            date_from=date_from,
+            date_to=date_to,
+            weapons=spec.weapons,
+            classes=spec.classes,
+            dtype=spec.duel_type,
+            nolow=False,
+        )
+        view = _apply_exact_distance(view, spec)
+        summary = aggregate.summarize(view)
+        more = {
+            "clutches": aggregate.clutches(view),
+            "multikills": aggregate.multikills(view),
+            "form": aggregate.form(view),
+            "records": aggregate.records(view),
+        }
+        tab_data = dashagg.build_tab_data(view, summary, benchmarks)
+        trends = {
+            metric: aggregate.trend(view, metric, 1)
+            for metric in aggregate.METRICS
+        }
+        maps = aggregate.by_map(view)
+        weapons = aggregate.by_weapon(view)
+        bands = aggregate.by_band(view)
+        duel_types = aggregate.by_duel_type(view)
+
+        match_rows = view.matches.copy()
+        if len(match_rows) and "played_at" in match_rows:
+            match_rows["played_at"] = pd.to_datetime(match_rows["played_at"], errors="coerce")
+        return _clean({
+            "player": player,
+            "stats_version": aggregate.STATS_VERSION,
+            "library_signature": hashlib.sha256(repr(fingerprint).encode()).hexdigest()[:16],
+            "filters": spec.model_dump(mode="json"),
+            "counts": {
+                "matches": len(view.matches),
+                "rounds": int(pd.to_numeric(view.matches.get("rounds", pd.Series(dtype=float)), errors="coerce").sum()),
+                "duels": len(view.duels),
+                "pending": len(frames.pending),
+                "missing": len(frames.missing),
+            },
+            "summary": summary,
+            "more": more,
+            "data": tab_data,
+            "trends": trends,
+            "by_map": maps,
+            "by_weapon": weapons,
+            "by_band": bands,
+            "by_duel_type": duel_types,
+            "matches": match_rows,
+            "pending": frames.pending,
+            "missing": frames.missing,
+            "players": frames.players,
+            "benchmarks": benchmarks,
+            "unsupported_filters": ["exclude_multi_target"],
+            "tabs": {
+                "overview": {"summary": summary, "data": tab_data, "by_map": maps},
+                "aim": {"summary": summary, "data": tab_data, "trends": trends, "by_weapon": weapons},
+                "duels": {"summary": summary, "data": tab_data, "by_band": bands, "by_duel_type": duel_types},
+                "movement": {"summary": summary, "data": tab_data, "trends": trends},
+                "utility": {"summary": summary, "data": tab_data},
+                "impact": {"summary": summary, "data": tab_data},
+                "maps": {"summary": summary, "by_map": maps},
+                "progress": {"summary": summary, "trends": trends, "matches": match_rows, "more": more},
+            },
+        })
+
+    return _bundle_cache.get_or_create(cache_key, build)
+
+
+def invalidate_dashboard_cache() -> None:
+    _bundle_cache.clear()

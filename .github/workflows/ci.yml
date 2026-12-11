@@ -28,5 +28,7 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Install the JS test dependencies
         run: npm ci --prefix tests/js
+      - name: Ruff (new and legacy Python)
+        run: ruff check server tools/sync_theme.py tests/test_migration_foundation.py
       - name: Tests (every page and locale, deep random walk)
         run: pytest --full

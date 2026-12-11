@@ -9,5 +9,10 @@ demoparser2==0.42.2
 pandas==3.1.1
 numpy==2.5.4
 plotly==7.1.0
+# Parallel FastAPI backend (Streamlit remains installed until phase 6).
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+orjson==3.13.0
+pydantic==2.14.4
 # transparently unpacks .dem.zst demos (.bz2/.gz/.zip are stdlib)
 zstandard==0.25.0

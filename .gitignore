@@ -43,3 +43,8 @@ Thumbs.db
 # optional JS test deps (tests/test_roundrep_js.py); the lockfile IS
 # committed (CI runs npm ci, like the exact pins in requirements.txt)
 tests/js/node_modules/
+
+# React/Vite migration scaffold
+web/node_modules/
+web/dist/
+web/coverage/

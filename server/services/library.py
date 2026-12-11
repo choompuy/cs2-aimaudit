@@ -1,0 +1,62 @@
+"""Cached read model for the local match library."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime
+
+import core
+import sources
+import store
+from server.schemas import LibraryMatch
+from server.services.cache import TTLCache
+from sources.inbox import replays_records
+
+_library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize=4, ttl=2.0)
+
+
+def _iso(value) -> str | None:
+    return value.isoformat() if isinstance(value, datetime) else None
+
+
+def _inputs() -> tuple[list, list[dict], str]:
+    records = sources.read_cache("steam") + replays_records()
+    entries = store.list_demos()
+    payload = {
+        "records": [record.to_dict() for record in records],
+        "entries": entries,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return records, entries, hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def library_snapshot() -> tuple[list[LibraryMatch], str]:
+    records, entries, signature = _inputs()
+
+    def build() -> tuple[list[LibraryMatch], str]:
+        rows = core.build_rows(records, entries)
+        matches = [
+            LibraryMatch(
+                key=row.key,
+                demo_id=row.demo_id,
+                provider=row.provider,
+                match_id=row.match_id,
+                map=row.map_name,
+                mode=row.mode,
+                played_at=_iso(row.played_at),
+                score=row.score,
+                result=row.result,
+                demo_state=str(row.demo_state),
+                missing=row.missing,
+                has_stats=bool(row.stats),
+            )
+            for row in rows
+        ]
+        return matches, signature
+
+    return _library_cache.get_or_create(signature, build)
+
+
+def invalidate_library() -> None:
+    _library_cache.clear()

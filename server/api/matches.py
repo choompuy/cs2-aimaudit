@@ -1,0 +1,83 @@
+"""Read-only match analysis endpoints."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+import core
+from server.schemas import MatchFilterSpec
+from server.viewmodels.dashboard import _clean
+from server.viewmodels.match import build_match_bundle
+
+router = APIRouter(prefix="/api/matches")
+
+
+def _match_filter(
+    side: str = "All",
+    round_from: int | None = Query(default=None, ge=1),
+    round_to: int | None = Query(default=None, ge=1),
+    weapons: Annotated[list[str] | None, Query()] = None,
+    classes: Annotated[list[str] | None, Query()] = None,
+    results: Annotated[list[str] | None, Query()] = None,
+    distance_min: float | None = Query(default=None, ge=0),
+    distance_max: float | None = Query(default=None, ge=0),
+) -> MatchFilterSpec:
+    return MatchFilterSpec(
+        side=side, round_from=round_from, round_to=round_to,
+        weapons=tuple(weapons or ()), classes=tuple(classes or ()),
+        results=tuple(results or ()), distance_min=distance_min,
+        distance_max=distance_max,
+    )
+
+
+async def _load_demo(request: Request, demo_id: str):
+    try:
+        future = request.app.state.demo_cache.submit(demo_id)
+        return await asyncio.wrap_future(future)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Demo not found in the library") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=410, detail="Demo file is missing") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Demo loader is unavailable") from exc
+
+
+@router.get("/{demo_id}/bundle")
+async def match_bundle(
+    demo_id: str,
+    request: Request,
+    spec: MatchFilterSpec = Depends(_match_filter),
+    player: str | None = None,
+):
+    demo = await _load_demo(request, demo_id)
+    return build_match_bundle(demo, demo_id=demo_id, player=player, spec=spec)
+
+
+@router.get("/{demo_id}/replay/{round_no}")
+async def match_replay_round(
+    demo_id: str,
+    round_no: int,
+    request: Request,
+):
+    demo = await _load_demo(request, demo_id)
+    windows = demo.round_windows or {}
+    if round_no not in windows:
+        raise HTTPException(status_code=404, detail="Round not found")
+    try:
+        data = core.round_replay_data(demo, round_no)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Replay data is unavailable for this round") from exc
+    duels = core.round_duels(
+        core.build_duels(demo, 3.0), windows[round_no], demo.tickrate,
+    )
+    outcomes = core.round_outcomes(demo)
+    return _clean({
+        "round": round_no,
+        "data": data,
+        "duels": duels,
+        "outcome": outcomes.get(round_no, {}),
+        "map": demo.header.get("map_name"),
+    })
