@@ -115,3 +115,10 @@ class LibraryResponse(BaseModel):
     matches: list[LibraryMatch]
     count: int
     signature: str
+
+
+class SettingsAccounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    steam_id64: str = Field(default="", max_length=17, pattern=r"^(?:|\d{17})$")
+    replays_dir: str = Field(default="", max_length=2048)

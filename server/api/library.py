@@ -22,3 +22,34 @@ def library(request: Request, response: Response):
             headers={"ETag": etag, "X-Data-Version": signature, "Cache-Control": "no-cache"},
         )
     return LibraryResponse(matches=matches, count=len(matches), signature=signature)
+
+
+@router.delete("/{demo_id}")
+def delete_library_demo(demo_id: str):
+    import store
+    from server.services.library import invalidate_library
+    from server.viewmodels.dashboard import invalidate_dashboard_cache
+    from server.viewmodels.match import invalidate_match_cache
+
+    if store.get_demo(demo_id) is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Demo not found in the library")
+    freed = store.delete_demo(demo_id)
+    invalidate_library()
+    invalidate_dashboard_cache()
+    invalidate_match_cache()
+    return {"freed_bytes": freed, "demo_id": demo_id}
+
+
+@router.delete("")
+def delete_library():
+    import store
+    from server.services.library import invalidate_library
+    from server.viewmodels.dashboard import invalidate_dashboard_cache
+    from server.viewmodels.match import invalidate_match_cache
+
+    freed = store.delete_all_demos()
+    invalidate_library()
+    invalidate_dashboard_cache()
+    invalidate_match_cache()
+    return {"freed_bytes": freed}

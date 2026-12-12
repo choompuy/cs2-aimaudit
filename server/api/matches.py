@@ -43,6 +43,8 @@ async def _load_demo(request: Request, demo_id: str):
         raise HTTPException(status_code=410, detail="Demo file is missing") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail="Demo loader is unavailable") from exc
+    except Exception as exc:  # noqa: BLE001 - an unparsable demo is a client-visible data problem
+        raise HTTPException(status_code=422, detail="Demo file could not be parsed") from exc
 
 
 @router.get("/{demo_id}/bundle")

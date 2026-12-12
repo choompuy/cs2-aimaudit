@@ -26,4 +26,4 @@ const gradeLevel = (q) => (q < 0.6 ? "bad" : q >= 1 ? "good" : "ok");
 const gradeColor = (q) => ({ bad: "var(--tier-bad)", good: "var(--tier-good)", ok: "var(--text-primary)" })[gradeLevel(q)];
 
 // Shared helpers are also consumed by the React wrapper around the same replay renderer.
-globalThis.__aimauditReplayHelpers = { el, btn, mixHex };
+globalThis.__aimauditReplayHelpers = { el, btn, mixHex, rgba };

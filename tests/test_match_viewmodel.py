@@ -9,6 +9,8 @@ def test_match_bundle_is_json_safe_and_has_all_match_tabs(demo):
         demo, demo_id="fixture", player=S1, spec=MatchFilterSpec(),
     )
     assert bundle["player"] == S1
+    assert "weapons" in bundle["filter_options"]
+    assert "classes" in bundle["filter_options"]
     assert set(bundle["tabs"]) == {
         "overview", "shooting", "duels", "utility", "map", "replay",
     }

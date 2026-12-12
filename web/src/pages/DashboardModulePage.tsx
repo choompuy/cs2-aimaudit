@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { fmtPct, fmtRatio } from "../lib/fmt";
 import { useTranslations } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
+import { DashboardControls } from "../components/DashboardControls";
 
 type DataRow = Record<string, unknown>;
 interface ModuleBundle {
@@ -19,6 +20,9 @@ interface ModuleBundle {
   by_duel_type: DataRow[];
   matches: DataRow[];
   more: Record<string, unknown>;
+  players?: Record<string, string>;
+  unsupported_filters?: string[];
+  filter_options?: { maps: string[]; weapons: string[]; classes: string[] };
 }
 
 const config = {
@@ -34,15 +38,11 @@ type ModuleId = keyof typeof config;
 export function DashboardModulePage({ module }: { module: ModuleId }) {
   const [params] = useSearchParams();
   const { t } = useTranslations();
+  const filterKey = params.toString() || "period=all";
   const period = params.get("period") ?? "all";
-  const player = params.get("player") ?? "";
   const query = useQuery({
-    queryKey: ["dashboard", "bundle", period, player],
-    queryFn: () => {
-      const search = new URLSearchParams({ period });
-      if (player) search.set("player", player);
-      return api<ModuleBundle>(`/api/dashboard/bundle?${search.toString()}`);
-    },
+    queryKey: ["dashboard", "bundle", filterKey],
+    queryFn: () => api<ModuleBundle>(`/api/dashboard/bundle?${filterKey}`),
   });
   const current = config[module];
   const title = t(`nav_${module === "aim" ? "shooting" : module}`, current.title);
@@ -50,9 +50,12 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   const trends = useMemo(() => query.data?.trends ?? {}, [query.data?.trends]);
 
   return <>
-    <PageHeader title={title} description={t(`${module}_caption`, current.description)} />
+    <PageHeader title={title} description={t(`${module}_caption`, current.description)} trailing={
+      <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={query.data?.filter_options?.maps ?? []} weapons={query.data?.filter_options?.weapons ?? []} classes={query.data?.filter_options?.classes ?? []} />
+    } />
     {query.isLoading && <div className="state-panel">Loading dashboard data…</div>}
     {query.error && <div className="state-panel state-error">{query.error.message}</div>}
+    {query.data?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.</div>}
     {query.data && !query.data.player && <div className="state-panel">No player selected. Analyze local demos or configure a Steam account first.</div>}
     {query.data && summary && <>
       <div className="module-context"><span>{query.data.counts.matches} matches</span><span>{query.data.counts.rounds} rounds</span><span>{query.data.counts.duels} duels</span><span>Period: {period}</span></div>

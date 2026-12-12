@@ -153,6 +153,10 @@ def build_match_bundle(
         "shot_rows": my_shots,
     }
 
+    weapon_options = sorted(
+        set(shots["weapon"].dropna().astype(str)) if len(shots) and "weapon" in shots else set()
+    )
+    from core.model import WEAPON_CLASSES
     utility_known = bool(core.utility_known(demo))
     utility = core.utility_table(demo, filters) if utility_known else pd.DataFrame()
     if len(utility):
@@ -178,6 +182,7 @@ def build_match_bundle(
             "duration_ticks": max((int(v[1]) for v in (demo.round_windows or {}).values() if v and v[1] is not None), default=0),
         },
         "filters": spec.model_dump(mode="json"),
+        "filter_options": {"weapons": weapon_options, "classes": sorted(WEAPON_CLASSES)},
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {

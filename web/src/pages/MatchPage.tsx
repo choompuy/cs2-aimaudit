@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { fmtPct, fmtRatio, fmtSeconds } from "../lib/fmt";
 import { PageHeader } from "../components/PageHeader";
 import { ReplayCanvas } from "../components/ReplayCanvas";
+import { MatchControls } from "../components/MatchControls";
 import { useAppStore } from "../store/app";
 
 type Row = Record<string, unknown>;
@@ -13,6 +14,7 @@ interface MatchBundle {
   player: string;
   match: { map: string | null; tickrate: number; players: number; rounds: number };
   counts: { shots: number; duels: number; utility_known: boolean; map_points: number };
+  filter_options: { weapons: string[]; classes: string[] };
   tabs: {
     overview: { players: Row[]; scores: Record<string, { score: number; parts: Array<[string, number]> }>; rounds: Row[] };
     shooting: { shots: number; hits: number; accuracy_pct: number | null; headshot_hit_pct: number | null; moving_shot_pct: number | null; risky_shot_pct: number | null; counter_strafe_pct: number | null; first_shot_accuracy_pct: number | null; duel_kills: number; duel_deaths: number; median_aim_error: number | null; median_duel_duration: number | null; hitgroups: Record<string, number>; damage_by_hitgroup: Record<string, number>; weapons: Row[] };
@@ -28,14 +30,22 @@ const titles: Record<MatchTab, string> = { overview: "Overview", shooting: "Shoo
 
 export function MatchPage() {
   const { demoId = "", tab: rawTab = "overview" } = useParams();
+  const [searchParams] = useSearchParams();
+  const filterParams = new URLSearchParams();
+  for (const key of ["side", "round_from", "round_to", "weapons", "classes", "results", "distance_min", "distance_max"]) {
+    searchParams.getAll(key).forEach((value) => filterParams.append(key, value));
+  }
+  const filterKey = filterParams.toString();
   const activeTab: MatchTab = tabs.includes(rawTab as MatchTab) ? rawTab as MatchTab : "overview";
-  const query = useQuery({ queryKey: ["match", demoId], queryFn: () => api<MatchBundle>(`/api/matches/${encodeURIComponent(demoId)}/bundle`), enabled: Boolean(demoId) });
+  const query = useQuery({ queryKey: ["match", demoId, filterKey], queryFn: () => api<MatchBundle>(`/api/matches/${encodeURIComponent(demoId)}/bundle${filterKey ? `?${filterKey}` : ""}`), enabled: Boolean(demoId) });
   return <>
     <div className="match-back"><Link to="/matches">← Back to matches</Link></div>
     {query.isLoading && <div className="state-panel">Loading demo analysis…</div>}
     {query.error && <div className="state-panel state-error">{query.error.message}</div>}
     {query.data && <>
-      <PageHeader title={query.data.match.map ?? "Match"} description={`${query.data.match.players} players · ${query.data.match.rounds} rounds · ${query.data.match.tickrate} tick`} />
+      <PageHeader title={query.data.match.map ?? "Match"} description={`${query.data.match.players} players · ${query.data.match.rounds} rounds · ${query.data.match.tickrate} tick`} trailing={
+        <MatchControls rounds={query.data.match.rounds} weapons={query.data.filter_options.weapons} classes={query.data.filter_options.classes} />
+      } />
       <nav className="match-tabs" aria-label="Match analysis tabs">{tabs.map((item) => <Link key={item} to={`/match/${encodeURIComponent(demoId)}/${item}`} className={item === activeTab ? "selected" : ""}>{titles[item]}</Link>)}</nav>
       <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} />
     </>}

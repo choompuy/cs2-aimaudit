@@ -4,6 +4,7 @@ type Helpers = {
   el: (tag: string, className?: string, text?: string | null) => HTMLElement;
   btn: (className: string, text: string | null, title: string, callback: () => void) => HTMLButtonElement;
   mixHex: (a: string, b: string, ratio: number) => string;
+  rgba: (hex: string, alpha: number) => string;
 };
 
 declare global {
@@ -36,6 +37,12 @@ const helpers: Helpers = {
     };
     const left = rgb(a), right = rgb(b);
     return `#${left.map((value, index) => Math.round(value * ratio + right[index] * (1 - ratio)).toString(16).padStart(2, "0")).join("")}`;
+  },
+  rgba: (hex, alpha) => {
+    const value = hex?.replace("#", "") ?? "";
+    if (!/^[0-9a-f]{6}$/i.test(value)) return "transparent";
+    const n = Number.parseInt(value, 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
   },
 };
 

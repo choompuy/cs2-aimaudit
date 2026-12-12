@@ -46,3 +46,18 @@ def test_exact_distance_only_filters_duel_frames():
     assert filtered.duels["d"].tolist() == [50]
     assert filtered.duels_prev["d"].tolist() == [55]
     assert filtered.matches.equals(view.matches)
+
+
+def test_filter_options_are_derived_from_unfiltered_frames():
+    from types import SimpleNamespace
+    from server.viewmodels.dashboard import _filter_options
+
+    frames = SimpleNamespace(
+        matches=pd.DataFrame({"map": ["de_mirage", "de_ancient", "de_mirage"]}),
+        weapons=pd.DataFrame({"w": ["ak47", "awp"]}),
+        duels=pd.DataFrame({"w": ["m4a1", "awp"]}),
+    )
+    options = _filter_options(frames)
+    assert options["maps"] == ["de_ancient", "de_mirage"]
+    assert options["weapons"] == ["ak47", "awp", "m4a1"]
+    assert "rifle" in options["classes"]

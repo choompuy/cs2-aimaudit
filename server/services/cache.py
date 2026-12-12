@@ -77,10 +77,11 @@ class DemoLRU:
         self._closed = False
 
     @staticmethod
-    def _load(path: str):
+    def _load(path: str, tag: str):
+        import core
         from core.loader import load_demo_cached
 
-        demo, _from_cache = load_demo_cached(path)
+        demo, _from_cache = load_demo_cached(core.decompressed_demo(path, tag=tag))
         return demo
 
     def submit(self, demo_id: str) -> Future:
@@ -108,7 +109,7 @@ class DemoLRU:
             pending = self._inflight.get(key)
             if pending is not None:
                 return pending
-            future = self._pool.submit(self._load, path)
+            future = self._pool.submit(self._load, path, str(demo_id)[:8])
             self._inflight[key] = future
             future.add_done_callback(lambda result, cache_key=key: self._remember(cache_key, result))
             return future

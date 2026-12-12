@@ -1,16 +1,18 @@
-import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type DashboardBundle } from "../lib/api";
 import { fmtPct, fmtRatio } from "../lib/fmt";
 import { useTranslations } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
+import { DashboardControls } from "../components/DashboardControls";
 
 type MetricId = "rating" | "kd" | "adr" | "kast" | "win_rate";
 interface Summary { n: number; rounds: number; cur: Record<string, number | null>; delta: Record<string, number | null>; delta_info: { w: number; mode: string } | null }
 interface MapRow { map: string; n: number; kd: number | null; adr: number | null; win_rate: number | null }
 interface TrendRow { value: number | null; roll: number | null }
 interface DashboardData extends DashboardBundle {
+  unsupported_filters?: string[];
+  filter_options?: { maps: string[]; weapons: string[]; classes: string[] };
   data?: { scores?: { aim?: number | null; utility?: number | null; impact?: number | null } };
   by_map?: MapRow[];
   trends?: Partial<Record<MetricId, TrendRow[]>>;
@@ -27,41 +29,23 @@ const metrics: Array<{ id: MetricId; key: string; fallback: string; digits: numb
 ];
 
 export function DashboardPage() {
-  const [params, setParams] = useSearchParams();
-  const period = params.get("period") ?? "all";
-  const selectedPlayer = params.get("player") ?? "";
+  const [params] = useSearchParams();
+  const filterKey = params.toString() || "period=all";
   const { t } = useTranslations();
   const query = useQuery({
-    queryKey: ["dashboard", "bundle", period, selectedPlayer],
-    queryFn: () => {
-      const query = new URLSearchParams({ period });
-      if (selectedPlayer) query.set("player", selectedPlayer);
-      return api<DashboardData>(`/api/dashboard/bundle?${query.toString()}`);
-    },
+    queryKey: ["dashboard", "bundle", filterKey],
+    queryFn: () => api<DashboardData>(`/api/dashboard/bundle?${filterKey}`),
   });
   const summary = query.data?.tabs.overview?.summary;
-  const players = useMemo(() => Object.entries(query.data?.players ?? {}), [query.data?.players]);
-  const updateParam = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value === "all" || value === "") next.delete(key); else next.set(key, value);
-    setParams(next, { replace: true });
-  };
 
   return (
     <>
       <PageHeader title={t("dash_title", "Dashboard")} description={t("dash_caption", "Match history and performance overview")} trailing={
-        <div className="header-controls">
-          <select aria-label="Player" value={selectedPlayer || query.data?.player || ""} onChange={(event) => updateParam("player", event.target.value)}>
-            {query.data?.player && !players.some(([id]) => id === query.data?.player) && <option value={query.data.player}>{query.data.player}</option>}
-            {players.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-          <div className="period-switch" aria-label="Date range">
-            {(["7d", "30d", "90d", "all"] as const).map((value) => <button key={value} className={period === value ? "selected" : ""} onClick={() => updateParam("period", value)}>{value === "all" ? t("all_time", "All time") : value}</button>)}
-          </div>
-        </div>
+        <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={query.data?.filter_options?.maps ?? []} weapons={query.data?.filter_options?.weapons ?? []} classes={query.data?.filter_options?.classes ?? []} />
       } />
       {query.isLoading && <div className="state-panel">{t("loading", "Loading local match data…")}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
+      {query.data?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.</div>}
       {query.data && !summary && <div className="state-panel">No dashboard aggregates are available yet. Analyze one or more local demos first.</div>}
       {query.data && summary && (
         <>

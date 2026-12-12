@@ -13,15 +13,20 @@ from server.api.library import router as library_router
 from server.api.filters import router as filters_router
 from server.api.dashboard import router as dashboard_router
 from server.api.matches import router as matches_router
+from server.api.settings import router as settings_router
+from server.api.imports import router as imports_router
+from server.api.jobs import router as jobs_router
 from server.api.system import router as system_router
 from server.security import LocalSecurityMiddleware, new_token
 from server.services.events import EventHub
 from server.services.cache import DemoLRU
+from server.services.jobs import JobManager
 
 
 def create_app(*, token: str | None = None) -> FastAPI:
     """Create the local API without starting a server."""
     demo_cache = DemoLRU(maxsize=3, workers=2)
+    jobs = JobManager(workers=2)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -29,6 +34,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
             yield
         finally:
             demo_cache.close()
+            jobs.close()
 
     app = FastAPI(
         title="CS2 AimAudit API",
@@ -42,12 +48,16 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app.state.api_token = token or new_token()
     app.state.event_hub = EventHub()
     app.state.demo_cache = demo_cache
+    app.state.jobs = jobs
     app.add_middleware(LocalSecurityMiddleware)
     app.include_router(system_router)
     app.include_router(library_router)
     app.include_router(filters_router)
     app.include_router(dashboard_router)
     app.include_router(matches_router)
+    app.include_router(settings_router)
+    app.include_router(imports_router)
+    app.include_router(jobs_router)
 
 
     @app.exception_handler(StarletteHTTPException)

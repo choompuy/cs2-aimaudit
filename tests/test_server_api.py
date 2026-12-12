@@ -143,6 +143,22 @@ def test_match_replay_route_rejects_invalid_round_before_parsing(monkeypatch):
     assert response.status_code == 404
 
 
+def test_match_bundle_reports_unparsable_demo_as_422(monkeypatch):
+    from concurrent.futures import Future
+
+    app = create_app(token="test-token")
+    future = Future()
+    future.set_exception(Exception("UnknownFile"))
+    monkeypatch.setattr(app.state.demo_cache, "submit", lambda _demo_id: future)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        response = c.get(
+            "/api/matches/broken-id/bundle",
+            headers={"X-AimAudit-Token": "test-token"},
+        )
+    assert response.status_code == 422
+    assert response.json()["message"] == "Demo file could not be parsed"
+
+
 def test_match_bundle_endpoint_uses_demo_cache(monkeypatch):
     from concurrent.futures import Future
     from types import SimpleNamespace
@@ -226,3 +242,141 @@ def test_match_replay_payload_forwards_locale_and_duel_selection(monkeypatch):
     assert response.json() == {
         "round": 1, "lang": "ru", "selected_tick": 17, "selected_victim": "7656119",
     }
+
+
+def test_filter_query_contract_supports_multi_select_and_date_ranges():
+    with client() as c:
+        response = c.get(
+            "/api/filters?period=dates&date_from=2026-01-01&date_to=2026-01-31"
+            "&maps=de_mirage&maps=de_ancient&weapons=ak47&weapons=awp"
+            "&classes=rifle&side=CT&duel_type=opening&distance_min=100&distance_max=1500",
+            headers={"X-AimAudit-Token": "test-token"},
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["maps"] == ["de_mirage", "de_ancient"]
+    assert body["weapons"] == ["ak47", "awp"]
+    assert body["classes"] == ["rifle"]
+    assert body["date_from"] == "2026-01-01"
+    assert body["duel_type"] == "opening"
+    assert body["distance_max"] == 1500
+
+
+def test_settings_get_and_account_update(monkeypatch):
+    import store
+
+    accounts = {"version": 1, "share_codes": [{"code": "existing"}]}
+    monkeypatch.setattr(store, "read_accounts", lambda: dict(accounts))
+    monkeypatch.setattr(store, "write_accounts", lambda value: accounts.update(value) or True)
+    with client() as c:
+        headers = {"X-AimAudit-Token": "test-token"}
+        response = c.get("/api/settings", headers=headers)
+        assert response.status_code == 200
+        assert "storage" in response.json()
+        saved = c.put(
+            "/api/settings/accounts",
+            headers=headers,
+            json={"steam_id64": "76561198000000000", "replays_dir": "D:/CS2/replays"},
+        )
+    assert saved.status_code == 200
+    assert accounts["steam_id64"] == "76561198000000000"
+    assert accounts["share_codes"] == [{"code": "existing"}]
+
+
+def test_settings_rejects_invalid_steam_id():
+    with client() as c:
+        response = c.put(
+            "/api/settings/accounts",
+            headers={"X-AimAudit-Token": "test-token"},
+            json={"steam_id64": "1234", "replays_dir": ""},
+        )
+    assert response.status_code == 422
+
+
+def test_demo_upload_is_streamed_to_library(monkeypatch):
+    import store
+
+    captured = {}
+    monkeypatch.setattr(store, "add_demo", lambda file, name: captured.update({"bytes": file.read(), "name": name}) or {"id": "demo123", "name": "fixture", "size": len(captured["bytes"])})
+    with client() as c:
+        response = c.post(
+            "/api/settings/library/upload?filename=fixture.dem",
+            headers={"X-AimAudit-Token": "test-token", "Content-Type": "application/octet-stream"},
+            content=b"demo-payload",
+        )
+    assert response.status_code == 200
+    assert captured == {"bytes": b"demo-payload", "name": "fixture.dem"}
+    assert response.json()["id"] == "demo123"
+
+
+def test_demo_upload_rejects_unsupported_extension():
+    with client() as c:
+        response = c.post(
+            "/api/settings/library/upload?filename=notes.txt",
+            headers={"X-AimAudit-Token": "test-token", "Content-Type": "application/octet-stream"},
+            content=b"not a demo",
+        )
+    assert response.status_code == 415
+
+
+def test_library_delete_requires_existing_demo_and_removes_it(monkeypatch):
+    import store
+
+    monkeypatch.setattr(store, "get_demo", lambda demo_id: {"id": demo_id})
+    monkeypatch.setattr(store, "delete_demo", lambda demo_id: 321)
+    with client() as c:
+        response = c.delete("/api/library/demo123", headers={"X-AimAudit-Token": "test-token"})
+    assert response.status_code == 200
+    assert response.json() == {"freed_bytes": 321, "demo_id": "demo123"}
+
+
+def test_library_delete_returns_404_for_unknown_demo(monkeypatch):
+    import store
+
+    monkeypatch.setattr(store, "get_demo", lambda _demo_id: None)
+    with client() as c:
+        response = c.delete("/api/library/missing", headers={"X-AimAudit-Token": "test-token"})
+    assert response.status_code == 404
+
+
+def test_import_status_and_share_code_validation(monkeypatch):
+    import sources.steam as steam
+    import sources.inbox as inbox
+
+    monkeypatch.setattr(steam, "helper_installed", lambda: False)
+    monkeypatch.setattr(inbox, "cs2_replays_dirs", lambda _override="": [])
+    with client() as c:
+        headers = {"X-AimAudit-Token": "test-token"}
+        status = c.get("/api/import/status", headers=headers)
+        invalid = c.post("/api/import/share-code", headers=headers, json={"code": "bad-code"})
+    assert status.status_code == 200
+    assert status.json()["helper_installed"] is False
+    assert invalid.status_code == 422
+
+
+def test_job_endpoint_returns_not_found_for_unknown_job():
+    with client() as c:
+        response = c.get("/api/jobs/not-a-job", headers={"X-AimAudit-Token": "test-token"})
+    assert response.status_code == 404
+
+
+def test_refresh_import_runs_as_background_job(monkeypatch):
+    import sources
+
+    monkeypatch.setattr(sources, "list_matches", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(sources, "write_cache", lambda *_args, **_kwargs: None)
+    with client() as c:
+        headers = {"X-AimAudit-Token": "test-token"}
+        started = c.post("/api/import/refresh", headers=headers)
+        assert started.status_code == 200
+        job_id = started.json()["job_id"]
+        job = None
+        for _ in range(100):
+            response = c.get(f"/api/jobs/{job_id}", headers=headers)
+            job = response.json()
+            if job["status"] in {"succeeded", "failed", "cancelled"}:
+                break
+            import time
+            time.sleep(0.005)
+    assert job["status"] == "succeeded"
+    assert job["result"]["count"] == 0

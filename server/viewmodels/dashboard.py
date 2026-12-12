@@ -95,6 +95,16 @@ def _apply_exact_distance(view, spec: FilterSpec):
     return replace(view, duels=cut(duels), duels_prev=cut(previous))
 
 
+def _filter_options(frames) -> dict[str, list[str]]:
+    """Unfiltered option lists so a selected filter never hides its alternatives."""
+    maps = sorted(set(frames.matches["map"].dropna().astype(str))) if len(frames.matches) and "map" in frames.matches else []
+    weapons = set(frames.weapons["w"].dropna().astype(str)) if len(frames.weapons) and "w" in frames.weapons else set()
+    if len(frames.duels) and "w" in frames.duels:
+        weapons.update(frames.duels["w"].dropna().astype(str))
+    from core.model import WEAPON_CLASSES
+    return {"maps": maps, "weapons": sorted(weapons), "classes": sorted(WEAPON_CLASSES)}
+
+
 def build_dashboard_bundle(
     spec: FilterSpec,
     *,
@@ -112,6 +122,7 @@ def build_dashboard_bundle(
         return {
             "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},
             "pending": [], "missing": [], "tabs": {}, "filters": spec.model_dump(mode="json"),
+            "filter_options": {"maps": [], "weapons": [], "classes": []},
             "unsupported_filters": ["exclude_multi_target"],
         }
 
@@ -130,6 +141,7 @@ def build_dashboard_bundle(
 
     def build():
         frames = aggregate.build_frames(entries, player, stats_of)
+        filter_options = _filter_options(frames)
         last_n, date_from, date_to = _period(spec)
         view = aggregate.apply_view(
             frames,
@@ -169,6 +181,7 @@ def build_dashboard_bundle(
             "stats_version": aggregate.STATS_VERSION,
             "library_signature": hashlib.sha256(repr(fingerprint).encode()).hexdigest()[:16],
             "filters": spec.model_dump(mode="json"),
+            "filter_options": filter_options,
             "counts": {
                 "matches": len(view.matches),
                 "rounds": int(pd.to_numeric(view.matches.get("rounds", pd.Series(dtype=float)), errors="coerce").sum()),
