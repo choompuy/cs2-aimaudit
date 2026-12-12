@@ -197,11 +197,12 @@ def test_session_token_bootstrap_requires_local_browser_origin():
             "/api/session",
             headers={"Origin": "http://127.0.0.1:5173", "Sec-Fetch-Site": "same-origin"},
         )
+        allowed_without_origin = c.get("/api/session", headers={"Sec-Fetch-Site": "same-origin"})
+        allowed_without_fetch_metadata = c.get("/api/session", headers={"Origin": "http://127.0.0.1:5173"})
         assert allowed.status_code == 200
+        assert allowed_without_origin.status_code == 200
+        assert allowed_without_fetch_metadata.status_code == 200
         assert allowed.json()["token"] == "test-token"
-        no_origin = c.get("/api/session", headers={"Sec-Fetch-Site": "same-origin"})
-        assert no_origin.status_code == 200
-        assert no_origin.json()["token"] == "test-token"
 
 
 def test_match_replay_payload_endpoint_returns_not_found_for_unknown_round(monkeypatch):
@@ -380,3 +381,41 @@ def test_refresh_import_runs_as_background_job(monkeypatch):
             time.sleep(0.005)
     assert job["status"] == "succeeded"
     assert job["result"]["count"] == 0
+
+
+def test_dashboard_bundle_returns_server_localized_insights(monkeypatch):
+    import server.api.dashboard as dashboard_api
+
+    monkeypatch.setattr(
+        dashboard_api, "build_dashboard_bundle",
+        lambda _spec: {"player": "76561198000000000", "data": {
+            "focus": {"key": "dins_unused", "kind": "unused", "kw": {"v": 425.0, "n": 12}},
+            "insights": [],
+        }},
+    )
+    with client() as c:
+        response = c.get("/api/dashboard/bundle?lang=ru", headers={"X-AimAudit-Token": "test-token"})
+    assert response.status_code == 200
+    assert response.json()["localized"]["lang"] == "ru"
+    assert "гранат" in response.json()["localized"]["focus"]["text"]
+
+
+def test_fastapi_serves_built_react_spa_and_assets(tmp_path, monkeypatch):
+    import server.app as server_app
+
+    dist = tmp_path / "dist"
+    assets = dist / "assets"
+    assets.mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><div id='root'>AimAudit</div>", encoding="utf-8")
+    (assets / "app.js").write_text("window.aimaudit = true;", encoding="utf-8")
+    monkeypatch.setattr(server_app, "_web_dist_dir", lambda: dist)
+    app = server_app.create_app(token="test-token")
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        root = c.get("/")
+        deep_link = c.get("/match/demo/overview")
+        asset = c.get("/assets/app.js")
+        api_missing = c.get("/api/not-found", headers={"X-AimAudit-Token": "test-token"})
+    assert root.status_code == 200 and "AimAudit" in root.text
+    assert deep_link.status_code == 200 and "AimAudit" in deep_link.text
+    assert asset.status_code == 200 and "aimaudit" in asset.text
+    assert api_missing.status_code == 404

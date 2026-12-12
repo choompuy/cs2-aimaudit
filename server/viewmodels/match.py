@@ -38,6 +38,44 @@ def _match_filters(spec: MatchFilterSpec):
     )
 
 
+def _map_projection(points: pd.DataFrame, map_name: str) -> dict:
+    """Project world coordinates into the same radar pixel space as the legacy Map page."""
+    if points.empty:
+        return {"points": points, "radar_uri": None, "radar_size": 1000, "has_lower": False}
+    radar = core.load_radar(map_name)
+    projected = points.copy()
+    if radar:
+        size = float(radar["size"])
+        my_x, my_y = core.world_to_radar(projected["my_x"], projected["my_y"], radar)
+        opp_x, opp_y = core.world_to_radar(projected["opp_x"], projected["opp_y"], radar)
+        projected["my_px"] = my_x
+        projected["my_py"] = size - my_y
+        projected["opp_px"] = opp_x
+        projected["opp_py"] = size - opp_y
+        projected["my_lower"] = core.on_lower_level(projected["my_z"], radar)
+        projected["opp_lower"] = core.on_lower_level(projected["opp_z"], radar)
+        import mapview
+        radar_uri = mapview.radar_uri(radar["png"])
+        return {"points": projected, "radar_uri": radar_uri, "radar_size": size,
+                "has_lower": bool(radar.get("lower"))}
+
+    xs = pd.concat([projected["my_x"], projected["opp_x"]], ignore_index=True).dropna().astype(float)
+    ys = pd.concat([projected["my_y"], projected["opp_y"]], ignore_index=True).dropna().astype(float)
+    if xs.empty or ys.empty:
+        return {"points": projected, "radar_uri": None, "radar_size": 1000, "has_lower": False}
+    span = max(float(xs.max() - xs.min()), float(ys.max() - ys.min()), 1.0) * 1.1
+    pad_x = (span - float(xs.max() - xs.min())) / 2
+    pad_y = (span - float(ys.max() - ys.min())) / 2
+    size = 1000.0
+    projected["my_px"] = 50 + (projected["my_x"].astype(float) - float(xs.min()) + pad_x) / span * 900
+    projected["my_py"] = 950 - (projected["my_y"].astype(float) - float(ys.min()) + pad_y) / span * 900
+    projected["opp_px"] = 50 + (projected["opp_x"].astype(float) - float(xs.min()) + pad_x) / span * 900
+    projected["opp_py"] = 950 - (projected["opp_y"].astype(float) - float(ys.min()) + pad_y) / span * 900
+    projected["my_lower"] = False
+    projected["opp_lower"] = False
+    return {"points": projected, "radar_uri": None, "radar_size": size, "has_lower": False}
+
+
 def _scope_rounds(demo, filters) -> set[int] | None:
     if filters.rounds is None and not filters.rounds_set:
         return None
@@ -164,6 +202,7 @@ def build_match_bundle(
     map_points = core.kill_points(demo, player, filters) if player else pd.DataFrame()
     if len(map_points):
         map_points["opponent_name"] = map_points["opponent"].astype(str).map(demo.names).fillna(map_points["opponent"].astype(str))
+    map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
     outcomes = core.round_outcomes(demo)
     rounds = [
         {"round": int(n), "winner": row.get("winner"), "reason": row.get("reason"),
@@ -191,7 +230,7 @@ def build_match_bundle(
             "shooting": shooting,
             "duels": {"rows": my_duels, "all_rows": duels_f},
             "utility": {"known": utility_known, "players": utility},
-            "map": {"map": demo.header.get("map_name"), "points": map_points,
+            "map": {"map": demo.header.get("map_name"), **map_projection,
                     "has_positions": bool(len(map_points))},
             "replay": {"rounds": rounds, "round_windows": demo.round_windows or {},
                        "has_data": bool(demo.round_windows)},

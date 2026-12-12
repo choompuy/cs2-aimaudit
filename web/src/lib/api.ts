@@ -28,8 +28,17 @@ export interface DashboardBundle {
   counts: { matches: number; rounds: number; duels: number; pending?: number; missing?: number };
   tabs: Record<string, unknown>;
   matches?: Array<Record<string, unknown>>;
-  players?: Array<Record<string, unknown>>;
+  players?: Record<string, string>;
   unsupported_filters?: string[];
+  filter_options?: { maps: string[]; weapons: string[]; classes: string[] };
+  data?: Record<string, unknown>;
+  by_map?: Array<{ map: string; n: number; kd: number | null; adr: number | null; win_rate: number | null }>;
+  trends?: Partial<Record<"rating" | "kd" | "adr" | "kast" | "win_rate", Array<{ value: number | null; roll: number | null }>>>;
+  localized?: {
+    lang: string;
+    insights: Array<{ kind: string; text: string; hint_text: string; low?: boolean; low_n_text?: string; sample_n?: string; chart?: [string | null, string | null] }>;
+    focus: { text: string; hint_text: string; chart?: [string | null, string | null] } | null;
+  };
 }
 
 let apiToken: string | null = null;

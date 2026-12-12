@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { JobProgress } from "../components/JobProgress";
+import { useTranslations } from "../lib/i18n";
 
 type SettingsData = {
   accounts: { steam_id64: string; replays_dir: string };
@@ -14,6 +15,7 @@ type ImportStatus = { helper_installed: boolean; helper_version: string; replays
 
 export function SettingsPage() {
   const client = useQueryClient();
+  const { t } = useTranslations();
   const query = useQuery({ queryKey: ["settings"], queryFn: () => api<SettingsData>("/api/settings") });
   const importStatus = useQuery({ queryKey: ["import-status"], queryFn: () => api<ImportStatus>("/api/import/status") });
   const [helperJob, setHelperJob] = useState<string | null>(null);
@@ -44,54 +46,54 @@ export function SettingsPage() {
   });
 
   return <>
-    <PageHeader title="Settings" description="Local account, storage and analysis configuration" />
+    <PageHeader title={t("settings", "Settings")} description={t("settings_caption", "Local account, storage and analysis settings")} />
     {query.isLoading && <div className="state-panel">Loading settings…</div>}
     {query.error && <div className="state-panel state-error">{query.error.message}</div>}
     {query.data && <>
       <section className="settings-section">
-        <div className="section-heading"><h2>Steam account</h2><span>Stored locally</span></div>
+        <div className="section-heading"><h2>{t("steam_account", "Steam account")}</h2><span>{t("stored_locally", "Stored locally")}</span></div>
         <div className="settings-form">
-          <label>SteamID64<input inputMode="numeric" maxLength={17} value={steamId} onChange={(event) => setSteamId(event.target.value.replace(/\D/g, ""))} placeholder="7656119…" /></label>
-          <label>CS2 replays folder<input value={replaysDir} onChange={(event) => setReplaysDir(event.target.value)} placeholder="Leave empty to use the Steam default" /></label>
-          <div className="settings-actions"><button className="primary-action" disabled={save.isPending || steamId.length > 0 && steamId.length !== 17} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save account settings"}</button>{save.isSuccess && <span className="success-text">Saved</span>}{save.error && <span className="error-text">{save.error.message}</span>}</div>
+          <label>{t("steam_id64_label", "SteamID64")}<input inputMode="numeric" maxLength={17} value={steamId} onChange={(event) => setSteamId(event.target.value.replace(/\D/g, ""))} placeholder="7656119…" /></label>
+          <label>{t("replays_folder", "CS2 replays folder")}<input value={replaysDir} onChange={(event) => setReplaysDir(event.target.value)} placeholder={t("replays_folder_hint", "Leave empty to use the Steam default folder")} /></label>
+          <div className="settings-actions"><button className="primary-action" disabled={save.isPending || steamId.length > 0 && steamId.length !== 17} onClick={() => save.mutate()}>{save.isPending ? t("saving", "Saving…") : t("save_account_settings", "Save account settings")}</button>{save.isSuccess && <span className="success-text">{t("saved", "Saved")}</span>}{save.error && <span className="error-text">{save.error.message}</span>}</div>
         </div>
       </section>
       <section className="settings-section">
-        <div className="section-heading"><h2>Analysis defaults</h2><span>Current legacy defaults</span></div>
-        <div className="settings-defaults"><SettingValue label="Movement threshold" value={`${query.data.analysis_defaults.thr} u/s`} /><SettingValue label="Duel window" value={`${query.data.analysis_defaults.window_s.toFixed(1)} s`} /><SettingValue label="Safe distance" value={`${query.data.analysis_defaults.safe_dist} units`} /><SettingValue label="Strict distance" value={`${query.data.analysis_defaults.strict_dist} units`} /></div>
-        <p className="settings-note">These are the current Streamlit defaults. Editing and persisting analysis thresholds in the new client is not enabled yet.</p>
+        <div className="section-heading"><h2>{t("analysis_defaults", "Analysis defaults")}</h2><span>{t("current_legacy_defaults", "Current Streamlit values")}</span></div>
+        <div className="settings-defaults"><SettingValue label={t("movement_threshold", "Movement threshold")} value={`${query.data.analysis_defaults.thr} u/s`} /><SettingValue label={t("duel_window", "Duel window")} value={`${query.data.analysis_defaults.window_s.toFixed(1)} s`} /><SettingValue label={t("safe_distance", "Safe distance")} value={`${query.data.analysis_defaults.safe_dist} units`} /><SettingValue label={t("strict_distance", "Strict distance")} value={`${query.data.analysis_defaults.strict_dist} units`} /></div>
+        <p className="settings-note">{t("settings_thresholds_note", "These values are read-only for now. Editing analysis thresholds in the new client is not connected yet.")}</p>
       </section>
       <section className="settings-section">
-        <div className="section-heading"><h2>Storage</h2><span>{query.data.storage.fallback ? "Fallback data directory" : "Local data directory"}</span></div>
+        <div className="section-heading"><h2>{t("storage", "Storage")}</h2><span>{query.data.storage.fallback ? t("fallback_data_dir", "Fallback data directory") : t("local_data_dir", "Local data directory")}</span></div>
         <div className="storage-path">{query.data.storage.data}</div>
         <div className="storage-grid">
-          <SettingValue label="Demo files" value={formatBytes(query.data.storage.demos)} />
-          <SettingValue label="Linked demos" value={`${query.data.storage.linked_count} · ${formatBytes(query.data.storage.linked)}`} />
-          <SettingValue label="Parsed cache" value={formatBytes(query.data.storage.parsed)} />
-          <SettingValue label="Unpacked demos" value={formatBytes(query.data.storage.unpacked)} />
-          <SettingValue label="Radar assets" value={formatBytes(query.data.storage.radars)} />
-          <SettingValue label="Weapon icons" value={formatBytes(query.data.storage.icons)} />
+          <SettingValue label={t("demo_files", "Demo files")} value={formatBytes(query.data.storage.demos)} />
+          <SettingValue label={t("linked_demos", "Linked demos")} value={`${query.data.storage.linked_count} · ${formatBytes(query.data.storage.linked)}`} />
+          <SettingValue label={t("parsed_cache", "Parsed cache")} value={formatBytes(query.data.storage.parsed)} />
+          <SettingValue label={t("unpacked_demos", "Unpacked demos")} value={formatBytes(query.data.storage.unpacked)} />
+          <SettingValue label={t("radar_assets", "Radar assets")} value={formatBytes(query.data.storage.radars)} />
+          <SettingValue label={t("weapon_icons", "Weapon icons")} value={formatBytes(query.data.storage.icons)} />
         </div>
         <div className="settings-actions">
-          <button disabled={clearCache.isPending} onClick={() => { if (window.confirm("Clear parsed and unpacked caches? Your demo files will remain.")) clearCache.mutate(); }}>{clearCache.isPending ? "Clearing…" : "Clear analysis cache"}</button>
-          <button disabled={clearIcons.isPending} onClick={() => { if (window.confirm("Delete downloaded icon assets? They can be downloaded again.")) clearIcons.mutate(); }}>{clearIcons.isPending ? "Clearing…" : "Clear icons"}</button>
-          {clearCache.isSuccess && <span className="success-text">Freed {formatBytes(clearCache.data.freed_bytes)}</span>}
-          {clearIcons.isSuccess && <span className="success-text">Freed {formatBytes(clearIcons.data.freed_bytes)}</span>}
+          <button disabled={clearCache.isPending} onClick={() => { if (window.confirm(t("clear_parsed_cache_confirm", "Clear parsed and unpacked caches? Your demo files will remain."))) clearCache.mutate(); }}>{clearCache.isPending ? t("clearing", "Clearing…") : t("clear_analysis_cache", "Clear analysis cache")}</button>
+          <button disabled={clearIcons.isPending} onClick={() => { if (window.confirm(t("clear_icons_confirm", "Delete downloaded icons? They can be downloaded again."))) clearIcons.mutate(); }}>{clearIcons.isPending ? t("clearing", "Clearing…") : t("clear_icons", "Clear icons")}</button>
+          {clearCache.isSuccess && <span className="success-text">{t("freed", "Freed")} {formatBytes(clearCache.data.freed_bytes)}</span>}
+          {clearIcons.isSuccess && <span className="success-text">{t("freed", "Freed")} {formatBytes(clearIcons.data.freed_bytes)}</span>}
           {(clearCache.error || clearIcons.error) && <span className="error-text">{(clearCache.error ?? clearIcons.error)?.message}</span>}
         </div>
       </section>
       <section className="settings-section">
-        <div className="section-heading"><h2>Steam integration</h2><span>{importStatus.data?.helper_installed ? `Helper ${importStatus.data.helper_version} installed` : "Helper not installed"}</span></div>
-        <p className="settings-note">The Steam helper communicates with the running Steam client. It is installed only after you request it; no Steam password is collected by AimAudit.</p>
+        <div className="section-heading"><h2>{t("steam_integration", "Steam integration")}</h2><span>{importStatus.data?.helper_installed ? t("helper_installed", "Helper {version} installed").replace("{version}", importStatus.data.helper_version) : t("helper_not_installed", "Helper not installed")}</span></div>
+        <p className="settings-note">{t("steam_helper_info", "The helper communicates with the running Steam client. It is installed only after you request it; AimAudit does not collect your Steam password.")}</p>
         {importStatus.error && <p className="error-text">{importStatus.error.message}</p>}
-        {importStatus.data && !importStatus.data.helper_installed && <button className="primary-action" disabled={installHelper.isPending} onClick={() => installHelper.mutate()}>{installHelper.isPending ? "Starting…" : "Install Steam helper"}</button>}
+        {importStatus.data && !importStatus.data.helper_installed && <button className="primary-action" disabled={installHelper.isPending} onClick={() => installHelper.mutate()}>{installHelper.isPending ? t("refreshing", "Starting…") : t("install_steam_helper", "Install Steam helper")}</button>}
         {installHelper.error && <p className="error-text">{installHelper.error.message}</p>}
         {helperJob && <JobProgress jobId={helperJob} onFinished={(job) => { client.invalidateQueries({ queryKey: ["import-status"] }); if (job.status === "succeeded") setHelperJob(null); }} />}
         {importStatus.data?.replays_dirs.map((path) => <div className="storage-path" key={path}>{path}</div>)}
       </section>
       <section className="settings-section">
-        <div className="section-heading"><h2>Privacy</h2><span>{query.data.offline ? "Offline mode enabled" : "Network available"}</span></div>
-        <p className="settings-note">Demo parsing and analysis run locally. Network requests are made only after explicit actions such as Steam match import or downloading a demo.</p>
+        <div className="section-heading"><h2>{t("privacy", "Privacy")}</h2><span>{query.data.offline ? t("offline_enabled", "Offline mode enabled") : t("network_available", "Network available")}</span></div>
+        <p className="settings-note">{t("privacy_note", "Demo parsing and analysis run locally. Network requests start only after an explicit action, such as importing a Steam match or downloading a demo.")}</p>
       </section>
     </>}
   </>;

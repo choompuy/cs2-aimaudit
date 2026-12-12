@@ -49,3 +49,38 @@ def test_replay_payload_adapter_imports_without_streamlit():
     assert "streamlit" not in sys.modules
     with pytest.raises(ValueError, match="no_round_data"):
         build_replay_payload(SimpleNamespace(round_windows={}), 1)
+
+
+def test_map_projection_normalizes_world_coordinates_without_radar(monkeypatch):
+    import pandas as pd
+    import server.viewmodels.match as match_vm
+
+    monkeypatch.setattr(match_vm.core, "load_radar", lambda _name: None)
+    points = pd.DataFrame({
+        "my_x": [0.0, 100.0], "my_y": [0.0, 100.0], "my_z": [0.0, 0.0],
+        "opp_x": [50.0, 150.0], "opp_y": [50.0, 150.0], "opp_z": [0.0, 0.0],
+    })
+    projected = match_vm._map_projection(points, "de_test")
+    assert projected["radar_uri"] is None
+    assert projected["has_lower"] is False
+    assert projected["points"]["my_px"].between(50, 950).all()
+    assert projected["points"]["opp_py"].between(50, 950).all()
+
+
+def test_map_projection_uses_calibrated_radar_and_lower_levels(monkeypatch):
+    import pandas as pd
+    import mapview
+    import server.viewmodels.match as match_vm
+
+    radar = {"size": 1024, "pos_x": 0.0, "pos_y": 100.0, "scale": 1.0, "png": "radar.png", "lower": (0.0, 40.0)}
+    monkeypatch.setattr(match_vm.core, "load_radar", lambda _name: radar)
+    monkeypatch.setattr(mapview, "radar_uri", lambda _path: "data:image/png;base64,abc")
+    points = pd.DataFrame({
+        "my_x": [100.0], "my_y": [50.0], "my_z": [10.0],
+        "opp_x": [200.0], "opp_y": [40.0], "opp_z": [80.0],
+    })
+    projected = match_vm._map_projection(points, "de_test")
+    assert projected["radar_uri"].startswith("data:image/png")
+    assert projected["has_lower"] is True
+    assert bool(projected["points"].iloc[0]["my_lower"]) is True
+    assert bool(projected["points"].iloc[0]["opp_lower"]) is False

@@ -15,6 +15,7 @@ export function useTranslations() {
   });
   return {
     ...query,
+    language,
     t: (key: string, fallback: string) => query.data?.strings[key] ?? fallback,
   };
 }

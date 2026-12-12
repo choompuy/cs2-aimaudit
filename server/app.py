@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
+import sys
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import ORJSONResponse
+from fastapi.responses import ORJSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from server.api.library import router as library_router
@@ -21,6 +24,13 @@ from server.security import LocalSecurityMiddleware, new_token
 from server.services.events import EventHub
 from server.services.cache import DemoLRU
 from server.services.jobs import JobManager
+
+
+def _web_dist_dir() -> Path:
+    """Resolve the Vite build in source and PyInstaller one-file layouts."""
+    frozen_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    candidates = (frozen_root / "web" / "dist", Path(__file__).resolve().parents[1] / "web" / "dist")
+    return next((path for path in candidates if (path / "index.html").is_file()), candidates[0])
 
 
 def create_app(*, token: str | None = None) -> FastAPI:
@@ -59,6 +69,24 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app.include_router(imports_router)
     app.include_router(jobs_router)
 
+    web_dist = _web_dist_dir()
+    web_index = web_dist / "index.html"
+    assets_dir = web_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="web-assets")
+
+    @app.get("/", include_in_schema=False)
+    def web_index_page():
+        if not web_index.is_file():
+            return ORJSONResponse({"message": "React build not found; run the web build first."}, status_code=503)
+        return FileResponse(web_index)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def web_spa_fallback(full_path: str):
+        if full_path.startswith("api/") or not web_index.is_file():
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not found")
+        return FileResponse(web_index)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc: StarletteHTTPException):

@@ -1,0 +1,42 @@
+name: Windows desktop build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: web/package.json
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt -r requirements-desktop.txt
+      - name: Build and check React client
+        working-directory: web
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Run Python tests
+        run: python -m pytest -q
+      - name: Package portable executable
+        run: python -m PyInstaller --clean --noconfirm desktop/CS2-AimAudit.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CS2-AimAudit-Windows-x64
+          path: dist/CS2-AimAudit.exe
+          if-no-files-found: error
+          compression-level: 0

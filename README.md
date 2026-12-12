@@ -190,3 +190,6 @@ CS2-AimAudit is an independent open-source project. It is not affiliated with, e
 ## License
 
 [MIT](LICENSE)
+## React desktop client (migration preview)
+
+The Windows desktop build and its WebView2 prerequisite are documented in [desktop/README.md](desktop/README.md). Build it with `tools/build_desktop.ps1` or run the manual **Windows desktop build** GitHub Actions workflow. The existing Streamlit launcher remains available during the migration.
