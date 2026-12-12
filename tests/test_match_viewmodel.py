@@ -17,6 +17,10 @@ def test_match_bundle_is_json_safe_and_has_all_match_tabs(demo):
     assert isinstance(bundle["tabs"]["duels"]["rows"], list)
     assert bundle["tabs"]["replay"]["rounds"]
     assert bundle["tabs"]["utility"]["known"] is True
+    if bundle["tabs"]["utility"]["players"]:
+        assert "player" in bundle["tabs"]["utility"]["players"][0]
+    if bundle["tabs"]["duels"]["rows"]:
+        assert "opponent_name" in bundle["tabs"]["duels"]["rows"][0]
 
 
 def test_match_bundle_respects_round_side_and_result_filters(demo):
@@ -31,3 +35,15 @@ def test_match_bundle_respects_round_side_and_result_filters(demo):
     )
     assert filtered["filters"]["side"] == "T"
     assert filtered["counts"]["duels"] <= all_data["counts"]["duels"]
+
+
+def test_replay_payload_adapter_imports_without_streamlit():
+    import sys
+    from types import SimpleNamespace
+
+    import pytest
+    from server.viewmodels.replay import build_replay_payload
+
+    assert "streamlit" not in sys.modules
+    with pytest.raises(ValueError, match="no_round_data"):
+        build_replay_payload(SimpleNamespace(round_windows={}), 1)

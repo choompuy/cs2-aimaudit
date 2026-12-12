@@ -117,6 +117,8 @@ def build_match_bundle(
     my_duels = core.duels_for(duels_f, player, filters.side) if player and len(duels_f) else pd.DataFrame()
     if filters.results and len(my_duels):
         my_duels = my_duels[my_duels["result"].isin(filters.results)].copy()
+    if len(my_duels):
+        my_duels["opponent_name"] = my_duels["opponent"].astype(str).map(demo.names).fillna(my_duels["opponent"].astype(str))
 
     my_shots = shots_f[shots_f["sid"].astype(str) == player].copy() if len(shots_f) else shots_f.copy()
     my_hurts = hurts_f[hurts_f["attacker_steamid"].astype(str) == player].copy() if len(hurts_f) and "attacker_steamid" in hurts_f else hurts_f.iloc[0:0].copy()
@@ -153,7 +155,11 @@ def build_match_bundle(
 
     utility_known = bool(core.utility_known(demo))
     utility = core.utility_table(demo, filters) if utility_known else pd.DataFrame()
+    if len(utility):
+        utility["player"] = utility["sid"].astype(str).map(demo.names).fillna(utility["sid"].astype(str))
     map_points = core.kill_points(demo, player, filters) if player else pd.DataFrame()
+    if len(map_points):
+        map_points["opponent_name"] = map_points["opponent"].astype(str).map(demo.names).fillna(map_points["opponent"].astype(str))
     outcomes = core.round_outcomes(demo)
     rounds = [
         {"round": int(n), "winner": row.get("winner"), "reason": row.get("reason"),

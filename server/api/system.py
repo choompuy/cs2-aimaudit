@@ -26,6 +26,32 @@ def version():
     return VersionResponse(version=APP_VERSION)
 
 
+@router.get("/session")
+def session(request: Request):
+    """Bootstrap the in-memory API token for a local browser origin only.
+
+    The endpoint is intentionally not CORS-enabled; browsers on remote origins cannot
+    read its response. Sec-Fetch-Site rejects cross-site requests; browsers omit the
+    Origin header on same-origin GET fetches, so it is validated only when present.
+    """
+    from urllib.parse import urlsplit
+
+    origin = request.headers.get("origin")
+    fetch_site = request.headers.get("sec-fetch-site", "")
+    if fetch_site not in {"same-origin", "same-site", "none"}:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403, detail="Local browser session required")
+    if origin:
+        try:
+            host = urlsplit(origin).hostname
+        except ValueError:
+            host = None
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=403, detail="Local browser session required")
+    return {"token": request.app.state.api_token}
+
+
 @router.get("/i18n/{lang}")
 def translations(lang: str):
     if lang not in i18n.STR:

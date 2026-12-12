@@ -20,7 +20,7 @@ from typing import Any, Callable, Mapping, NamedTuple, Sequence
 import numpy as np
 import pandas as pd
 
-from ui import component, icons
+from ui import icons
 
 
 def _r1(v) -> float | None:
@@ -418,6 +418,7 @@ def round_payload(
     sel: int | None = None,
     labels: Mapping[str, str] | None = None,
     colors: Mapping[str, str] | None = None,
+    weapon_labels: Mapping[str, str] | None = None,
 ) -> dict:
     """JSON-ready model of the 2D replay.
 
@@ -466,7 +467,7 @@ def round_payload(
         "lab": {k: str(v or "") for k, v in (labels or {}).items()},
         "col": {k: str(v or "") for k, v in (colors or {}).items()},
         "icons": icons.bundle(),
-        "wlab": icons.weapon_labels(),
+        "wlab": dict(weapon_labels) if weapon_labels is not None else icons.weapon_labels(),
     }
 
 
@@ -477,6 +478,8 @@ def round_replay(
     on_round: Callable[[int], None] | None = None,
 ) -> None:
     """Render the player; a round-bar click calls ``on_round(n)``, its ONE trigger."""
+    from ui import component
+
     component.render(
         "roundrep", key=key, data=payload,
         trigger="rnd", handler=on_round,

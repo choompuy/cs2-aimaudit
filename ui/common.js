@@ -24,3 +24,6 @@ const rgba = (hex, a) => (/^#?[0-9a-f]{6}$/i.test(hex || "") ? "rgba(" + hexOf(h
 // good, everything between keeps the plain text colour
 const gradeLevel = (q) => (q < 0.6 ? "bad" : q >= 1 ? "good" : "ok");
 const gradeColor = (q) => ({ bad: "var(--tier-bad)", good: "var(--tier-good)", ok: "var(--text-primary)" })[gradeLevel(q)];
+
+// Shared helpers are also consumed by the React wrapper around the same replay renderer.
+globalThis.__aimauditReplayHelpers = { el, btn, mixHex };

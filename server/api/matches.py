@@ -81,3 +81,23 @@ async def match_replay_round(
         "outcome": outcomes.get(round_no, {}),
         "map": demo.header.get("map_name"),
     })
+
+
+@router.get("/{demo_id}/replay/{round_no}/payload")
+async def match_replay_payload(
+    demo_id: str,
+    round_no: int,
+    request: Request,
+    lang: str = "en",
+    tick: int | None = None,
+    victim: str | None = None,
+):
+    from server.viewmodels.replay import build_replay_payload
+
+    demo = await _load_demo(request, demo_id)
+    try:
+        return build_replay_payload(
+            demo, round_no, lang=lang, selected_tick=tick, selected_victim=victim,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Replay data is unavailable for this round") from exc

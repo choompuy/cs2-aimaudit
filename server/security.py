@@ -11,7 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 
-PUBLIC_PATHS = {"/api/health", "/api/version", "/api/openapi.json", "/api/docs"}
+PUBLIC_PATHS = {"/api/health", "/api/version", "/api/session", "/api/openapi.json", "/api/docs"}
 
 
 def new_token() -> str:

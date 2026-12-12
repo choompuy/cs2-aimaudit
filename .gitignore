@@ -48,3 +48,4 @@ tests/js/node_modules/
 web/node_modules/
 web/dist/
 web/coverage/
+web/tsconfig.tsbuildinfo

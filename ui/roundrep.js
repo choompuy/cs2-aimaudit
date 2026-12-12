@@ -7,6 +7,8 @@
 // replaced, this function runs again) lives on root.__rr: which players are
 // hidden from the map, the players panel, the speed and the zoom / pan.
 export default function (component) {
+  const { el, btn, mixHex } = globalThis.__aimauditReplayHelpers || {};
+  if (!el || !btn || !mixHex) throw new Error("Replay DOM helpers are not initialized");
   const { data, parentElement, setTriggerValue } = component;
   const d = data;
   const root = parentElement;

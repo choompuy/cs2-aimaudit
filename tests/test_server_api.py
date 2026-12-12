@@ -166,3 +166,63 @@ def test_match_bundle_endpoint_uses_demo_cache(monkeypatch):
     assert response.json()["demo"] is True
     assert response.json()["filters"]["side"] == "CT"
     assert response.json()["filters"]["results"] == ["kill"]
+
+
+def test_session_token_bootstrap_requires_local_browser_origin():
+    with client() as c:
+        denied = c.get("/api/session")
+        assert denied.status_code == 403
+        denied_cross_site = c.get(
+            "/api/session",
+            headers={"Origin": "https://example.com", "Sec-Fetch-Site": "cross-site"},
+        )
+        assert denied_cross_site.status_code == 403
+        allowed = c.get(
+            "/api/session",
+            headers={"Origin": "http://127.0.0.1:5173", "Sec-Fetch-Site": "same-origin"},
+        )
+        assert allowed.status_code == 200
+        assert allowed.json()["token"] == "test-token"
+        no_origin = c.get("/api/session", headers={"Sec-Fetch-Site": "same-origin"})
+        assert no_origin.status_code == 200
+        assert no_origin.json()["token"] == "test-token"
+
+
+def test_match_replay_payload_endpoint_returns_not_found_for_unknown_round(monkeypatch):
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+
+    app = create_app(token="test-token")
+    future = Future()
+    future.set_result(SimpleNamespace(round_windows={}))
+    monkeypatch.setattr(app.state.demo_cache, "submit", lambda _demo_id: future)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        response = c.get(
+            "/api/matches/demo-id/replay/3/payload?lang=ru",
+            headers={"X-AimAudit-Token": "test-token"},
+        )
+    assert response.status_code == 404
+
+
+def test_match_replay_payload_forwards_locale_and_duel_selection(monkeypatch):
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+    import server.viewmodels.replay as replay_vm
+
+    app = create_app(token="test-token")
+    future = Future()
+    future.set_result(SimpleNamespace(round_windows={1: (10, 20)}))
+    monkeypatch.setattr(app.state.demo_cache, "submit", lambda _demo_id: future)
+    monkeypatch.setattr(
+        replay_vm, "build_replay_payload",
+        lambda _demo, round_no, **kwargs: {"round": round_no, **kwargs},
+    )
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        response = c.get(
+            "/api/matches/demo-id/replay/1/payload?lang=ru&tick=17&victim=7656119",
+            headers={"X-AimAudit-Token": "test-token"},
+        )
+    assert response.status_code == 200
+    assert response.json() == {
+        "round": 1, "lang": "ru", "selected_tick": 17, "selected_victim": "7656119",
+    }
