@@ -83,6 +83,33 @@ def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | Non
     return payload
 
 
+def match_hero(summary: pd.DataFrame, demo, player: str, scores: dict) -> dict | None:
+    """The match header: the player's result and score, and the three best ratings."""
+    if not len(summary):
+        return None
+    start, names = _teams(summary, demo)
+    rating = summary["rating"] if "rating" in summary.columns else summary["kd_ratio"]
+    ov = summary.assign(_team=start, _r=rating).sort_values(["_r", "kills"], ascending=False, na_position="last")
+    mine = demo.team_start.get(str(player)) if player else None
+    other = next((k for k in scores if k != mine), None)
+    own, opp = (scores.get(mine) or {}).get("score"), (scores.get(other) or {}).get("score")
+    result = None
+    if own is not None and opp is not None:
+        result = "win" if own > opp else "loss" if own < opp else "tie"
+
+    def num(v):
+        return None if v is None or pd.isna(v) else float(v)
+
+    top = [{
+        "sid": str(r["sid"]), "name": short_name(r["player"], 18), "team": r["_team"],
+        "team_name": names.get(r["_team"], r["_team"]), "me": str(r["sid"]) == str(player),
+        "rating": num(r["_r"]), "kills": num(r.get("kills")), "deaths": num(r.get("deaths")),
+        "adr": num(r.get("adr")),
+    } for _, r in ov.head(3).iterrows()]
+    return {"team": mine, "team_name": names.get(mine) if mine else None, "score": own,
+            "opp": opp, "opp_name": names.get(other) if other else None, "result": result, "top": top}
+
+
 def weapons_table(weapons: pd.DataFrame, t: T) -> dict | None:
     if not len(weapons):
         return None

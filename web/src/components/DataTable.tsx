@@ -132,7 +132,7 @@ export function DataTable({ payload, full = false, only, sort, onSort, onRowClic
         : MARKS[raw] && <span className="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{MARKS[raw]}</svg></span>;
       return <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ""}`}>{mark}{cell[1]}</span>;
     }
-    return <span className="val" onMouseEnter={revealCut(cell[1])} style={cell[4] != null ? { color: gradeColor(cell[4]) } : undefined}>{cell[1]}</span>;
+    return <span className={`val${cell[3] && c.t !== "text" ? ` tc tone-${cell[3]}` : ""}`} onMouseEnter={revealCut(cell[1])} style={cell[4] != null ? { color: gradeColor(cell[4]) } : undefined}>{cell[1]}</span>;
   };
 
   const tableClass = ["aa-t", payload.tint ? "tint" : "", fixed ? "fixed" : ""].filter(Boolean).join(" ");
@@ -192,7 +192,7 @@ export function simplePayload<R extends Record<string, unknown>>(rows: R[], colu
   return {
     cols: columns.map((c) => {
       const kind = c.kind ?? "num";
-      return { k: c.key, l: c.label, t: kind, b: Boolean(c.bar), tn: "context", h: "", f: kind !== "num" || c.best === "low" ? "asc" : "desc", s: Boolean(c.sticky), n: false, mk: false, mw: 0, bs: true };
+      return { k: c.key, l: c.label, t: kind, b: Boolean(c.bar), tn: "info", h: "", f: kind !== "num" || c.best === "low" ? "asc" : "desc", s: Boolean(c.sticky), n: false, mk: false, mw: 0, bs: true };
     }),
     rows: rows.map((row, i) => ({
       i,

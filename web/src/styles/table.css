@@ -20,28 +20,26 @@
   z-index: 2;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border-strong);
-  padding: 0.5rem 0.75rem;
+  padding: 0.7rem 0.85rem 0.6rem;
   text-align: start;
   vertical-align: bottom;
   /* a two-word label wraps before the grid needs a horizontal scrollbar */
   white-space: normal;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
-.aa-t th:not(:last-child) { border-right: 1px solid var(--border-strong); }
 .aa-t th:hover, .aa-t th[aria-sort] { color: var(--text-primary); }
 .aa-t th:focus-visible, .aa-t tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .aa-t th .arrow { display: inline-block; width: 1em; margin-left: 0.25rem; color: var(--accent); visibility: hidden; }
 .aa-t th[aria-sort] .arrow { visibility: visible; }
 .aa-t td { padding: 0; white-space: nowrap; }
-.aa-t td:not(:last-child) { border-right: 1px solid var(--border-subtle); }
 .aa-t tbody tr:not(:last-child) td { border-bottom: 1px solid var(--border-subtle); }
-.aa-t .cell { display: flex; position: relative; padding: 0.5rem 0.75rem; }
+.aa-t .cell { display: flex; align-items: center; position: relative; min-height: 2.5rem; padding: 0.55rem 0.85rem; }
 .aa-t th.bar, .aa-t td.bar { min-width: 4.5rem; }
 .aa-t .val { position: relative; z-index: 1; }
 /* a text cell never stretches its column past this (a nickname of very wide
@@ -51,15 +49,19 @@
 .aa-t .bar-fill {
   position: absolute;
   left: 0; top: 0; bottom: 0;
-  background: color-mix(in srgb, var(--tone) 20%, transparent);
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 8%, transparent), color-mix(in srgb, var(--tone) 24%, transparent));
 }
+/* a numeric value tinted by its tier (good / bad) */
+.aa-t .val.tc { color: var(--tone); font-weight: 650; }
 .aa-t .badge {
   position: relative; z-index: 1;
   display: inline-block;
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: 1.35;
   color: var(--tone, var(--text-primary));
   background: color-mix(in srgb, var(--tone, var(--text-secondary)) 16%, transparent);
 }
@@ -84,11 +86,11 @@
 .aa-t .badge .mk { display: inline-flex; width: 0.95em; height: 0.95em; flex: none; }
 .aa-t .badge .mk svg { width: 100%; height: 100%; }
 .aa-t .badge .mk.ic { background-color: currentColor; }
-.aa-t tbody tr:hover td { background: var(--surface-2); }
+.aa-t tbody tr:hover td { background: var(--surface-hover); }
 .aa-t tbody tr.clk { cursor: pointer; }
 .aa-t tbody tr.sel td { background: var(--surface-selected); }
 .aa-t tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.aa-t tbody tr.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); }
+.aa-t tbody tr.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); background-image: linear-gradient(90deg, color-mix(in srgb, var(--stripe) 12%, transparent), transparent 70%); }
 .aa-t tbody tr.sel.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); }
 .aa-t th.stick, .aa-t td.stick { position: sticky; left: 0; z-index: 2; background: var(--surface-1); }
 /* .fixed: tables that stack (one sort per page) share their column widths */
@@ -97,11 +99,11 @@
 .aa-t.fixed .cell > .val { max-width: none; }
 /* .tint: the first cell takes the stripe colour too (which team a row is on, when
    both teams share one table); hover and selection still win */
-.aa-t.tint tbody tr.stripe td:first-child { background: color-mix(in srgb, var(--stripe) 14%, var(--surface-1)); }
-.aa-t.tint tbody tr.stripe:hover td:first-child { background: color-mix(in srgb, var(--stripe) 20%, var(--surface-2)); }
+.aa-t.tint tbody tr.stripe td:first-child { background: color-mix(in srgb, var(--stripe) 9%, var(--surface-1)); }
+.aa-t.tint tbody tr.stripe:hover td:first-child { background: color-mix(in srgb, var(--stripe) 14%, var(--surface-hover)); }
 .aa-t.tint tbody tr.stripe.sel td:first-child { background: color-mix(in srgb, var(--stripe) 22%, var(--surface-selected)); }
 .aa-t th.stick { z-index: 3; background: var(--surface-2); }
-.aa-t tbody tr:hover td.stick { background: var(--surface-2); }
+.aa-t tbody tr:hover td.stick { background-color: var(--surface-hover); }
 .aa-t tbody tr.sel td.stick { background: var(--surface-selected); }
 .aa-empty { padding: 18px; color: var(--text-muted); }
 .tone-accent { --tone: var(--accent); }

@@ -90,25 +90,36 @@ export function MatchesPage() {
 const RESULT_TONE: Record<string, string> = { win: "positive", loss: "negative", tie: "info" };
 
 function matchesPayload(matches: LibraryMatch[], t: Translate, language: string) {
+  const dateFmt = new Intl.DateTimeFormat(language, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   const rows = matches.map((match) => ({
     ...match,
     map: match.map ?? t("unknown_map", "Unknown map"),
     // newest first on the first click: the sort value is the negative timestamp
     date: match.played_at ? -Date.parse(match.played_at) : null,
-    score_text: match.score ? `${match.score[0]} : ${match.score[1]}` : "",
-    analysis: match.has_stats ? t("analysis_ready", "Ready") : t("not_analyzed", "Not analyzed"),
+    score_text: match.score ? `${match.score[0]} : ${match.score[1]}` : "—",
+    kda: match.line ? `${match.line.kills ?? 0} / ${match.line.deaths ?? 0} / ${match.line.assists ?? 0}` : "—",
+    kd: match.line?.kd ?? null,
+    adr: match.line?.adr ?? null,
+    hs: match.line?.hs_pct ?? null,
+    kast: match.line?.kast ?? null,
+    status: match.has_stats ? t("analysis_ready", "Ready") : demoStateLabel(match.demo_state, t),
   }));
+  const tier = (good: number, bad: number) => (v: unknown) => (typeof v !== "number" ? null : v >= good ? "positive" : v < bad ? "negative" : null);
   return simplePayload(rows, [
     { key: "map", label: t("col_mmap", "Map"), kind: "text", sticky: true },
-    { key: "date", label: t("match_date", "Date"), format: (_v, row) => (row.played_at ? new Date(row.played_at).toLocaleString(language) : "—"), best: "low" },
+    { key: "date", label: t("match_date", "Date"), format: (_v, row) => (row.played_at ? dateFmt.format(new Date(row.played_at)) : "—"), best: "low" },
     { key: "score_text", label: t("match_score", "Score"), kind: "badge", tone: (_v, row) => RESULT_TONE[row.result ?? ""] ?? null },
-    { key: "result", label: t("match_result", "Result"), kind: "badge", format: (v) => (v === "win" ? t("result_win", "Win") : v === "loss" ? t("result_loss", "Loss") : v === "tie" ? t("result_tie", "Tie") : String(v ?? "—")), tone: (v) => RESULT_TONE[String(v)] ?? null },
-    { key: "demo_state", label: t("match_demo", "Demo"), kind: "text", format: (v) => demoStateLabel(String(v), t) },
-    { key: "analysis", label: t("match_analysis", "Analysis"), kind: "text" },
-  ], { empty: t("empty_library", "No matches in the local library yet."), rowKey: (row) => row.key });
+    { key: "kda", label: "K / D / A", kind: "text" },
+    { key: "kd", label: "K/D", kind: "badge", format: (v) => (typeof v === "number" ? v.toFixed(2) : "—"), tone: tier(1.1, 0.9) },
+    { key: "adr", label: "ADR", format: (v) => (typeof v === "number" ? String(Math.round(v)) : "—"), tone: tier(85, 65) },
+    { key: "kast", label: "KAST", format: (v) => (typeof v === "number" ? `${Math.round(v)}%` : "—") },
+    { key: "hs", label: "HS%", format: (v) => (typeof v === "number" ? `${Math.round(v)}%` : "—") },
+    { key: "status", label: t("match_analysis", "Analysis"), kind: "text" },
+  ], { empty: t("empty_library", "No matches in the local library yet."), rowKey: (row) => row.key, stripe: (row) => RESULT_TONE[row.result ?? ""] ?? null });
 }
 
 function demoStateLabel(state: string, t: (key: string, fallback: string) => string): string {
+  if (state === "downloaded") return t("demo_downloaded", "Not analyzed yet");
   if (state === "ready") return t("demo_ready", "Demo available");
   if (state === "manual") return t("demo_manual", "Local demo found");
   if (state === "expired") return t("demo_expired", "Download expired");

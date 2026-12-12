@@ -7,6 +7,7 @@ import json
 from datetime import datetime
 
 import core
+import core.matchstats as matchstats
 import sources
 import store
 from server.schemas import LibraryMatch
@@ -14,6 +15,10 @@ from server.services.cache import TTLCache
 from sources.inbox import replays_records
 
 _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize=4, ttl=2.0)
+
+
+# bump when LibraryMatch gains or changes a field
+_SCHEMA = 2
 
 
 def _iso(value) -> str | None:
@@ -24,18 +29,35 @@ def _inputs() -> tuple[list, list[dict], str]:
     records = sources.read_cache("steam") + replays_records()
     entries = store.list_demos()
     payload = {
+        # the response shape and every cached summary change the rows too: a stale
+        # ETag would let the browser keep an old body after an analysis or an update
+        "schema": _SCHEMA,
         "records": [record.to_dict() for record in records],
         "entries": entries,
+        "stats": [matchstats.cache_mtime(store.demo_path(entry)) for entry in entries],
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return records, entries, hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _line(stats: dict | None) -> dict | None:
+    """The player's numbers for the Matches row, from the cached summary."""
+    if not stats:
+        return None
+    rounds = stats.get("rounds") or 0
+    kast = stats.get("kast_rounds")
+    return {
+        "kills": stats.get("kills"), "deaths": stats.get("deaths"), "assists": stats.get("assists"),
+        "kd": stats.get("kd"), "adr": stats.get("adr"), "hs_pct": stats.get("hs_pct"),
+        "kast": round(kast / rounds * 100, 1) if rounds and kast is not None else None,
+    }
 
 
 def library_snapshot() -> tuple[list[LibraryMatch], str]:
     records, entries, signature = _inputs()
 
     def build() -> tuple[list[LibraryMatch], str]:
-        rows = core.build_rows(records, entries)
+        rows = core.build_rows(records, entries, matchstats.cached_stats)
         matches = [
             LibraryMatch(
                 key=row.key,
@@ -50,6 +72,7 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 demo_state=str(row.demo_state),
                 missing=row.missing,
                 has_stats=bool(row.stats),
+                line=_line(row.stats),
             )
             for row in rows
         ]

@@ -237,6 +237,7 @@ def build_match_bundle(
                    "map_points": len(map_points)},
         "tabs": {
             "overview": {"scores": scores, "rounds": rounds,
+                         "hero": tables.match_hero(summary, demo, player, scores),
                          "table": tables.overview_table(summary, demo, player, t)},
             "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
             "duels": {"replay": _duel_handover(demo, my_duels, player),

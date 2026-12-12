@@ -4,7 +4,7 @@ import type { Translate } from "./i18n";
 /** Display rules for plain API rows (tables that are not in ui/tables.toml). */
 
 const PCT = new Set(["accuracy", "kast", "win_rate", "hs_pct", "open_win_pct", "wr", "first_acc", "onhead", "cs_pct", "moving", "risky", "share", "kills_pct"]);
-const INT = new Set(["adr", "thrown", "shots", "hits", "n", "duels", "wins", "round", "rounds", "kills", "deaths", "count", "damage", "traded"]);
+const INT = new Set(["adr", "thrown", "shots", "hits", "n", "duels", "wins", "round", "rounds", "kills", "deaths", "count", "damage", "traded", "distance", "team_flashed", "enemies_flashed", "unused_per_death", "enemy_blind_s", "util_dmg"]);
 
 export function isPct(key: string): boolean {
   return key.includes("pct") || PCT.has(key);
@@ -21,8 +21,43 @@ const RESULT: Record<string, [string, string]> = {
   kill: ["res_kill", "Kill"], death: ["res_death", "Death"],
 };
 
+/** "de_dust2" -> "Dust2" (an unknown or workshop map keeps its own name). */
+export function prettyMap(map: unknown): string {
+  if (typeof map !== "string" || !map) return "—";
+  const name = map.replace(/^(de|cs|ar|dz|gd)_/, "").replaceAll("_", " ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Enum values the API sends as keys, with their translation keys. */
+const ENUMS: Record<string, Record<string, [string, string]>> = {
+  band: { close: ["flt_dist_close", "Close <500"], mid: ["flt_dist_mid", "Mid 500–1500"], long: ["flt_dist_long", "Long >1500"] },
+  type: { opening: ["flt_opening", "Opening"], trades: ["flt_trades", "Trades"], other: ["flt_other", "Other"] },
+  case: { me: ["first_me", "Me"], opp: ["first_opponent", "Opponent"], simultaneous: ["first_simultaneous", "Same tick"] },
+  cause: {
+    blinded: ["dc_cause_blinded", "Blinded/slowed"], opponent_first: ["dc_cause_opponent_first", "Opponent shot first"],
+    bad_aim: ["dc_cause_bad_aim", "Aim (aim error)"], moving: ["dc_cause_moving", "Fired moving"],
+    spray: ["dc_cause_spray", "Lost the spray/choice"], lowconf: ["dc_cause_lowconf", "Low confidence/other"],
+  },
+};
+const ERR_BIN: Record<string, string> = { e1: "< 1°", e13: "1–3°", e36: "3–6°", e6: "> 6°" };
+
+export function enumLabel(key: string, value: string, t: Translate): string {
+  const known = ENUMS[key]?.[value];
+  if (known) return t(...known);
+  if (key === "zone" || key === "hitgroup") return t(`hg_${value}`, value);
+  if (key === "bin" && ERR_BIN[value]) return ERR_BIN[value];
+  if (key === "map") return prettyMap(value);
+  return value;
+}
+
 export function formatCell(key: string, value: unknown, t: Translate): string {
   if (value == null || value === "") return "—";
+  if (typeof value === "string" && key !== "result" && key !== "weapon") {
+    const label = enumLabel(key, value, t);
+    if (label !== value) return label;
+  }
+  if (key === "played_at" && typeof value === "string") return value.slice(0, 10);
+  if (key === "score" && Array.isArray(value) && value.length === 2) return `${value[0]} : ${value[1]}`;
   if (typeof value === "boolean") return value ? t("yes", "Yes") : t("no", "No");
   if (typeof value === "number") return Number.isFinite(value) ? fmtMetric(key, value) : "—";
   if (key === "result" && typeof value === "string" && RESULT[value]) return t(...RESULT[value]);

@@ -7,6 +7,11 @@ type Row = Record<string, unknown>;
 
 const BAR_KEYS = new Set(["n", "duels", "shots", "hits", "count", "thrown"]);
 const LOW_FIRST = new Set(["deaths", "err_med", "aim_err", "dur_med"]);
+/** Good / bad thresholds: a value at or above the first is green, under the second red. */
+const TIERS: Record<string, [number, number]> = {
+  kd: [1.1, 0.9], rating: [1.1, 0.9], adr: [85, 65], kast: [75, 65], win_rate: [55, 45], wr: [55, 45], open_win_pct: [55, 45],
+};
+const RESULT_TONE: Record<string, string> = { win: "positive", loss: "negative", tie: "info", kill: "positive", death: "negative" };
 
 /** Plain API rows through the one DataTable: [key, label] columns, generic formatting. */
 export function RowsTable({ rows, columns }: { rows: Row[]; columns?: Array<[string, string]> }) {
@@ -15,14 +20,17 @@ export function RowsTable({ rows, columns }: { rows: Row[]; columns?: Array<[str
     const fields = columns ?? (rows[0] ? Object.keys(rows[0]).slice(0, 8).map((key) => [key, metricLabel(key, t)] as [string, string]) : []);
     const cols: SimpleColumn<Row>[] = fields.map(([key, label], index) => ({
       key, label,
-      kind: rows.some((r) => typeof r[key] === "number") ? "num" : "text",
       format: (value) => formatCell(key, value, t),
       bar: BAR_KEYS.has(key),
+      kind: key === "result" ? "badge" : rows.some((r) => typeof r[key] === "number") ? "num" : "text",
+      tone: (value: unknown, row: Row) => key === "result" || key === "score" ? RESULT_TONE[String(row.result)] ?? null
+        : TIERS[key] && typeof value === "number" ? (value >= TIERS[key][0] ? "positive" : value < TIERS[key][1] ? "negative" : null) : null,
       best: LOW_FIRST.has(key) ? "low" : "high",
       sticky: index === 0,
     }));
     return simplePayload(rows, cols, {
       empty: t("no_data", "No data for the selected filters."),
+      stripe: (row) => RESULT_TONE[String(row.result)] ?? null,
       rowKey: (row, i) => String(row.demo_id ?? row.map ?? row.weapon ?? row.band ?? row.type ?? row.cause ?? row.tick ?? i),
     });
   }, [rows, columns, t]);

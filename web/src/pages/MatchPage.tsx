@@ -4,12 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { fmtRatio } from "../lib/fmt";
 import { useTranslations, type Translate } from "../lib/i18n";
-import { PageHeader } from "../components/PageHeader";
 import { ReplayCanvas } from "../components/ReplayCanvas";
 import { MATCH_FILTER_KEYS, MatchControls } from "../components/MatchControls";
 import { DataTable, type SortState, type TablePayload } from "../components/DataTable";
 import { RowsTable } from "../components/RowsTable";
-import { BarList } from "../components/charts";
+import { Meters, Panel, StatTiles, tier, type MeterItem } from "../components/viz";
 
 type Row = Record<string, unknown>;
 interface TeamPart { team: string; name: string; rows: number[]; kinds?: Record<string, number> }
@@ -20,7 +19,7 @@ interface MatchBundle {
   match: { map: string | null; tickrate: number; players: number; rounds: number };
   filter_options: { weapons: string[]; classes: string[] };
   tabs: {
-    overview: { scores: Record<string, { score: number; parts: Array<[string, number]> }>; rounds: Row[]; table: PartsTable | null };
+    overview: { scores: Record<string, { score: number; parts: Array<[string, number]> }>; rounds: Row[]; table: PartsTable | null; hero: Hero | null };
     shooting: { shots: number; hits: number; accuracy_pct: number | null; headshot_hit_pct: number | null; moving_shot_pct: number | null; risky_shot_pct: number | null; counter_strafe_pct: number | null; first_shot_accuracy_pct: number | null; median_aim_error: number | null; median_duel_duration: number | null; hitgroups: Record<string, number>; damage_by_hitgroup: Record<string, number>; table: TablePayload | null };
     duels: { table: TablePayload | null; replay: Record<string, { round: number; tick: number; victim: string }> };
     utility: { known: boolean; table: PartsTable | null };
@@ -28,6 +27,8 @@ interface MatchBundle {
     replay: { rounds: Row[]; has_data: boolean };
   };
 }
+interface HeroPlayer { sid: string; name: string; team: string; team_name: string; me: boolean; rating: number | null; kills: number | null; deaths: number | null; adr: number | null }
+interface Hero { team: string | null; team_name: string | null; score: number | null; opp: number | null; opp_name: string | null; result: "win" | "loss" | "tie" | null; top: HeroPlayer[] }
 const tabs = ["overview", "shooting", "duels", "utility", "map", "replay"] as const;
 type MatchTab = typeof tabs[number];
 const HITGROUPS = ["head", "neck", "chest", "stomach", "left_arm", "right_arm", "left_leg", "right_leg", "other"];
@@ -52,13 +53,46 @@ export function MatchPage() {
     {query.isLoading && <div className="state-panel">{t("loading", "Analyzing demo…")}</div>}
     {query.error && <div className="state-panel state-error">{query.error.message}</div>}
     {query.data && <>
-      <PageHeader title={query.data.match.map ?? "Match"} description={`${query.data.match.players} ${t("players", "players")} · ${query.data.match.rounds} ${t("rounds", "rounds")} · ${query.data.match.tickrate} ${t("ticks", "tick")}`} trailing={
+      <MatchHero bundle={query.data} t={t} />
+      <div className="match-tabs-row">
+        <nav className="match-tabs" aria-label={t("match_tabs", "Match analysis tabs")}>{tabs.map((item) => <Link key={item} to={`/match/${encodeURIComponent(demoId)}/${item}?${searchParams.toString()}`} className={item === activeTab ? "selected" : ""}>{t(`tab_${item}`, item === "replay" ? "2D replay" : item)}</Link>)}</nav>
         <MatchControls rounds={query.data.match.rounds} weapons={query.data.filter_options.weapons} classes={query.data.filter_options.classes} />
-      } />
-      <nav className="match-tabs" aria-label={t("match_tabs", "Match analysis tabs")}>{tabs.map((item) => <Link key={item} to={`/match/${encodeURIComponent(demoId)}/${item}?${searchParams.toString()}`} className={item === activeTab ? "selected" : ""}>{t(`tab_${item}`, item === "replay" ? "2D replay" : item)}</Link>)}</nav>
+      </div>
       <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} t={t} />
     </>}
   </>;
+}
+
+const RESULT_LABEL: Record<string, [string, string]> = { win: ["hero_win", "Victory"], loss: ["hero_loss", "Defeat"], tie: ["hero_tie", "Draw"] };
+
+function prettyMap(map: string | null): string {
+  if (!map) return "Match";
+  const name = map.replace(/^(de|cs|ar)_/, "").replace(/_/g, " ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The match header: result, score, the map behind it and the three best ratings. */
+function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) {
+  const hero = bundle.tabs.overview.hero;
+  const radar = bundle.tabs.map.radar_uri;
+  const result = hero?.result ?? null;
+  const meta = [bundle.match.map, `${bundle.match.rounds} ${t("rounds", "rounds")}`, `${bundle.match.players} ${t("players", "players")}`, `${bundle.match.tickrate} ${t("ticks", "tick")}`].filter(Boolean).join(" · ");
+  return <header className={`match-hero ${result ?? "none"}`}>
+    {radar && <div className="match-hero-bg" style={{ backgroundImage: `url(${radar})` }} />}
+    <div className="match-hero-main">
+      <div className="match-hero-title">
+        {result && <span className="match-result">{t(...RESULT_LABEL[result])}</span>}
+        {hero?.score != null && hero.opp != null && <span className="match-score"><b>{hero.score}</b><i>:</i><b>{hero.opp}</b></span>}
+      </div>
+      <h1>{prettyMap(bundle.match.map)}</h1>
+      <p>{meta}</p>
+    </div>
+    {hero?.top.length ? <ol className="match-podium">{hero.top.map((p, i) => <li key={p.sid} className={`${p.me ? "me " : ""}${p.team === hero.team ? "ally" : "enemy"}`}>
+      <span className="podium-rank">{i + 1}</span>
+      <div className="podium-name"><strong title={p.name}>{p.name}</strong><small>{p.kills ?? 0} / {p.deaths ?? 0} · ADR {p.adr == null ? "—" : Math.round(p.adr)}</small></div>
+      <span className="podium-rating">{p.rating == null ? "—" : fmtRatio(p.rating, 2)}</span>
+    </li>)}</ol> : null}
+  </header>;
 }
 
 function MatchTabContent({ tab, bundle, demoId, t }: { tab: MatchTab; bundle: MatchBundle; demoId: string; t: Translate }) {
@@ -114,20 +148,34 @@ function Overview({ data, t }: { data: MatchBundle["tabs"]["overview"]; t: Trans
 }
 
 function Shooting({ data, t }: { data: MatchBundle["tabs"]["shooting"]; t: Translate }) {
-  const metrics: Array<[string, number | null, string]> = [
-    [t("m_acc", "Accuracy"), data.accuracy_pct, "%"], [t("m_hs", "Head hits"), data.headshot_hit_pct, "%"], [t("m_moving", "Moving shots"), data.moving_shot_pct, "%"], [t("m_risky", "Risky shots"), data.risky_shot_pct, "%"], [t("m_cs", "Counter-strafe"), data.counter_strafe_pct, "%"], [t("m_first_acc", "First-shot accuracy"), data.first_shot_accuracy_pct, "%"], [t("m_err", "Median aim error"), data.median_aim_error, "°"], [t("m_dur", "Median duel duration"), data.median_duel_duration, "s"],
+  // [label, value, unit, good, bad, lower is better]
+  const metrics: Array<[string, string, number | null, string, number, number, boolean?]> = [
+    ["acc", t("m_acc", "Accuracy"), data.accuracy_pct, "%", 22, 14], ["fa", t("m_first_acc", "First-shot accuracy"), data.first_shot_accuracy_pct, "%", 25, 15],
+    ["hs", t("m_hs", "Head hits"), data.headshot_hit_pct, "%", 25, 12], ["cs", t("m_cs", "Counter-strafe"), data.counter_strafe_pct, "%", 80, 60],
+    ["mv", t("m_moving", "Moving shots"), data.moving_shot_pct, "%", 15, 30, true], ["rk", t("m_risky", "Risky shots"), data.risky_shot_pct, "%", 10, 25, true],
+    ["err", t("m_err", "Median aim error"), data.median_aim_error, "°", 2, 4, true], ["dur", t("m_dur", "Median duel duration"), data.median_duel_duration, " s", 0.6, 1.2, true],
   ];
   const total = Object.values(data.hitgroups).reduce((sum, n) => sum + n, 0);
-  const hits = HITGROUPS.filter((group) => data.hitgroups[group]).map((group) => ({
-    key: group, label: t(`hg_${group}`, group.replace("_", " ")), value: data.hitgroups[group],
-    note: `${total ? Math.round((data.hitgroups[group] / total) * 100) : 0}% · ${Math.round(data.damage_by_hitgroup[group] ?? 0)} ${t("damage", "dmg")}`,
-    muted: group !== "head",
+  const hits: MeterItem[] = HITGROUPS.filter((group) => data.hitgroups[group]).map((group) => ({
+    key: group, label: t(`hg_${group}`, group.replace("_", " ")), value: data.hitgroups[group], text: String(data.hitgroups[group]),
+    sub: `${total ? Math.round((data.hitgroups[group] / total) * 100) : 0}% · ${Math.round(data.damage_by_hitgroup[group] ?? 0)} ${t("damage", "Damage")}`,
+    tone: group === "head" ? "accent" : "info",
   }));
   return <>
-    <div className="metric-grid match-metrics">{metrics.map(([label, value, unit]) => <div className="metric-card" key={label}><span>{label}</span><strong>{value == null ? "—" : `${fmtRatio(value, 1)}${unit}`}</strong></div>)}</div>
-    <section className="content-section"><div className="section-heading"><h2>{t("hit_placement", "Hit placement")}</h2><span>{data.hits} {t("col_hits", "hits")} / {data.shots} {t("col_shots", "shots")}</span></div>
-      {hits.length ? <div className="chart-card"><BarList items={hits} name={t("col_hits", "Hits")} format={(v) => String(Math.round(v))} /></div> : <div className="empty-state">{t("no_data", "No data for the selected filters.")}</div>}
-    </section>
+    <StatTiles columns={4} items={metrics.map(([key, label, value, unit, good, bad, low]) => ({ key, label, value: value == null ? "—" : `${fmtRatio(value, 1)}${unit}`, tone: tier(value, good, bad, low) }))} />
+    <div className="panel-grid">
+      <Panel title={t("hit_placement", "Hit placement")} aside={`${data.hits} ${t("col_hits", "hits")} / ${data.shots} ${t("col_shots", "shots")}`}>
+        <Meters items={hits} empty={t("no_data", "No data for the selected filters.")} />
+      </Panel>
+      <Panel title={t("shots_summary", "Shot summary")}>
+        <StatTiles columns={2} items={[
+          { key: "shots", label: t("col_shots", "Shots"), value: String(data.shots) },
+          { key: "hits", label: t("col_hits", "Hits"), value: String(data.hits), sub: data.shots ? `${fmtRatio((data.hits / data.shots) * 100, 1)}%` : undefined },
+          { key: "head", label: t("hg_head", "Head"), value: String(data.hitgroups.head ?? 0), sub: total ? `${fmtRatio(((data.hitgroups.head ?? 0) / total) * 100, 1)}%` : undefined, tone: "accent" },
+          { key: "dmg", label: t("damage", "Damage"), value: String(Math.round(Object.values(data.damage_by_hitgroup).reduce((sum, n) => sum + n, 0))) },
+        ]} />
+      </Panel>
+    </div>
     <section className="content-section"><div className="section-heading"><h2>{t("weapons", "Weapons")}</h2></div>{data.table ? <DataTable payload={data.table} /> : <div className="empty-state">{t("no_data", "No data for the selected filters.")}</div>}</section>
   </>;
 }
@@ -152,10 +200,10 @@ function Utility({ data, t }: { data: MatchBundle["tabs"]["utility"]; t: Transla
   const kinds = (part: TeamPart | null) => part?.kinds ?? Object.fromEntries(NADES.map((k) => [k, (data.table?.parts ?? []).reduce((sum, p) => sum + (p.kinds?.[k] ?? 0), 0)]));
   const head = (part: TeamPart | null) => {
     const counts = kinds(part);
-    const items = NADES.filter((k) => counts[k]).map((k) => ({ key: k, label: t(`ut_kind_${k}`, k), value: counts[k] }));
-    return <div className="team-head team-head-chart">
+    const items = NADES.filter((k) => counts[k]);
+    return <div className="team-head">
       <h3>{part?.name ?? t("ov_mode_players", "All players")}</h3>
-      {items.length > 0 && <BarList items={items} name={t("ut_total_short", "Thrown")} format={(v) => String(Math.round(v))} />}
+      {items.length > 0 && <div className="nade-chips">{items.map((k) => <span key={k} className={`nade-chip ${k}`}>{t(`ut_kind_${k}`, k)}<b>{counts[k]}</b></span>)}</div>}
     </div>;
   };
   return <TeamTables table={data.table} t={t} head={head} />;
@@ -171,7 +219,7 @@ function MapPoints({ data, t }: { data: MatchBundle["tabs"]["map"]; t: Translate
   const deaths = data.points.length - kills;
   const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
   return <section className="map-view-section">
-    <div className="section-heading"><h2>{data.map ?? t("tab_map", "Map")} · {t("map_kill_locations", "Kill locations")}</h2><span>{kills} {t("col_kills", "kills")} · {deaths} {t("col_deaths", "deaths")}</span></div>
+    <div className="section-heading"><h2>{data.map ? prettyMap(data.map) : t("tab_map", "Map")} · {t("map_kill_locations", "Kill locations")}</h2><span>{kills} {t("col_kills", "kills")} · {deaths} {t("col_deaths", "deaths")}</span></div>
     <div className="map-controls">
       <Segmented value={show} onChange={setShow} options={[["both", t("res_both", "Both")], ["kills", t("col_kills", "Kills")], ["deaths", t("col_deaths", "Deaths")]]} />
       <Toggle label={t("map_link_killer_victim", "Link killer and victim")} checked={lines} onChange={setLines} />

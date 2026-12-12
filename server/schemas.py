@@ -109,6 +109,7 @@ class LibraryMatch(BaseModel):
     demo_state: str
     missing: bool = False
     has_stats: bool = False
+    line: dict | None = None
 
 
 class LibraryResponse(BaseModel):

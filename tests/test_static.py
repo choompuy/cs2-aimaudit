@@ -204,17 +204,17 @@ def test_no_import_cycles():
 
 def test_graphite_palette_and_metric_semantics():
     tokens = theme.tokens()
-    assert tokens["bg-app"] == "#101214"
-    assert tokens["surface-1"] == "#191D21"
-    assert tokens["primary"] == "#F0F1ED"
-    assert tokens["secondary"] == "#6FA8C9"
-    assert tokens["tertiary"] == "#A78BC4"
-    assert tokens["quaternary"] == "#D5A45F"
-    assert tokens["positive"] == "#78AD8B"
-    assert tokens["negative"] == "#D47777"
-    assert tokens["surface-hover"] == "#22262a"
-    assert tokens["border-subtle"].endswith(",0.090)")
-    assert tokens["border-strong"].endswith(",0.140)")
+    assert tokens["bg-app"] == "#0B0D10"
+    assert tokens["surface-1"] == "#13161A"
+    assert tokens["primary"] == "#C8F04A"
+    assert tokens["secondary"] == "#5AA9E6"
+    assert tokens["tertiary"] == "#A98AE6"
+    assert tokens["quaternary"] == "#E8A33D"
+    assert tokens["positive"] == "#3FCF8E"
+    assert tokens["negative"] == "#F2555A"
+    assert tokens["surface-hover"] == "#1b1e22"
+    assert tokens["border-subtle"].endswith(",0.070)")
+    assert tokens["border-strong"].endswith(",0.130)")
     assert tokens["chart-grid"].endswith(",0.060)")
 
 

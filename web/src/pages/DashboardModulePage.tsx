@@ -1,13 +1,15 @@
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { finite, fmtMetric, formatCell, metricLabel } from "../lib/cells";
-import { useTranslations } from "../lib/i18n";
+import { enumLabel, finite, fmtMetric, metricLabel, prettyMap } from "../lib/cells";
+import { fmtDeg, fmtMoney, fmtPct, fmtRatio, fmtSeconds } from "../lib/fmt";
+import { useTranslations, type Translate } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
 import { DashboardControls } from "../components/DashboardControls";
 import { PendingStats } from "../components/PendingStats";
 import { RowsTable } from "../components/RowsTable";
 import { TrendChart } from "../components/charts";
+import { Columns, FormStrip, Meters, Mirror, Panel, StatTiles, tier, type MeterItem, type StatItem } from "../components/viz";
 
 type DataRow = Record<string, unknown>;
 interface ModuleBundle {
@@ -48,116 +50,293 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   });
   const current = config[module];
   const title = t(`nav_${module === "aim" ? "shooting" : module}`, current.title);
-  const summary = query.data?.summary;
-  const trends = query.data?.trends ?? {};
+  const bundle = query.data;
+  const summary = bundle?.summary;
 
   return <>
     <PageHeader title={title} description={t(`${module}_caption`, current.description)} trailing={
-      <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={query.data?.filter_options?.maps ?? []} weapons={query.data?.filter_options?.weapons ?? []} classes={query.data?.filter_options?.classes ?? []} />
+      <DashboardControls players={bundle?.players} selectedPlayer={bundle?.player ?? ""} maps={bundle?.filter_options?.maps ?? []} weapons={bundle?.filter_options?.weapons ?? []} classes={bundle?.filter_options?.classes ?? []} />
     } />
     {query.isLoading && <div className="state-panel">{t("loading_dashboard", "Loading dashboard data…")}</div>}
     {query.error && <div className="state-panel state-error">{query.error.message}</div>}
-    {query.data && <PendingStats pending={query.data.counts?.pending ?? 0} filterKey={filterKey} />}
-    {query.data?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">{t("filter_multi_target_unsupported", "Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.")}</div>}
-    {query.data && !query.data.player && <div className="state-panel">{t("dash_no_player", "No player selected. Analyze a demo or configure a Steam account to populate the dashboard.")}</div>}
-    {query.data && summary && <>
-      <div className="module-context"><span>{query.data.counts.matches} {t("module_matches", "matches")}</span><span>{query.data.counts.rounds} {t("module_rounds", "rounds")}</span><span>{query.data.counts.duels} {t("module_duels", "duels")}</span><span>{t("period_label", "Period")}: {period}</span></div>
-      {module === "aim" && <AimModule data={query.data.data} trends={trends} />}
-      {module === "duels" && <DuelsModule data={query.data.data} byBand={query.data.by_band} byType={query.data.by_duel_type} />}
-      {module === "utility" && <UtilityModule data={query.data.data} />}
-      {module === "impact" && <ImpactModule data={query.data.data} />}
-      {module === "maps" && <MapsModule rows={query.data.by_map} />}
-      {module === "progress" && <ProgressModule trends={trends} matches={query.data.matches} more={query.data.more} />}
+    {bundle && <PendingStats pending={bundle.counts?.pending ?? 0} filterKey={filterKey} />}
+    {bundle?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">{t("filter_multi_target_unsupported", "Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.")}</div>}
+    {bundle && !bundle.player && <div className="state-panel">{t("dash_no_player", "No player selected. Analyze a demo or configure a Steam account to populate the dashboard.")}</div>}
+    {bundle && summary && <>
+      <div className="module-context">
+        <span><b>{bundle.counts.matches}</b> {t("module_matches", "matches")}</span>
+        <span><b>{bundle.counts.rounds}</b> {t("module_rounds", "rounds")}</span>
+        <span><b>{bundle.counts.duels}</b> {t("module_duels", "duels")}</span>
+        <span>{t("period_label", "Period")}: <b>{period === "all" ? t("all_time", "All time") : period}</b></span>
+      </div>
+      {module === "aim" && <AimModule data={bundle.data} trends={bundle.trends ?? {}} />}
+      {module === "duels" && <DuelsModule data={bundle.data} byBand={bundle.by_band} byType={bundle.by_duel_type} />}
+      {module === "utility" && <UtilityModule data={bundle.data} />}
+      {module === "impact" && <ImpactModule data={bundle.data} />}
+      {module === "maps" && <MapsModule rows={bundle.by_map} />}
+      {module === "progress" && <ProgressModule trends={bundle.trends ?? {}} matches={bundle.matches} more={bundle.more} />}
     </>}
-    {query.data && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
+    {bundle && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
   </>;
 }
 
-function AimModule({ data, trends }: { data: Record<string, unknown>; trends: Record<string, DataRow[]> }) {
+/* ------------------------------------------------------------------ aim */
+
+const ERR_ORDER = ["e1", "e13", "e36", "e6"];
+const SPEED_EDGES = [0, 50, 80, 150, 250];
+
+function AimModule({ data, trends }: { data: DataRow; trends: Record<string, DataRow[]> }) {
   const { t } = useTranslations();
-  const cond = asObject(data.cond);
+  const empty = t("no_data", "No data for the selected filters.");
+  const cond = obj(data.cond);
+  const byErr = rows(cond.by_err).sort((a, b) => ERR_ORDER.indexOf(String(a.bin)) - ERR_ORDER.indexOf(String(b.bin)));
+  const ladder = rows(data.ladder);
+  const ladderMax = Math.max(0, ...ladder.map((r) => num(r.shots) ?? 0));
+  const speed = rows(data.speed_acc).filter((r) => (num(r.n) ?? 0) > 0);
+  const bias = obj(data.bias);
+  const risky = obj(data.risky_val);
+  const [riskyN, riskyAcc] = pair(risky.risky);
+  const [safeN, safeAcc] = pair(risky.safe);
   return <>
     <TrendSection trends={trends} metrics={["aim_err", "first_acc", "accuracy", "onhead", "cs_pct"]} />
-    <section className="content-section"><SectionTitle title={t("aim_first_shot_advantage", "First-shot advantage")} /><RowsTable rows={asRows(cond.by_first)} columns={[["case", t("first_shooter", "First shooter")], ["n", t("duel_count", "Duels")], ["wins", t("wins", "Wins")], ["wr", t("win_rate", "Win rate")]]} /></section>
-    <section className="content-section"><SectionTitle title={t("aim_error_breakdown", "Aim error breakdown")} /><RowsTable rows={asRows(cond.by_err)} columns={[["bin", t("error_range", "Error range")], ["n", t("duel_count", "Duels")], ["wins", t("wins", "Wins")], ["wr", t("win_rate", "Win rate")], ["kills_pct", t("kill_share", "Kill share")]]} /></section>
-    <div className="two-col-blocks">
-      <DataBlock title={t("aim_lost_duel_causes", "Lost duel causes")} value={data.loss} columns={[["cause", t("cause", "Cause")], ["n", t("duel_count", "Duels")], ["share", t("share", "Share")]]} />
-      <DataBlock title={t("aim_weapon_ladder", "Weapon performance")} value={data.ladder} columns={[["weapon", t("col_weapon", "Weapon")], ["shots", t("col_shots", "Shots")], ["hits", t("col_hits", "Hits")], ["accuracy", t("col_accuracy", "Accuracy")], ["kd", t("m_kd", "K/D")]]} />
-      <DataBlock title={t("aim_hit_placement", "Hit placement")} value={data.hitgroups} columns={[["hitgroup", t("hitgroup", "Hitgroup")], ["hits", t("col_hits", "Hits")], ["share", t("share", "Share")]]} />
-      <DataBlock title={t("aim_speed_accuracy", "Movement accuracy")} value={data.speed_acc} columns={[["band", t("movement", "Movement")], ["shots", t("col_shots", "Shots")], ["accuracy", t("col_accuracy", "Accuracy")]]} />
+    <div className="panel-grid">
+      <Panel title={t("dc_who_first", "Who fired first")} aside={t("dc_wr_of_duels", "Duel win rate")}>
+        <Meters empty={empty} max={100} items={firstItems(cond.by_first, t)} />
+      </Panel>
+      <Panel title={t("dc_wr_by_err", "Win rate vs aim error")} aside={t("dc_err_units", "Angles in degrees")}>
+        <Meters empty={empty} max={100} items={byErr.map((r) => ({ key: String(r.bin), label: enumLabel("bin", String(r.bin), t), value: num(r.wr), text: fmtPct(num(r.wr), 0), sub: `${r.wins ?? 0}/${r.n ?? 0}`, tone: tier(num(r.wr), 55, 45) }))} />
+      </Panel>
+      <Panel title={t("dc_why_lose", "Why I lose duels")} aside={t("dc_share_title", "Share of lost duels, %")}>
+        <Meters empty={empty} items={lossItems(data.loss, t)} />
+      </Panel>
+      <Panel title={t("aim_hit_placement", "Hit placement")} aside={t("dc_of_hits", "of hits")}>
+        <Meters empty={empty} items={rows(data.hitgroups).map((r) => ({ key: String(r.zone), label: enumLabel("zone", String(r.zone), t), value: num(r.share), text: fmtPct(num(r.share), 1), sub: `${r.hits ?? 0} ${t("col_hits", "Hits").toLowerCase()}`, tone: r.zone === "head" ? "accent" as const : "info" as const }))} />
+      </Panel>
     </div>
-    <ObjectMetrics title={t("aim_risk_validation", "Risk model validation")} value={asObject(data.risky_val)} />
-    <ObjectMetrics title={t("aim_bias", "Aim bias")} value={asObject(data.bias)} />
+    <Panel className="panel-wide" title={t("dc_ladder", "Accuracy by bullet number")} aside={t("dc_bullet_n", "bullet # in the series")}>
+      <Columns empty={empty} items={ladder.map((r) => {
+        const shots = num(r.shots) ?? 0;
+        return { key: String(r.idx), label: String(r.idx), value: num(r.acc), text: fmtPct(num(r.acc), 0), title: `#${r.idx}: ${fmtPct(num(r.acc), 1)} · ${shots} ${t("dc_shots_n", "shots")}`, tone: r.idx === 1 ? "accent" as const : "info" as const, muted: shots < ladderMax * 0.08 };
+      })} />
+    </Panel>
+    <div className="panel-grid">
+      <Panel title={t("dc_acc_by_speed", "First-shot accuracy by speed")} aside="u/s">
+        <Meters empty={empty} max={100} items={speed.map((r) => {
+          const lo = num(r.lo) ?? 0;
+          const hi = SPEED_EDGES[SPEED_EDGES.indexOf(lo) + 1];
+          return { key: String(r.bin), label: hi == null ? `${lo}+` : `${lo}–${hi}`, value: num(r.acc), text: fmtPct(num(r.acc), 0), sub: `${r.n ?? 0} ${t("dc_shots_n", "shots")}`, tone: tier(num(r.acc), 30, 12) };
+        })} />
+      </Panel>
+      <Panel title={t("dc_stop_card", "Standing vs moving")}>
+        <StatTiles columns={2} items={[
+          standItem("stand", t("dc_wr_standing", "WR standing (<=80 u/s)"), cond.standing, t),
+          standItem("move", t("dc_wr_moving", "WR moving (>80 u/s)"), cond.moving, t),
+          { key: "risky", label: t("dc_risky_val", "The 'risky' check"), value: fmtPct(riskyAcc, 0), sub: `n=${riskyN ?? 0}`, tone: "negative" },
+          { key: "safe", label: t("dc_without", "without the flag"), value: fmtPct(safeAcc, 0), sub: `n=${safeN ?? 0}`, tone: "positive" },
+        ]} />
+      </Panel>
+    </div>
+    <Panel className="panel-wide" title={t("dc_bias_card", "The bias in one glance")} aside={`n=${bias.n ?? 0}`}>
+      <StatTiles items={[
+        { key: "dy", label: t("dc_bias_yaw", "dYaw bias (median)"), value: fmtDeg(num(bias.dy_med), 2), sub: (num(bias.dy_med) ?? 0) >= 0 ? t("dc_left", "left") : t("dc_right", "right") },
+        { key: "dp", label: t("dc_bias_pitch", "dPitch bias (median)"), value: fmtDeg(num(bias.dp_med), 2), sub: (num(bias.dp_med) ?? 0) >= 0 ? t("dc_up", "up") : t("dc_down", "down") },
+        { key: "iy", label: `${t("dc_dyaw", "dYaw")} IQR`, value: fmtDeg(num(bias.dy_iqr), 2) },
+        { key: "ip", label: `${t("dc_dpitch", "dPitch")} IQR`, value: fmtDeg(num(bias.dp_iqr), 2) },
+      ]} />
+    </Panel>
   </>;
 }
 
-function DuelsModule({ data, byBand, byType }: { data: Record<string, unknown>; byBand: DataRow[]; byType: DataRow[] }) {
+/* ------------------------------------------------------------------ duels */
+
+function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: DataRow[]; byType: DataRow[] }) {
   const { t } = useTranslations();
-  const cond = asObject(data.cond);
+  const empty = t("no_data", "No data for the selected filters.");
+  const cond = obj(data.cond);
+  const first = rows(cond.by_first);
+  const mine = first.find((r) => r.case === "me");
+  const theirs = first.find((r) => r.case === "opp");
+  const total = first.reduce((sum, r) => sum + (num(r.n) ?? 0), 0);
+  const wins = first.reduce((sum, r) => sum + (num(r.wins) ?? 0), 0);
   return <>
+    <StatTiles items={[
+      { key: "n", label: t("module_duels", "duels"), value: String(total), sub: `${wins} ${t("wins", "Wins").toLowerCase()}` },
+      { key: "wr", label: t("dc_wr_of_duels", "Duel win rate"), value: fmtPct(total ? (wins / total) * 100 : null, 0), tone: tier(total ? (wins / total) * 100 : null, 55, 45) },
+      { key: "me", label: `${t("first_shooter", "First shooter")}: ${t("first_me", "me")}`, value: fmtPct(num(mine?.wr), 0), sub: `${mine?.wins ?? 0}/${mine?.n ?? 0}`, tone: tier(num(mine?.wr), 55, 45) },
+      { key: "opp", label: `${t("first_shooter", "First shooter")}: ${t("first_opponent", "opponent")}`, value: fmtPct(num(theirs?.wr), 0), sub: `${theirs?.wins ?? 0}/${theirs?.n ?? 0}`, tone: tier(num(theirs?.wr), 55, 45) },
+      { key: "cls", label: t("dc_classified_share", "classified: {v}").replace(": {v}", ""), value: fmtPct((num(data.classified) ?? 0) * 100, 0) },
+    ]} />
+    <div className="panel-grid">
+      <Panel title={t("dc_wr_by_band", "Win rate by distance")} aside={t("dc_wr_short", "WR")}>
+        <Meters empty={empty} max={100} items={rows(cond.by_band).map((r) => ({ key: String(r.band), label: enumLabel("band", String(r.band), t), value: num(r.wr), text: fmtPct(num(r.wr), 0), sub: `${r.wins ?? 0}/${r.n ?? 0}`, tone: tier(num(r.wr), 55, 45) }))} />
+      </Panel>
+      <Panel title={t("dc_why_lose", "Why I lose duels")} aside={t("dc_share_title", "Share of lost duels, %")}>
+        <Meters empty={empty} items={lossItems(data.loss, t)} />
+      </Panel>
+    </div>
     <section className="content-section"><SectionTitle title={t("duels_distance_bands", "Duel distance bands")} /><RowsTable rows={byBand} columns={[["band", t("col_distance", "Distance")], ["duels", t("duel_count", "Duels")], ["kd", t("m_kd", "K/D")], ["hs_pct", t("headshots", "Headshots")], ["open_win_pct", t("opening_win_rate", "Opening win rate")], ["err_med", t("median_error", "Median error")], ["dur_med", t("median_duration", "Median duration")]]} /></section>
     <section className="content-section"><SectionTitle title={t("duels_types", "Duel types")} /><RowsTable rows={byType} columns={[["type", t("type", "Type")], ["duels", t("duel_count", "Duels")], ["kd", t("m_kd", "K/D")], ["hs_pct", t("headshots", "Headshots")], ["open_win_pct", t("opening_win_rate", "Opening win rate")], ["traded", t("trades", "Trades")]]} /></section>
-    <div className="two-col-blocks">
-      <DataBlock title={t("duels_loss_causes", "Lost duel causes")} value={data.loss} columns={[["cause", t("cause", "Cause")], ["n", t("duel_count", "Duels")], ["share", t("share", "Share")]]} />
-      <DataBlock title={t("duels_trade_funnel", "Trade funnel")} value={data.funnel} />
-      <DataBlock title={t("duels_first_shot_winrate", "First-shot win rate")} value={cond.by_first} columns={[["case", t("first_shooter", "First shooter")], ["n", t("duel_count", "Duels")], ["wins", t("wins", "Wins")], ["wr", t("win_rate", "Win rate")]]} />
+    <div className="panel-grid">
+      <Panel title={t("dc_trade_funnel", "Trade funnel")}><Funnel value={data.funnel} t={t} /></Panel>
+      <Panel title={t("dc_who_first", "Who fired first")} aside={t("dc_wr_of_duels", "Duel win rate")}>
+        <Meters empty={empty} max={100} items={firstItems(cond.by_first, t)} />
+      </Panel>
     </div>
   </>;
 }
 
-function UtilityModule({ data }: { data: Record<string, unknown> }) {
+/* ------------------------------------------------------------------ utility */
+
+const NADES: Array<[string, string, string]> = [["flash", "ut_kind_flash", "Flashes"], ["smoke", "ut_kind_smoke", "Smokes"], ["he", "ut_kind_he", "HE"], ["molotov", "ut_kind_molotov", "Molotovs"], ["decoy", "ut_kind_decoy", "Decoys"]];
+
+function UtilityModule({ data }: { data: DataRow }) {
   const { t } = useTranslations();
-  const util = asObject(data.util);
-  const rows = ["thrown", "flash", "smoke", "he", "molotov", "decoy", "enemies_flashed", "enemy_blind_s", "team_flashed", "flash_assists", "util_dmg", "team_util_dmg", "unused_value"]
-    .filter((key) => util[key] !== undefined).map((key) => ({ metric: key, value: util[key] }));
+  const empty = t("no_data", "No data for the selected filters.");
+  const util = obj(data.util);
+  const scores = obj(data.scores);
+  const thrown = num(util.thrown) ?? 0;
+  if (!thrown) return <div className="empty-state">{t("dc_util_none", "The match caches carry no utility data.")}</div>;
   return <>
-    <section className="content-section"><SectionTitle title={t("utility_totals", "Utility totals")} /><RowsTable rows={rows} columns={[["metric", t("metric", "Metric")], ["value", t("value", "Value")]]} /></section>
-    <div className="two-col-blocks">
-      <DataBlock title={t("utility_quality", "Utility quality")} value={data.util} />
-      <DataBlock title={t("impact_isolation", "Isolation at death")} value={data.iso} />
+    <StatTiles columns={4} items={[
+      { key: "thrown", label: t("dc_nade_count", "How many grenades thrown"), value: String(thrown), sub: `${fmtRatio(num(util.per_round), 2)} ${t("dc_per_round", "grenades per round")}` },
+      { key: "ef", label: t("enemies_flashed", "Enemies flashed"), value: String(util.enemies_flashed ?? "—"), sub: `${fmtRatio(num(util.per_flash), 2)} ${t("dc_part_per_flash", "Enemies per flash").toLowerCase()}`, tone: tier(num(util.per_flash), 0.8, 0.4) },
+      { key: "blind", label: t("dc_part_per_enemy", "Blind seconds per enemy"), value: fmtSeconds(num(util.per_enemy), 2), sub: `${fmtRatio(num(util.enemy_blind_s), 0)} s` },
+      { key: "fa", label: t("dc_assist_share", "Flash -> kill"), value: String(util.flash_assists ?? 0), sub: fmtPct(num(util.assist_share), 1) },
+      { key: "dmg", label: t("dc_util_damage", "Grenade damage"), value: String(util.util_dmg ?? 0), sub: `HE ${util.he_dmg ?? 0} · 🔥 ${util.fire_dmg ?? 0}` },
+      { key: "team", label: t("dc_part_team_flashed", "Teammates blinded"), value: String(util.team_flashed ?? 0), sub: `${fmtRatio(num(util.team_blind_s), 0)} s`, tone: (num(util.team_flashed) ?? 0) > (num(util.enemies_flashed) ?? 0) ? "negative" : null },
+      { key: "unused", label: t("dc_unused_per_death", "$ utility per death"), value: fmtMoney(num(util.unused_per_death)), sub: `${util.deaths_held ?? 0} ${t("dc_deaths_n", "deaths")}`, tone: tier(num(util.unused_per_death), 150, 300, true) },
+      { key: "q", label: t("dc_util_quality", "Utility: quality"), value: fmtRatio(num(scores.utility_quality), 0), sub: `${t("dc_util_quantity", "Utility: quantity")}: ${fmtRatio(num(scores.utility_quantity), 0)}` },
+    ]} />
+    <div className="panel-grid">
+      <Panel title={t("dc_share_of_throws", "share of throws")} aside={`${thrown} ${t("dc_thrown_n", "thrown")}`}>
+        <Meters empty={empty} items={NADES.filter(([key]) => (num(util[key]) ?? 0) > 0).map(([key, label, fallback]) => ({ key, label: t(label, fallback), value: num(util[key]), text: String(util[key]), sub: fmtPct(((num(util[key]) ?? 0) / thrown) * 100, 0), tone: "info" }))} />
+      </Panel>
+      <Panel title={t("dc_score_of", "What it is made of")} aside={`${t("dc_score_utility", "Utility")} ${fmtRatio(num(scores.utility), 0)}`}>
+        <Meters empty={empty} max={100} items={partItems(scores.utility_parts, t)} />
+      </Panel>
     </div>
+    <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} />
+      <RowsTable rows={rows(util.matches)} columns={[["date", t("date", "Date")], ["map", t("col_mmap", "Map")], ["per_round", t("dc_per_round", "grenades per round")], ["per_flash", t("dc_part_per_flash", "Enemies per flash")], ["enemy_blind_s", t("dc_part_per_enemy", "Blind seconds per enemy")], ["team_flashed", t("dc_part_team_flashed", "Teammates blinded")], ["unused_per_death", t("dc_unused_per_death", "$ utility per death")]]} />
+    </section>
   </>;
 }
 
-function ImpactModule({ data }: { data: Record<string, unknown> }) {
+/* ------------------------------------------------------------------ impact */
+
+function ImpactModule({ data }: { data: DataRow }) {
   const { t } = useTranslations();
+  const empty = t("no_data", "No data for the selected filters.");
+  const scores = obj(data.scores);
+  const kast = obj(data.kast);
+  const iso = obj(data.iso);
+  const timing = obj(data.timing);
+  const rounds = num(kast.rounds) ?? 0;
+  const role = typeof data.role === "string" ? data.role : null;
+  const bins = Array.isArray(timing.bins) ? (timing.bins as number[]) : [];
   return <>
-    <ObjectMetrics title={t("impact_scores", "Composite scores")} value={asObject(data.scores)} />
-    <div className="two-col-blocks">
-      <DataBlock title={t("impact_kast", "KAST components")} value={data.kast} />
-      <DataBlock title={t("impact_trade_funnel", "Trade funnel")} value={data.funnel} />
-      <DataBlock title={t("impact_isolation", "Isolation at death")} value={data.iso} />
-      <DataBlock title={t("impact_timing", "Event timing")} value={data.timing} />
+    <div className="panel-grid panel-grid-3">
+      {([["aim", "dc_score_aim", "Aim"], ["utility", "dc_score_utility", "Utility"], ["impact", "dc_score_impact", "Impact"]] as const).map(([key, label, fallback]) =>
+        <Panel key={key} title={t(label, fallback)} aside={<b className="panel-score">{fmtRatio(num(scores[key]), 0)}</b>}>
+          <Meters empty={empty} max={100} items={partItems(scores[`${key}_parts`], t)} />
+        </Panel>)}
+    </div>
+    <div className="panel-grid">
+      <Panel title={t("impact_kast", "KAST components")} aside={`${rounds} ${t("dc_rounds_n", "rounds")}`}>
+        <Meters empty={empty} max={rounds || 1} items={(["k", "a", "s", "t"] as const).map((key) => ({ key, label: t(`dc_kast_${key}`, key.toUpperCase()), value: num(kast[key]), text: String(kast[key] ?? 0), sub: rounds ? fmtPct(((num(kast[key]) ?? 0) / rounds) * 100, 0) : undefined, tone: "accent" as const }))} />
+      </Panel>
+      <Panel title={t("dc_trade_funnel", "Trade funnel")}><Funnel value={data.funnel} t={t} /></Panel>
+    </div>
+    <Panel className="panel-wide" title={t("dc_isolation", "Isolation at death")} aside={`n=${iso.n ?? 0}`}>
+      <StatTiles items={[
+        { key: "med", label: t("median_distance", "Median distance to a teammate"), value: `${fmtRatio(num(iso.med), 0)} u`, sub: `~${fmtRatio((num(iso.med) ?? 0) / 52.5, 0)} m` },
+        { key: "zone", label: t("dc_fn_in_zone", "In trade zone"), value: fmtPct(num(iso.in_zone_pct), 0), sub: `${iso.in_zone ?? 0}/${iso.n ?? 0}` },
+        { key: "tz", label: `${t("dc_fn_avenged", "Avenged")} · ${t("dc_fn_in_zone", "In trade zone").toLowerCase()}`, value: fmtPct(num(iso.traded_in_zone), 0), tone: "positive" },
+        { key: "ta", label: `${t("dc_fn_avenged", "Avenged")} · solo`, value: fmtPct(num(iso.traded_alone), 0), tone: "negative" },
+        { key: "near", label: `${t("opening_win_rate", "Opening win rate")} · near`, value: fmtPct(num(iso.open_wr_near), 0) },
+        { key: "far", label: `${t("opening_win_rate", "Opening win rate")} · solo`, value: fmtPct(num(iso.open_wr_far), 0) },
+      ]} />
+    </Panel>
+    <div className="panel-grid">
+      <Panel title={t("dc_timing", "When I kill and die")} aside={t("dc_after_bomb", "Deaths after the bomb plant: {v:.0f}% (n={n}).").replace("{v:.0f}", fmtRatio(num(timing.after_bomb_pct), 0)).replace("{n}", String(timing.deaths_n ?? 0))}>
+        {bins.length > 1
+          ? <Mirror up={(timing.kills as number[]) ?? []} down={(timing.deaths as number[]) ?? []} labels={bins.slice(0, -1).map((b) => `${b}s`)} upName={t("col_kills", "Kills")} downName={t("col_deaths", "Deaths")} />
+          : <div className="panel-empty">{empty}</div>}
+      </Panel>
+      {role && <Panel title={t("dc_role", "Role (auto)")}>
+        <div className="role-card"><strong>{t(`dc_role_${role}`, role)}</strong><p>{t(`dc_role_${role}_why`, "")}</p></div>
+      </Panel>}
     </div>
   </>;
 }
 
-function MapsModule({ rows }: { rows: DataRow[] }) {
+/* ------------------------------------------------------------------ maps */
+
+function MapsModule({ rows: mapRows }: { rows: DataRow[] }) {
   const { t } = useTranslations();
-  return <section className="content-section"><SectionTitle title={t("maps_performance", "Map performance")} /><RowsTable rows={rows} columns={[["map", t("col_mmap", "Map")], ["n", t("module_matches", "Matches")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["hs_pct", t("headshots", "Headshots")], ["accuracy", t("m_acc", "Accuracy")], ["open_win_pct", t("opening_win_rate", "Opening win rate")], ["win_rate", t("win_rate", "Win rate")], ["rating", t("col_rating", "Rating")], ["kast", t("col_kast", "KAST")]]} /></section>;
+  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.rating) ?? 0) - (num(a.rating) ?? 0));
+  return <>
+    <div className="map-cards">{best.map((r) => <article key={String(r.map)} className="map-card">
+      <header><strong>{prettyMap(r.map)}</strong><span>{r.n as number} {t("module_matches", "matches")}</span></header>
+      <div className="map-card-main"><b className={`tone-${tier(num(r.rating), 1.1, 0.9) ?? "muted"}`}>{fmtRatio(num(r.rating), 2)}</b><small>{t("col_rating", "Rating")}</small></div>
+      <dl>
+        <div><dt>{t("win_rate", "Win rate")}</dt><dd className={`tone-${tier(num(r.win_rate), 55, 45) ?? "muted"}`}>{fmtPct(num(r.win_rate), 0)}</dd></div>
+        <div><dt>{t("m_kd", "K/D")}</dt><dd>{fmtRatio(num(r.kd), 2)}</dd></div>
+        <div><dt>ADR</dt><dd>{fmtRatio(num(r.adr), 0)}</dd></div>
+        <div><dt>CT / T</dt><dd>{fmtPct(num(r.ct_round_win), 0)} / {fmtPct(num(r.t_round_win), 0)}</dd></div>
+      </dl>
+    </article>)}</div>
+    <section className="content-section"><SectionTitle title={t("maps_performance", "Map performance")} /><RowsTable rows={mapRows} columns={[["map", t("col_mmap", "Map")], ["n", t("module_matches", "Matches")], ["rating", t("col_rating", "Rating")], ["win_rate", t("win_rate", "Win rate")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["kast", t("col_kast", "KAST")], ["hs_pct", t("headshots", "Headshots")], ["accuracy", t("m_acc", "Accuracy")], ["open_win_pct", t("opening_win_rate", "Opening win rate")]]} /></section>
+  </>;
 }
+
+/* ------------------------------------------------------------------ progress */
 
 function ProgressModule({ trends, matches, more }: { trends: Record<string, DataRow[]>; matches: DataRow[]; more: Record<string, unknown> }) {
   const { t } = useTranslations();
+  const empty = t("no_data", "No data for the selected filters.");
+  const form = obj(more.form);
+  const last = rows(form.last);
+  const [streakKind, streakLen] = Array.isArray(form.streak) ? form.streak as [string, number] : [null, 0];
+  const multi = obj(more.multikills);
+  const mk = obj(multi.k);
+  const mRounds = num(multi.rounds) ?? 0;
+  const records = rows(more.records);
+  const resultLabels = { win: t("form_w", "W"), loss: t("form_l", "L"), tie: t("form_d", "D") };
   return <>
-    <TrendSection trends={trends} metrics={["rating", "kd", "adr", "kast", "win_rate"]} />
-    <div className="two-col-blocks">
-      <DataBlock title={t("progress_records", "Records")} value={more.records} />
-      <DataBlock title={t("progress_form", "Form")} value={more.form} />
-      <DataBlock title={t("progress_multikills", "Multikills")} value={more.multikills} />
-      <DataBlock title={t("progress_clutches", "Clutches")} value={more.clutches} />
+    <div className="panel-grid">
+      <Panel title={t("dash_form", "Form")} aside={`${form.w ?? 0}–${form.l ?? 0}${form.t ? `–${form.t}` : ""}`}>
+        <FormStrip labels={resultLabels} games={last.map((g, i) => ({ key: String(g.demo_id ?? i), result: typeof g.result === "string" ? g.result : null, title: `${prettyMap(g.map)} ${Array.isArray(g.score) ? g.score.join(":") : ""}`, href: g.demo_id ? `/match/${encodeURIComponent(String(g.demo_id))}/overview` : undefined }))} />
+        <StatTiles columns={2} items={[
+          { key: "streak", label: t("form_streak", "Current streak"), value: `${streakLen ?? 0} ${streakKind === "win" ? resultLabels.win : streakKind === "loss" ? resultLabels.loss : ""}`, tone: streakKind === "win" ? "positive" : streakKind === "loss" ? "negative" : null },
+          { key: "best", label: t("dash_rec_win_streak", "Longest win streak"), value: String(form.best_streak ?? 0), tone: "accent" },
+        ]} />
+      </Panel>
+      <Panel title={t("dash_records", "Personal bests")}>
+        <StatTiles columns={2} items={records.map((r): StatItem => ({ key: String(r.id), label: t(`dash_rec_${r.id}`, String(r.id)), value: r.id === "win_streak" ? String(r.value) : fmtMetric(String(r.id), num(r.value) ?? NaN), sub: r.map ? prettyMap(r.map) : undefined }))} />
+      </Panel>
     </div>
-    <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} /><RowsTable rows={matches} columns={[["played_at", t("date", "Date")], ["map", t("col_mmap", "Map")], ["result", t("col_result", "Result")], ["score", t("score", "Score")], ["rounds", t("module_rounds", "Rounds")], ["kills", t("col_kills", "Kills")], ["deaths", t("col_deaths", "Deaths")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["rating", t("col_rating", "Rating")]]} /></section>
+    <TrendSection trends={trends} metrics={["rating", "kd", "adr", "kast", "win_rate"]} />
+    <div className="panel-grid">
+      <Panel title={t("progress_multikills", "Multikills")} aside={`${mRounds} ${t("dc_rounds_n", "rounds")}`}>
+        <Columns empty={empty} height={150} items={["1", "2", "3", "4", "5"].map((k) => ({ key: k, label: `${k}K`, value: num(mk[k]), text: String(mk[k] ?? 0), title: mRounds ? fmtPct(((num(mk[k]) ?? 0) / mRounds) * 100, 1) : undefined, tone: Number(k) >= 3 ? "accent" as const : "info" as const }))} />
+      </Panel>
+      <Panel title={t("progress_clutches", "Clutches")}>
+        <Meters empty={empty} max={100} items={rows(more.clutches).map((r) => ({ key: String(r.x), label: `1v${r.x}`, value: num(r.pct), text: fmtPct(num(r.pct), 0), sub: `${r.won ?? 0}/${r.att ?? 0}`, tone: (num(r.won) ?? 0) > 0 ? "positive" as const : "muted" as const }))} />
+      </Panel>
+    </div>
+    <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} /><RowsTable rows={matches} columns={[["played_at", t("date", "Date")], ["map", t("col_mmap", "Map")], ["result", t("col_result", "Result")], ["score", t("score", "Score")], ["kills", t("col_kills", "Kills")], ["deaths", t("col_deaths", "Deaths")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["hs_pct", t("headshots", "Headshots")]]} /></section>
   </>;
 }
+
+/* ------------------------------------------------------------------ shared */
 
 function TrendSection({ trends, metrics }: { trends: Record<string, DataRow[]>; metrics: string[] }) {
   return <section className="trend-grid">{metrics.map((metric) => <TrendCard key={metric} metric={metric} rows={trends[metric] ?? []} />)}</section>;
 }
 
-function TrendCard({ metric, rows }: { metric: string; rows: DataRow[] }) {
+function TrendCard({ metric, rows: points0 }: { metric: string; rows: DataRow[] }) {
   const { t } = useTranslations();
-  const points = rows.map((row) => ({ value: finite(row.value), roll: finite(row.roll), label: typeof row.played_at === "string" ? row.played_at.slice(0, 10) : undefined }));
+  const points = points0.map((row) => ({ value: finite(row.value), roll: finite(row.roll), label: typeof row.played_at === "string" ? row.played_at.slice(0, 10) : undefined }));
   const last = points.findLast((p) => p.value != null)?.value;
   const format = (v: number) => fmtMetric(metric, v);
   return <article className="trend-card">
@@ -165,25 +344,41 @@ function TrendCard({ metric, rows }: { metric: string; rows: DataRow[] }) {
     {points.filter((p) => p.value != null).length > 1
       ? <TrendChart points={points} format={format} valueName={t("trend_value", "Match")} rollName={t("trend_roll", "Rolling mean")} />
       : <div className="trend-empty">{t("dash_no_samples", "Not enough samples")}</div>}
-    <small>{rows.length} {t("module_matches", "matches")}</small>
+    <small>{points0.length} {t("module_matches", "matches")}</small>
   </article>;
 }
 
-function DataBlock({ title, value, columns }: { title: string; value: unknown; columns?: Array<[string, string]> }) {
-  if (Array.isArray(value)) return <section className="content-section"><SectionTitle title={title} /><RowsTable rows={asRows(value)} columns={columns} /></section>;
-  return <ObjectMetrics title={title} value={asObject(value)} />;
+function Funnel({ value, t }: { value: unknown; t: Translate }) {
+  const f = obj(value);
+  const base = num(f.base) ?? 0;
+  if (!base) return <div className="panel-empty">{t("no_data", "No data for the selected filters.")}</div>;
+  const steps: MeterItem[] = [
+    { key: "base", label: t("dc_fn_deaths", "Deaths"), value: base, text: String(base), sub: "100%", tone: "muted" },
+    { key: "zone", label: t("dc_fn_in_zone", "In trade zone"), value: num(f.in_zone), text: String(f.in_zone ?? 0), sub: fmtPct(((num(f.in_zone) ?? 0) / base) * 100, 0), tone: "info" },
+    { key: "avenged", label: t("dc_fn_avenged", "Avenged"), value: num(f.avenged), text: String(f.avenged ?? 0), sub: fmtPct(((num(f.avenged) ?? 0) / base) * 100, 0), tone: "positive" },
+  ];
+  return <Meters items={steps} max={base} empty="" />;
 }
 
-function ObjectMetrics({ title, value }: { title: string; value: DataRow }) {
-  const { t } = useTranslations();
-  const entries = Object.entries(value).filter(([, item]) => item == null || ["string", "number", "boolean"].includes(typeof item));
-  return <section className="content-section"><SectionTitle title={title} />
-    {entries.length
-      ? <div className="object-metrics">{entries.slice(0, 16).map(([key, item]) => <div key={key}><span>{metricLabel(key, t)}</span><strong>{formatCell(key, item, t)}</strong></div>)}</div>
-      : <div className="empty-state">{t("no_data", "No data for the selected filters.")}</div>}
-  </section>;
+function firstItems(value: unknown, t: Translate): MeterItem[] {
+  return rows(value).map((r) => ({ key: String(r.case), label: enumLabel("case", String(r.case), t), value: num(r.wr), text: fmtPct(num(r.wr), 0), sub: `${r.wins ?? 0}/${r.n ?? 0}`, tone: tier(num(r.wr), 55, 45) }));
+}
+
+function lossItems(value: unknown, t: Translate): MeterItem[] {
+  return rows(value).sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0)).map((r, i) => ({ key: String(r.cause), label: enumLabel("cause", String(r.cause), t), value: num(r.share), text: fmtPct(num(r.share), 0), sub: `n=${r.n ?? 0}`, tone: i === 0 ? "negative" as const : "muted" as const }));
+}
+
+function partItems(value: unknown, t: Translate): MeterItem[] {
+  return rows(value).map((r) => ({ key: String(r.part), label: t(`dc_part_${r.part}`, String(r.part)), value: num(r.value), text: fmtRatio(num(r.value), 0), sub: `×${fmtRatio(num(r.weight), 2)}`, tone: tier(num(r.value), 65, 40) }));
+}
+
+function standItem(key: string, label: string, value: unknown, t: Translate): StatItem {
+  const [n, wins, wr] = Array.isArray(value) ? value as number[] : [];
+  return { key, label, value: fmtPct(wr ?? null, 0), sub: `${wins ?? 0}/${n ?? 0} ${t("module_duels", "duels")}`, tone: tier(wr, 55, 45) };
 }
 
 function SectionTitle({ title }: { title: string }) { return <div className="section-heading"><h2>{title}</h2></div>; }
-function asObject(value: unknown): DataRow { return value && typeof value === "object" && !Array.isArray(value) ? value as DataRow : {}; }
-function asRows(value: unknown): DataRow[] { return Array.isArray(value) ? value.filter((row): row is DataRow => Boolean(row) && typeof row === "object" && !Array.isArray(row)) : []; }
+function obj(value: unknown): DataRow { return value && typeof value === "object" && !Array.isArray(value) ? value as DataRow : {}; }
+function rows(value: unknown): DataRow[] { return Array.isArray(value) ? value.filter((row): row is DataRow => Boolean(row) && typeof row === "object" && !Array.isArray(row)) : []; }
+function num(value: unknown): number | null { return finite(value); }
+function pair(value: unknown): [number | null, number | null] { return Array.isArray(value) ? [finite(value[0]), finite(value[1])] : [null, null]; }

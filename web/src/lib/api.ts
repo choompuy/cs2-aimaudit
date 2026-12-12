@@ -15,6 +15,7 @@ export interface LibraryMatch {
   demo_state: string;
   missing: boolean;
   has_stats: boolean;
+  line?: { kills: number | null; deaths: number | null; assists: number | null; kd: number | null; adr: number | null; hs_pct: number | null; kast: number | null } | null;
 }
 
 export interface LibraryResponse {
