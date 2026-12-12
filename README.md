@@ -4,7 +4,7 @@
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
-![UI](https://img.shields.io/badge/UI-Streamlit-FF4B4B)
+![UI](https://img.shields.io/badge/UI-React%20%2B%20FastAPI-61DAFB)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local-green)
 
 English · [Русский](README_RU.md)
@@ -40,7 +40,8 @@ Double-click `start.bat`. It prints what it is doing and pauses on any error:
 1. checks for Python 3.13 (it also finds it through the `py` launcher),
 2. creates `.venv` and installs the packages (the first run takes 1–3 min),
 3. downloads the radar images for the Map page and the weapon / status icons, once (about 3 MB together, see [below](#radar-images-for-the-map-page) and [Weapon and status icons](#weapon-and-status-icons)),
-4. starts the app and opens a browser tab.
+4. builds the web client (needs Node.js 24 LTS),
+5. starts the local server and opens a browser tab.
 
 Or manually, in a terminal in the project folder:
 
@@ -52,10 +53,12 @@ python -m venv .venv
 pip install -r requirements.txt
 python tools\fetch_radars.py
 python tools\fetch_icons.py
-streamlit run app.py
+npm ci --prefix web
+npm run build --prefix web
+python -m server --open
 ```
 
-Requires Windows and Python 3.13 (the exact version CI tests, matching the pinned dependencies in `requirements.txt`) and a CS2 match demo (`.dem`).
+Requires Windows, Python 3.13 (the exact version CI tests, matching the pinned dependencies in `requirements.txt`), Node.js 24 LTS to build the interface, and a CS2 match demo (`.dem`). The app runs entirely on `127.0.0.1`; the desktop build needs neither Python nor Node.js.
 
 ### Where to get a demo
 
@@ -90,7 +93,7 @@ There is one way into a match: the **Matches** list. **Add match** opens the fil
 - **Add match** adds the demo **by its path**: nothing is copied, the file stays where it is, no duplicate. If it is moved, renamed or its drive is not connected, the app says so and offers **Locate the file…** or **Remove from list**. Removing a linked demo only removes the list entry and its cache, never your file.
 - Compressed demos (`.bz2`, `.gz`, `.zst`, `.zip`) are unpacked into the cache automatically.
 
-**Everything the app stores lives in one folder next to `start.bat`, and `start.bat` keeps Python, pip and Streamlit from writing anywhere else:**
+**Everything the app stores lives in one folder next to `start.bat`, and `start.bat` keeps Python, pip and npm from writing anywhere else:**
 
 ```
 data/
@@ -100,9 +103,10 @@ data/
     matchstats/ per-match summaries (K/D, HS%, ...) for the Matches table
     unpacked/   demos unpacked from .bz2 / .gz / .zst / .zip
     pip/        pip's download cache
+    npm/        npm's download cache (building the web client)
     pycache/    compiled .pyc files
     tmp/        the temp folder (TEMP / TMP point here)
-  home/         Streamlit's own ~/.streamlit (USERPROFILE points here)
+  home/         the user profile folder for the tools (USERPROFILE points here)
   radars/       radar images (downloaded by start.bat)
   icons/        weapon / status icons (downloaded by start.bat)
   tools/        the Steam helper (boiler-writter, installed from the Matches tab)
@@ -140,7 +144,7 @@ All parsing and analysis happen inside the app on your machine, and the app itse
 - the one-time radar and icon downloads of `start.bat` / `tools\fetch_radars.py` / `tools\fetch_icons.py` (switch them off with `AIMAUDIT_NO_RADARS=1` / `AIMAUDIT_NO_ICONS=1`);
 - the **Matches** tab, and only on a button press: `replay*.valve.net` (Valve demo files) and `github.com` (only while installing the Steam helper, after a SHA-256 check). Set `AIMAUDIT_OFFLINE=1` to disable all of it.
 
-No telemetry is collected and your demos are not uploaded anywhere; the match import needs no accounts, keys or passwords. The bundled `.streamlit/config.toml` also disables Streamlit's own anonymous usage statistics (`gatherUsageStats = false`) — if you copy or replace that file, keep the setting.
+No telemetry is collected and your demos are not uploaded anywhere; the match import needs no accounts, keys or passwords.
 
 ## Reading the numbers
 
@@ -165,14 +169,18 @@ The in-app **Guide** tab explains the risk model and the limitations: sensitivit
 pip install -r requirements-dev.txt
 npm ci --prefix tests/js         # once, needs Node; without it the JS tests are skipped
 pytest                           # no .dem file and no network needed
-pytest --full                    # what CI runs: every page and locale
+npm ci --prefix web
+npm run typecheck --prefix web
+npm test --prefix web
+npm run dev --prefix web         # Vite with /api proxied to python -m server (port 8765)
 ```
 
 - `core/` — parsing and all metrics (demoparser2), no UI code.
 - `sources/` — match import from Steam: the provider, the HTTP
   transport, the protobuf reader and the inbox (also no UI code).
-- `app.py` — Streamlit entry point (dispatcher); the pages live in `views/`,
-  the shell in `shell.py`, the filter panel in `filters_ui.py`.
+- `server/` — the local FastAPI service: API routes, caches, background jobs
+  and the JSON read models the client draws.
+- `web/` — the React + TypeScript client (Vite, Recharts, the 2D replay canvas).
 - `ui/tables.toml` — the table schema: formats, sorting, grading and bars
   for every grid, described as data.
 - `i18n.py` + `i18n/en.toml` / `i18n/ru.toml` — UI strings, one flat file
@@ -190,6 +198,6 @@ CS2-AimAudit is an independent open-source project. It is not affiliated with, e
 ## License
 
 [MIT](LICENSE)
-## React desktop client (migration preview)
+## Desktop app
 
-The Windows desktop build and its WebView2 prerequisite are documented in [desktop/README.md](desktop/README.md). Build it with `tools/build_desktop.ps1` or run the manual **Windows desktop build** GitHub Actions workflow. The existing Streamlit launcher remains available during the migration.
+The Windows desktop build (one `.exe` in a WebView2 window) and its prerequisite are documented in [desktop/README.md](desktop/README.md). Build it with `tools/build_desktop.ps1` or run the manual **Windows desktop build** GitHub Actions workflow.

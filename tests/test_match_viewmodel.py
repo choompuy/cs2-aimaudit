@@ -14,15 +14,30 @@ def test_match_bundle_is_json_safe_and_has_all_match_tabs(demo):
     assert set(bundle["tabs"]) == {
         "overview", "shooting", "duels", "utility", "map", "replay",
     }
-    assert bundle["tabs"]["overview"]["players"]
-    assert bundle["tabs"]["shooting"]["shots"] >= 0
-    assert isinstance(bundle["tabs"]["duels"]["rows"], list)
-    assert bundle["tabs"]["replay"]["rounds"]
-    assert bundle["tabs"]["utility"]["known"] is True
-    if bundle["tabs"]["utility"]["players"]:
-        assert "player" in bundle["tabs"]["utility"]["players"][0]
-    if bundle["tabs"]["duels"]["rows"]:
-        assert "opponent_name" in bundle["tabs"]["duels"]["rows"][0]
+    tabs = bundle["tabs"]
+    assert tabs["shooting"]["shots"] >= 0
+    assert tabs["replay"]["rounds"]
+    assert tabs["utility"]["known"] is True
+    overview = tabs["overview"]["table"]
+    assert overview["rows"] and overview["tint"] is True
+    assert {p["team"] for p in overview["parts"]} <= {"T", "CT", "?"}
+    assert sum(len(p["rows"]) for p in overview["parts"]) == len(overview["rows"])
+    assert any(not c["bs"] for c in overview["cols"]), "overview has an All-columns tail"
+    duels = tabs["duels"]["table"]
+    if duels:
+        key = duels["rows"][0]["k"]
+        assert set(tabs["duels"]["replay"][key]) == {"round", "tick", "victim"}
+    utility = tabs["utility"]["table"]
+    assert utility and all("kinds" in p for p in utility["parts"])
+
+
+def test_match_bundle_tables_follow_the_language(demo):
+    from fakes import S1
+
+    en = build_match_bundle(demo, demo_id="fx-en", player=S1, lang="en")
+    ru = build_match_bundle(demo, demo_id="fx-ru", player=S1, lang="ru")
+    label = lambda b: [c["l"] for c in b["tabs"]["overview"]["table"]["cols"]]  # noqa: E731
+    assert label(en) != label(ru)
 
 
 def test_match_bundle_respects_round_side_and_result_filters(demo):
@@ -69,12 +84,11 @@ def test_map_projection_normalizes_world_coordinates_without_radar(monkeypatch):
 
 def test_map_projection_uses_calibrated_radar_and_lower_levels(monkeypatch):
     import pandas as pd
-    import mapview
     import server.viewmodels.match as match_vm
 
     radar = {"size": 1024, "pos_x": 0.0, "pos_y": 100.0, "scale": 1.0, "png": "radar.png", "lower": (0.0, 40.0)}
     monkeypatch.setattr(match_vm.core, "load_radar", lambda _name: radar)
-    monkeypatch.setattr(mapview, "radar_uri", lambda _path: "data:image/png;base64,abc")
+    monkeypatch.setattr(match_vm.radar_image, "radar_uri", lambda _path: "data:image/png;base64,abc")
     points = pd.DataFrame({
         "my_x": [100.0], "my_y": [50.0], "my_z": [10.0],
         "opp_x": [200.0], "opp_y": [40.0], "opp_z": [80.0],

@@ -4,7 +4,7 @@
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
-![UI](https://img.shields.io/badge/UI-Streamlit-FF4B4B)
+![UI](https://img.shields.io/badge/UI-React%20%2B%20FastAPI-61DAFB)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local-green)
 
 Русский · [English](README.md)
@@ -40,7 +40,8 @@ CS2-AimAudit работает **только на Windows** (Windows 10/11): л�
 1. проверяет Python 3.13 (находит его и через лаунчер `py`),
 2. создаёт `.venv` и ставит пакеты (первый запуск занимает 1–3 мин),
 3. один раз скачивает радары для страницы «Карта» и иконки оружия и событий (вместе около 3 МБ, см. [ниже](#радары-для-страницы-карта) и [Иконки оружия и событий](#иконки-оружия-и-событий)),
-4. запускает приложение и открывает вкладку браузера.
+4. собирает веб-интерфейс (нужен Node.js 24 LTS),
+5. запускает локальный сервер и открывает вкладку браузера.
 
 Или вручную, в терминале в папке проекта:
 
@@ -52,10 +53,12 @@ python -m venv .venv
 pip install -r requirements.txt
 python tools\fetch_radars.py
 python tools\fetch_icons.py
-streamlit run app.py
+npm ci --prefix web
+npm run build --prefix web
+python -m server --open
 ```
 
-Нужны Windows и Python 3.13 (ровно та версия, на которой гоняется CI — в пару к запинованным зависимостям из `requirements.txt`) и демка матча CS2 (`.dem`).
+Нужны Windows, Python 3.13 (ровно та версия, на которой гоняется CI — в пару к запинованным зависимостям из `requirements.txt`), Node.js 24 LTS для сборки интерфейса и демка матча CS2 (`.dem`). Приложение работает целиком на `127.0.0.1`; десктопной сборке не нужны ни Python, ни Node.js.
 
 ### Где взять демку
 
@@ -90,7 +93,7 @@ Valve отдаёт последние матчи только через зап�
 - **«Добавить матч»** добавляет демку **по пути**: ничего не копируется, файл остаётся на месте, дублей нет. Если файл переместили, переименовали или не подключён диск, приложение так и скажет и предложит **«Указать файл…»** или **«Убрать из списка»**. Удаление ссылочной демки убирает только запись из списка и её кэш, но не ваш файл.
 - Сжатые демки (`.bz2`, `.gz`, `.zst`, `.zip`) сами распаковываются в кэш.
 
-**Всё, что хранит приложение, лежит в одной папке рядом с `start.bat`, а `start.bat` не даёт Python, pip и Streamlit писать куда-то ещё:**
+**Всё, что хранит приложение, лежит в одной папке рядом с `start.bat`, а `start.bat` не даёт Python, pip и npm писать куда-то ещё:**
 
 ```
 data/
@@ -100,9 +103,10 @@ data/
     matchstats/ итоги по матчам (K/D, HS%, ...) для таблицы «Матчи»
     unpacked/   демки, распакованные из .bz2 / .gz / .zst / .zip
     pip/        кэш загрузок pip
+    npm/        кэш загрузок npm (сборка веб-интерфейса)
     pycache/    скомпилированные .pyc
     tmp/        временная папка (TEMP / TMP указывают сюда)
-  home/         собственная ~/.streamlit у Streamlit (USERPROFILE указывает сюда)
+  home/         папка профиля для инструментов (USERPROFILE указывает сюда)
   radars/       радары (скачивает start.bat)
   icons/        иконки оружия и событий (скачивает start.bat)
   tools/        помощник Steam (boiler-writter, ставится в «Настройках»)
@@ -140,7 +144,7 @@ data/
 - разовая загрузка радаров и иконок в `start.bat` / `tools\fetch_radars.py` / `tools\fetch_icons.py` (отключается через `AIMAUDIT_NO_RADARS=1` / `AIMAUDIT_NO_ICONS=1`);
 - вкладка **«Матчи»** и только по кнопке: `replay*.valve.net` (демки Valve) и `github.com` (только при установке помощника Steam, после проверки SHA-256). Полностью запретить — `AIMAUDIT_OFFLINE=1`.
 
-Телеметрия не собирается, демки никуда не отправляются; для импорта матчей не нужны ни аккаунты, ни ключи, ни пароли. Входящий в репозиторий `.streamlit/config.toml` дополнительно отключает анонимную статистику использования самого Streamlit (`gatherUsageStats = false`) — если заменяешь этот файл, сохрани настройку.
+Телеметрия не собирается, демки никуда не отправляются; для импорта матчей не нужны ни аккаунты, ни ключи, ни пароли.
 
 ## Как читать цифры
 
@@ -165,14 +169,18 @@ data/
 pip install -r requirements-dev.txt
 npm ci --prefix tests/js         # один раз, нужен Node; без него JS-тесты пропускаются
 pytest                           # .dem и сеть не нужны
-pytest --full                    # то, что запускает CI: все страницы и языки
+npm ci --prefix web
+npm run typecheck --prefix web
+npm test --prefix web
+npm run dev --prefix web         # Vite, /api проксируется на python -m server (порт 8765)
 ```
 
 - `core/` — парсинг и все метрики (demoparser2), без UI.
 - `sources/` — импорт матчей из Steam: провайдер, HTTP-транспорт,
   protobuf-ридер и «папка входящих» (тоже без UI).
-- `app.py` — входная точка Streamlit (диспетчер); страницы лежат в `views/`,
-  оболочка в `shell.py`, панель фильтров в `filters_ui.py`.
+- `server/` — локальный сервис FastAPI: API, кэши, фоновые задачи и
+  JSON-модели, которые рисует клиент.
+- `web/` — клиент на React + TypeScript (Vite, Recharts, канвас 2D-повтора).
 - `ui/tables.toml` — схема таблиц: форматы, сортировка, раскраска и полосы
   всех гридов описаны данными.
 - `i18n.py` + `i18n/en.toml` / `i18n/ru.toml` — строки интерфейса, по
@@ -182,6 +190,10 @@ pytest --full                    # то, что запускает CI: все с
 - `docs/DEMOPARSER_NOTES.md` — конспект по API demoparser2.
 
 Pull request'ы приветствуются. Особенно ценны баг-репорты, где указан матч и неправильная цифра.
+
+## Десктопное приложение
+
+Сборка для Windows (один `.exe` в окне WebView2) и её требования описаны в [desktop/README.md](desktop/README.md). Собрать: `tools/build_desktop.ps1` или вручную запустить workflow **Windows desktop build** в GitHub Actions.
 
 ## Имя и торговые марки
 

@@ -62,9 +62,9 @@ class JobManager:
     def _run(job: Job, work: Callable) -> None:
         job.update(status="running", message="Starting", progress=0.0)
 
-        def progress(done: int, total: int | None = None) -> None:
+        def progress(done: int, total: int | None = None, unit: str = "bytes") -> None:
             fraction = min(0.99, done / total) if total and total > 0 else job.progress
-            job.update(progress=fraction, message=(f"{done:,} / {total:,} bytes" if total else f"{done:,} bytes"))
+            job.update(progress=fraction, message=(f"{done:,} / {total:,} {unit}" if total else f"{done:,} {unit}"))
 
         try:
             result = work(progress, job.cancel_event.is_set)

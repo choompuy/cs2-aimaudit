@@ -1,5 +1,7 @@
 """Contract tests for the first FastAPI migration slice."""
 
+import time
+
 from fastapi.testclient import TestClient
 
 from server.app import create_app
@@ -161,7 +163,6 @@ def test_match_bundle_reports_unparsable_demo_as_422(monkeypatch):
 
 def test_match_bundle_endpoint_uses_demo_cache(monkeypatch):
     from concurrent.futures import Future
-    from types import SimpleNamespace
     import server.api.matches as match_api
 
     demo = object()
@@ -419,3 +420,32 @@ def test_fastapi_serves_built_react_spa_and_assets(tmp_path, monkeypatch):
     assert deep_link.status_code == 200 and "AimAudit" in deep_link.text
     assert asset.status_code == 200 and "aimaudit" in asset.text
     assert api_missing.status_code == 404
+
+
+def test_stats_queue_runs_once_and_skips_failed_demos():
+    """The Dashboard recompute: one job at a time; ids that gave no summary are not retried."""
+    from server.services.dashstats import StatsQueue
+    from server.services.jobs import JobManager
+
+    seen: list[str] = []
+
+    def analyze(demo_id, player):
+        seen.append(demo_id)
+        if demo_id == "bad":
+            raise ValueError("broken demo")
+        return "noplayer" if demo_id == "other" else "ok"
+
+    jobs = JobManager(workers=1)
+    queue = StatsQueue(analyze)
+    job_id = queue.start(jobs, ["a", "bad", "other"], "me")
+    deadline = time.monotonic() + 5
+    while jobs.get(job_id)["status"] in {"queued", "running"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+    job = jobs.get(job_id)
+    assert job["status"] == "succeeded"
+    assert job["result"] == {"ok": 1, "noplayer": 1, "skip": 0, "error": 1}
+    assert seen == ["a", "bad", "other"]
+
+    assert queue.start(jobs, ["bad", "other"], "me") is None  # both remembered
+    assert queue.start(jobs, ["bad"], "someone-else") is not None  # per player
+    jobs.close(wait=True)

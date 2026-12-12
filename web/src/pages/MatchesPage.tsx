@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type LibraryResponse } from "../lib/api";
+import { api, type LibraryMatch, type LibraryResponse } from "../lib/api";
+import { DataTable, simplePayload } from "../components/DataTable";
+import type { Translate } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
 import { JobProgress, type JobData } from "../components/JobProgress";
 import { useTranslations } from "../lib/i18n";
@@ -41,6 +43,8 @@ export function MatchesPage() {
     client.invalidateQueries({ queryKey: ["import-status"] });
   }, [client]);
   const helperReady = importStatus.data?.helper_installed ?? false;
+  const navigate = useNavigate();
+  const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data]);
 
   return <>
     <PageHeader title={t("nav_matches", "Matches")} description={t("steam_matches_history", "Steam match history and local demo library")} trailing={
@@ -66,26 +70,42 @@ export function MatchesPage() {
     </section>
     {library.isLoading && <div className="state-panel">{t("loading_library", "Loading library…")}</div>}
     {library.error && <div className="state-panel state-error">{library.error.message}</div>}
-    {library.data && <section className="table-wrap">
+    {library.data && <section className="matches-list">
       <div className="table-toolbar"><strong>{t("match_count", "Matches: {n}").replace("{n}", String(library.data.count))}</strong><span>{t("local_cache", "Local cache")} · {library.data.signature}</span></div>
-      <table><thead><tr><th>{t("col_mmap", "Map")}</th><th>{t("match_date", "Date")}</th><th>{t("match_score", "Score")}</th><th>{t("match_result", "Result")}</th><th>{t("match_demo", "Demo")}</th><th>{t("match_analysis", "Analysis")}</th><th>{t("match_action", "Action")}</th></tr></thead>
-        <tbody>{library.data.matches.map((match) => <tr key={match.key}>
-          <td className="map-cell">{match.demo_id ? <Link className="match-open" to={`/match/${encodeURIComponent(match.demo_id)}/overview`}>{match.map ?? t("unknown_map", "Unknown map")}</Link> : (match.map ?? t("unknown_map", "Unknown map"))}</td>
-          <td>{match.played_at ? new Date(match.played_at).toLocaleString(language) : "—"}</td>
-          <td>{match.score ? `${match.score[0]} : ${match.score[1]}` : "—"}</td>
-          <td><span className={`result-tag ${match.result ?? "unknown"}`}>{match.result === "win" ? t("result_win", "Win") : match.result === "loss" ? t("result_loss", "Loss") : match.result === "tie" ? t("result_tie", "Tie") : match.result ?? "—"}</span></td>
-          <td>{demoStateLabel(match.demo_state, t)}</td><td>{match.has_stats ? t("analysis_ready", "Ready") : t("not_analyzed", "Not analyzed")}</td>
-          <td className="table-actions">
-            {match.demo_id && <button className="table-action danger" onClick={() => { if (window.confirm(t("remove_demo_confirm", "Remove demo {map} from the library?").replace("{map}", match.map ?? ""))) remove.mutate(match.demo_id!); }}>{t("remove", "Remove")}</button>}
-            {!match.demo_id && match.match_id && match.demo_state === "ready" && <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: "download", matchId: match.match_id! })}>{t("download", "Download")}</button>}
-            {!match.demo_id && match.match_id && match.demo_state === "manual" && <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: "local", matchId: match.match_id! })}>{t("import", "Import")}</button>}
-            {!match.demo_id && match.demo_state === "expired" && <span className="table-muted">{t("demo_expired", "Download expired")}</span>}
-          </td>
-        </tr>)}</tbody>
-      </table>
-      {library.data.matches.length === 0 && <div className="empty-state">{t("empty_library", "No matches in the local library yet.")}</div>}
+      <DataTable payload={matchesPayload(library.data.matches, t, language)}
+        onRowClick={(row) => { const id = byKey.get(row.k)?.demo_id; if (id) navigate(`/match/${encodeURIComponent(id)}/overview`); }}
+        trailing={{ label: t("match_action", "Action"), render: (row) => {
+          const match = byKey.get(row.k);
+          if (!match) return null;
+          if (match.demo_id) return <button className="table-action danger" onClick={() => { if (window.confirm(t("remove_demo_confirm", "Remove demo {map} from the library?").replace("{map}", match.map ?? ""))) remove.mutate(match.demo_id!); }}>{t("remove", "Remove")}</button>;
+          if (match.match_id && match.demo_state === "ready") return <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: "download", matchId: match.match_id! })}>{t("download", "Download")}</button>;
+          if (match.match_id && match.demo_state === "manual") return <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: "local", matchId: match.match_id! })}>{t("import", "Import")}</button>;
+          if (match.demo_state === "expired") return <span className="table-muted">{t("demo_expired", "Download expired")}</span>;
+          return null;
+        } }} />
     </section>}
   </>;
+}
+
+const RESULT_TONE: Record<string, string> = { win: "positive", loss: "negative", tie: "info" };
+
+function matchesPayload(matches: LibraryMatch[], t: Translate, language: string) {
+  const rows = matches.map((match) => ({
+    ...match,
+    map: match.map ?? t("unknown_map", "Unknown map"),
+    // newest first on the first click: the sort value is the negative timestamp
+    date: match.played_at ? -Date.parse(match.played_at) : null,
+    score_text: match.score ? `${match.score[0]} : ${match.score[1]}` : "",
+    analysis: match.has_stats ? t("analysis_ready", "Ready") : t("not_analyzed", "Not analyzed"),
+  }));
+  return simplePayload(rows, [
+    { key: "map", label: t("col_mmap", "Map"), kind: "text", sticky: true },
+    { key: "date", label: t("match_date", "Date"), format: (_v, row) => (row.played_at ? new Date(row.played_at).toLocaleString(language) : "—"), best: "low" },
+    { key: "score_text", label: t("match_score", "Score"), kind: "badge", tone: (_v, row) => RESULT_TONE[row.result ?? ""] ?? null },
+    { key: "result", label: t("match_result", "Result"), kind: "badge", format: (v) => (v === "win" ? t("result_win", "Win") : v === "loss" ? t("result_loss", "Loss") : v === "tie" ? t("result_tie", "Tie") : String(v ?? "—")), tone: (v) => RESULT_TONE[String(v)] ?? null },
+    { key: "demo_state", label: t("match_demo", "Demo"), kind: "text", format: (v) => demoStateLabel(String(v), t) },
+    { key: "analysis", label: t("match_analysis", "Analysis"), kind: "text" },
+  ], { empty: t("empty_library", "No matches in the local library yet."), rowKey: (row) => row.key });
 }
 
 function demoStateLabel(state: string, t: (key: string, fallback: string) => string): string {

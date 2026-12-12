@@ -1,4 +1,4 @@
-"""The Dashboard's tab data on top of core.aggregate: pure pandas, no Streamlit.
+"""The Dashboard's tab data on top of core.aggregate: pure pandas, no web framework.
 
 Everything the eight Dashboard tabs draw beyond the summary tiles:
 - who fired first and the conditional win rates (first shooter, standing vs
@@ -14,7 +14,7 @@ Everything the eight Dashboard tabs draw beyond the summary tiles:
  bands, the radar profile, the auto-detected ROLE and the insight engine.
 
 Every function takes the View of core.aggregate (or its pieces) and returns
-plain dicts / frames - unit-testable, cacheable, never a Streamlit call.
+plain dicts / frames - unit-testable, cacheable, never a web framework call.
 """
 
 from __future__ import annotations

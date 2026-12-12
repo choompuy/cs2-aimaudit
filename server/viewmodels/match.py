@@ -6,14 +6,15 @@ import hashlib
 import json
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 import core
-import store
+import i18n
 from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
+from server.viewmodels import tables
 from server.viewmodels.dashboard import _clean
+from ui import radar as radar_image
 
 _match_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=12, ttl=1.0)
 
@@ -54,8 +55,7 @@ def _map_projection(points: pd.DataFrame, map_name: str) -> dict:
         projected["opp_py"] = size - opp_y
         projected["my_lower"] = core.on_lower_level(projected["my_z"], radar)
         projected["opp_lower"] = core.on_lower_level(projected["opp_z"], radar)
-        import mapview
-        radar_uri = mapview.radar_uri(radar["png"])
+        radar_uri = radar_image.radar_uri(radar["png"])
         return {"points": projected, "radar_uri": radar_uri, "radar_size": size,
                 "has_lower": bool(radar.get("lower"))}
 
@@ -104,6 +104,19 @@ def _weapon_filter(frame: pd.DataFrame, spec: MatchFilterSpec) -> pd.DataFrame:
     return frame[mask].copy()
 
 
+def _duel_handover(demo, duels: pd.DataFrame, player: str) -> dict[str, dict]:
+    """Per duel row key (its tick): the round the 2D replay plays it in and the victim."""
+    out = {}
+    for row in duels.itertuples() if len(duels) else ():
+        tick = int(row.tick)
+        out[str(row.tick)] = {
+            "round": int(core.round_of_tick(demo.round_windows, tick) or row.round),
+            "tick": tick,
+            "victim": player if row.result == "death" else str(row.opponent),
+        }
+    return out
+
+
 def build_match_bundle(
     demo: core.Demo,
     *,
@@ -111,8 +124,9 @@ def build_match_bundle(
     player: str | None = None,
     spec: MatchFilterSpec | None = None,
     thresholds: dict | None = None,
+    lang: str = "en",
 ) -> dict[str, Any]:
-    """Build the full match read model without importing Streamlit or Plotly."""
+    """Build the full match read model: plain data plus the tables.toml grid payloads."""
     spec = spec or MatchFilterSpec()
     thresholds = thresholds or {}
     thr = float(thresholds.get("thr", 40))
@@ -128,6 +142,7 @@ def build_match_bundle(
         "player": player,
         "filters": spec.model_dump(mode="json"),
         "thresholds": [thr, safe_dist, strict_dist, window_s],
+        "lang": lang,
     }
     cache_key = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     cached = _match_cache.get(cache_key)
@@ -142,12 +157,10 @@ def build_match_bundle(
     shots_f, duels_f, hurts_f = core.apply_filters(shots, duels_all, hurts, filters)
     hurts_f = _frame(hurts_f)
 
-    impact = _frame(core.impact_stats(demo, f=filters))
     summary = _frame(core.player_summary(
         demo, duels_f, shots_f, thr, safe_dist, strict_dist,
         hurts=hurts_f, f=filters,
     ))
-    openings = _frame(core.openings_table(demo))
     winners = {int(r): outcome["winner"] for r, outcome in core.round_outcomes(demo).items()
                if outcome.get("winner")}
     scores = core.team_scores(demo, winners, _scope_rounds(demo, filters), filters.side)
@@ -155,8 +168,6 @@ def build_match_bundle(
     my_duels = core.duels_for(duels_f, player, filters.side) if player and len(duels_f) else pd.DataFrame()
     if filters.results and len(my_duels):
         my_duels = my_duels[my_duels["result"].isin(filters.results)].copy()
-    if len(my_duels):
-        my_duels["opponent_name"] = my_duels["opponent"].astype(str).map(demo.names).fillna(my_duels["opponent"].astype(str))
 
     my_shots = shots_f[shots_f["sid"].astype(str) == player].copy() if len(shots_f) else shots_f.copy()
     my_hurts = hurts_f[hurts_f["attacker_steamid"].astype(str) == player].copy() if len(hurts_f) and "attacker_steamid" in hurts_f else hurts_f.iloc[0:0].copy()
@@ -187,8 +198,6 @@ def build_match_bundle(
         "median_duel_duration": float(duels_for_stats["duration_s"].median()) if len(duels_for_stats) else None,
         "hitgroups": hitgroups.to_dict(),
         "damage_by_hitgroup": hit_damage.to_dict(),
-        "weapons": weapon_stats,
-        "shot_rows": my_shots,
     }
 
     weapon_options = sorted(
@@ -210,6 +219,8 @@ def build_match_bundle(
          "end_tick": (demo.round_windows or {}).get(int(n), (None, None))[1]}
         for n, row in sorted(outcomes.items())
     ]
+    t = i18n.make_t(lang if lang in i18n.STR else "en")
+    names = {str(k): str(v) for k, v in (demo.names or {}).items()}
     bundle = _clean({
         "demo_id": demo_id,
         "player": player,
@@ -225,15 +236,16 @@ def build_match_bundle(
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {
-            "overview": {"players": summary, "scores": scores, "openings": openings,
-                         "rounds": rounds},
-            "shooting": shooting,
-            "duels": {"rows": my_duels, "all_rows": duels_f},
-            "utility": {"known": utility_known, "players": utility},
+            "overview": {"scores": scores, "rounds": rounds,
+                         "table": tables.overview_table(summary, demo, player, t)},
+            "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
+            "duels": {"replay": _duel_handover(demo, my_duels, player),
+                      "table": tables.duels_table(my_duels, names, t)},
+            "utility": {"known": utility_known,
+                        "table": tables.utility_table(utility, demo, player, t) if utility_known else None},
             "map": {"map": demo.header.get("map_name"), **map_projection,
                     "has_positions": bool(len(map_points))},
-            "replay": {"rounds": rounds, "round_windows": demo.round_windows or {},
-                       "has_data": bool(demo.round_windows)},
+            "replay": {"rounds": rounds, "has_data": bool(demo.round_windows)},
         },
     })
     _match_cache.set(cache_key, bundle)

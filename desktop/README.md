@@ -20,4 +20,4 @@ The executable is portable and does not require Python or Node.js on the target 
 
 User data remains outside the executable in the existing AimAudit data directory next to the executable (or the existing fallback data directory when that location is not writable). Updating the executable does not bundle or overwrite user demo files and caches.
 
-The Streamlit entry point and `start.bat` remain available during migration. The desktop executable launches the React client only.
+`start.bat` runs the same app in the default browser instead of a WebView2 window.

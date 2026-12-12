@@ -19,9 +19,6 @@ env/
 .coverage
 htmlcov/
 
-# --- Streamlit
-.streamlit/secrets.toml
-
 # --- The data folder next to the launcher (demo library, caches, radars):
 # large, personal, and Valve's radar art must not be committed
 /data/

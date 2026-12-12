@@ -1,4 +1,4 @@
-"""FastAPI application factory; the Streamlit app remains the legacy entry point."""
+"""FastAPI application factory: the local API plus the built web client (web/dist)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from server.api.system import router as system_router
 from server.security import LocalSecurityMiddleware, new_token
 from server.services.events import EventHub
 from server.services.cache import DemoLRU
+from server.services.dashstats import StatsQueue
 from server.services.jobs import JobManager
 
 
@@ -59,6 +60,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app.state.event_hub = EventHub()
     app.state.demo_cache = demo_cache
     app.state.jobs = jobs
+    app.state.stats_queue = StatsQueue()
     app.add_middleware(LocalSecurityMiddleware)
     app.include_router(system_router)
     app.include_router(library_router)

@@ -7,7 +7,7 @@ its provenance is documented in docs/ASSETS.md instead.
 
 ## Lucide
 
-The two "eye" icons in the 2D replay player list (`ui/roundrep.js`) are the
+The two "eye" icons in the 2D replay player list (`web/src/replay/roundrep.js`) are the
 `eye` and `eye-off` icons from Lucide (https://lucide.dev), taken verbatim
 from https://github.com/lucide-icons/lucide.
 

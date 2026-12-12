@@ -26,7 +26,7 @@ export interface LibraryResponse {
 export interface DashboardBundle {
   player: string | null;
   counts: { matches: number; rounds: number; duels: number; pending?: number; missing?: number };
-  tabs: Record<string, unknown>;
+  summary?: { n: number; rounds: number; cur: Record<string, number | null>; delta: Record<string, number | null>; delta_info: { w: number; mode: string } | null } | null;
   matches?: Array<Record<string, unknown>>;
   players?: Record<string, string>;
   unsupported_filters?: string[];

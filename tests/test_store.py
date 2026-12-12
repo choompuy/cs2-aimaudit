@@ -8,7 +8,6 @@ import os
 import sys
 import tempfile
 import time
-import types
 import zipfile
 from datetime import datetime as _datetime, timezone as _timezone
 from pathlib import Path
@@ -17,7 +16,6 @@ import pytest
 
 import core
 import fetch_radars
-import nativedialog
 import store
 from core import matchstats as _ms
 from core.matchlist import build_rows, manual_demo_ready
@@ -379,30 +377,6 @@ def _write_demo_file(fname):
     with open(p, "wb") as fh:
         fh.write(f"matchstats fake demo {fname}".encode())
     return p
-
-
-def test_nativedialog():
-    _real_run = nativedialog.subprocess.run
-    def _fake_run(stdout=b"", rc=0, exc=None):
-        def run(*a, **k):
-            if exc:
-                raise exc
-            return types.SimpleNamespace(returncode=rc, stdout=stdout, stderr=b"")
-
-        return run
-    try:
-        nativedialog.subprocess.run = _fake_run(b'banner\n["C:\\\\x\\\\a.dem", "D:\\\\b.dem"]\n')
-        assert nativedialog.pick_files() == ["C:\\x\\a.dem", "D:\\b.dem"], "dialog: chosen files come back as a list"
-        nativedialog.subprocess.run = _fake_run(b"[]\n")
-        assert nativedialog.pick_files() == [], "dialog: cancel -> []"
-        nativedialog.subprocess.run = _fake_run(b"", rc=1)
-        assert nativedialog.pick_files() is None, "dialog: no tkinter / headless (exit code 1) -> None"
-        nativedialog.subprocess.run = _fake_run(b"not json at all")
-        assert nativedialog.pick_files() is None, "dialog: garbage output -> None"
-        nativedialog.subprocess.run = _fake_run(exc=OSError("no python"))
-        assert nativedialog.pick_files() is None, "dialog: cannot start the child -> None"
-    finally:
-        nativedialog.subprocess.run = _real_run
 
 
 # core/matchlist.py: the merge behind the Matches table (pure data glue -

@@ -1,6 +1,6 @@
 """Pure-data Dashboard viewmodel built on the existing core aggregators.
 
-No Streamlit, Plotly, HTML or frontend-specific structures are imported here.
+No HTML or frontend-specific structures are built here.
 """
 
 from __future__ import annotations
@@ -203,16 +203,6 @@ def build_dashboard_bundle(
             "players": frames.players,
             "benchmarks": benchmarks,
             "unsupported_filters": ["exclude_multi_target"],
-            "tabs": {
-                "overview": {"summary": summary, "data": tab_data, "by_map": maps},
-                "aim": {"summary": summary, "data": tab_data, "trends": trends, "by_weapon": weapons},
-                "duels": {"summary": summary, "data": tab_data, "by_band": bands, "by_duel_type": duel_types},
-                "movement": {"summary": summary, "data": tab_data, "trends": trends},
-                "utility": {"summary": summary, "data": tab_data},
-                "impact": {"summary": summary, "data": tab_data},
-                "maps": {"summary": summary, "by_map": maps},
-                "progress": {"summary": summary, "trends": trends, "matches": match_rows, "more": more},
-            },
         })
 
     return _bundle_cache.get_or_create(cache_key, build)
@@ -220,3 +210,20 @@ def build_dashboard_bundle(
 
 def invalidate_dashboard_cache() -> None:
     _bundle_cache.clear()
+
+
+# Each tab is a projection of the one bundle: (tab -> the bundle keys it carries).
+TAB_KEYS = {
+    "overview": ("summary", "data", "by_map"),
+    "aim": ("summary", "data", "trends", "by_weapon"),
+    "duels": ("summary", "data", "by_band", "by_duel_type"),
+    "movement": ("summary", "data", "trends"),
+    "utility": ("summary", "data"),
+    "impact": ("summary", "data"),
+    "maps": ("summary", "by_map"),
+    "progress": ("summary", "trends", "matches", "more"),
+}
+
+
+def dashboard_tab(bundle: dict, tab: str) -> dict:
+    return {key: bundle.get(key) for key in TAB_KEYS[tab]}

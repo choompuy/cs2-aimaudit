@@ -1,14 +1,11 @@
 """Utility (grenades): the parser frames of core.nades, the per-player rules of
-core.utility, and the Utility tab on a fake match."""
+and core.utility."""
 
-import numpy as np
 import pandas as pd
 
-import app_driver as ad
 import core
 from core.nades import blind_rows, held_at_death, nade_throws, util_damage
 from core.utility import FLASH_MIN_S, utility_table
-from fakes import S1, make_match, make_match_sides
 
 WINDOWS = {1: (0, 1000), 2: (2000, 3000)}
 
@@ -177,43 +174,3 @@ def test_utility_table_follows_side_filter_and_unknown_held():
     d = _demo()
     d.nades = None
     assert not core.utility_known(d) and not len(utility_table(d))
-
-
-def test_utility_tab_draws_both_teams():
-    m = make_match()
-    ev = m["events"]
-    fires = ev["weapon_fire"]
-    extra = fires.iloc[[2]].copy()
-    extra["tick"], extra["weapon"] = 105, "weapon_flashbang"
-    ev["weapon_fire"] = pd.concat([fires, extra], ignore_index=True)
-    at = ad.open_demo(m, "utility.dem", me=S1)
-    ad.goto_tab(at, "utility")
-    assert not at.exception, ad.err_of(at)
-    keys = [k for k in ad.RAWS if k.startswith("ut_grid_")]
-    assert sorted(keys) == ["ut_grid_CT", "ut_grid_T"], keys
-    rows = ad.RAWS[keys[0]]
-    assert {"u_thrown", "u_ef", "u_unused"} <= set(rows)
-    allp = np.concatenate([np.asarray(ad.RAWS[k]["u_flash"]) for k in keys])
-    assert allp.sum() == 1, "the one flashbang thrown in round 1"
-    ad.goto_tab(at, "overview")
-    assert sum(ad.RAWS["ov_all"]["shots"]) == 6
-
-
-def test_utility_tab_has_only_rounds_and_side_filters():
-    """Grenades are no gun numbers: the weapon and distance filters are neither drawn
- nor applied on the Utility tab, and its Reset leaves them to the other tabs."""
-    at = ad.open_demo(make_match_sides(), "utility_flt.dem", me=S1)
-    ad.set_chips(at, "flt_weapons", ["ak47"])
-    ad.goto_tab(at, "utility")
-    assert not at.exception, ad.err_of(at)
-    for kind, k in (("pills", "flt_preset"), ("segmented_control", "flt_side")):
-        assert ad.widget(at, kind, k) is not None, f"{k} in the bar"
-    assert ad.widget(at, "selectbox", "flt_dist") is None, "no distance filter"
-    assert ad.widget(at, "pills", "flt_classes") is None, "no weapons filter"
-    assert at.button(key="flt_reset").disabled, "the hidden weapon pick is nothing to reset here"
-    ad.act(at, "side CT", lambda: ad.ctl(at, "segmented_control", "flt_side").set_value("CT").run())
-    ad.act(at, "reset", lambda: at.button(key="flt_reset").click().run())
-    assert ad.ss_get(at, "flt_side") == "all"
-    assert ad.ss_get(at, "flt_weapons") == ["ak47"], "the other tabs keep their weapon pick"
-    ad.goto_tab(at, "overview")
-    assert ad.widget(at, "selectbox", "flt_dist") is not None

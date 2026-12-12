@@ -26,9 +26,19 @@ jobs:
           python-version: "3.13"
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
-      - name: Install the JS test dependencies
-        run: npm ci --prefix tests/js
-      - name: Ruff (new and legacy Python)
-        run: ruff check server tools/sync_theme.py tests/test_migration_foundation.py
-      - name: Tests (every page and locale, deep random walk)
-        run: pytest --full
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Install the JS dependencies
+        run: |
+          npm ci --prefix tests/js
+          npm ci --prefix web
+      - name: Ruff
+        run: ruff check server ui theme tools desktop tests/test_static.py tests/test_match_viewmodel.py tests/test_migration_foundation.py
+      - name: Web client (typecheck, unit tests, build)
+        run: |
+          npm run typecheck --prefix web
+          npm test --prefix web
+          npm run build --prefix web
+      - name: Tests
+        run: pytest

@@ -16,7 +16,6 @@ for package in (
     "webview",
     "demoparser2",
     "zstandard",
-    "plotly",
     "pandas",
     "numpy",
     "PIL",

@@ -1,17 +1,14 @@
 """The Dashboard: the v2 match-summary schema, the pure aggregates (empty / one match /
 small samples / side filters), the recompute queue and the page smoke test."""
 
-import time
 
 import numpy as np
 import pytest
 
-import aggqueue
 import core
 import core.aggregate as agg
 import store
-from fakes import S1, make_match
-from tests import app_driver as ad
+from fakes import S1, make_match, register_demo
 
 # ------------------------------------------------------- the v2 cache schema
 
@@ -26,7 +23,7 @@ def _stats_of_entry(entry, me=S1):
 
 
 def test_matchstats_v2(demo):
-    did = ad.register_demo(make_match(), "ms_v2.dem")
+    did = register_demo(make_match(), "ms_v2.dem")
     entry = store.get_demo(did)
     stats = _stats_of_entry(entry)
     assert stats["version"] == core.matchstats.STATS_VERSION
@@ -51,7 +48,7 @@ def test_matchstats_v2(demo):
 
 def test_matchstats_version_invalidates():
     """An old-schema cache reads as missing, so the summary is recomputed."""
-    did = ad.register_demo(make_match(), "ms_v1.dem")
+    did = register_demo(make_match(), "ms_v1.dem")
     entry = store.get_demo(did)
     path = store.demo_path(entry)
     store.write_matchstats(path, core.loader.PARSE_VERSION, {"version": 1, "me_sid": S1})
@@ -404,231 +401,3 @@ def test_overview_scoreboard_columns(demo, shots, duels):
     assert t_me.set_index("sid").loc[S1, "rounds"] == 2
     lean = core.player_summary(demo, duels, shots, 40, facts=False)
     assert "rating" not in lean.columns
-
-
-# --------------------------------------------------------------- the queue
-def test_stats_queue_runs():
-    import threading
-
-    gate = threading.Event()
-    done = []
-
-    def analyze(did, me):
-        gate.wait(10)
-        done.append((did, me))
-        return "ok"
-
-    q = aggqueue.StatsQueue(analyze)
-    q.set_player(S1)  # before the first add: the worker reads the player when it starts
-    assert q.add("a", "Mirage") and not q.add("a", "Mirage"), "dedup while running"
-    gate.set()
-    assert q.wait(10) and not q.active()
-    assert done == [("a", S1)] and q.counts()["done"] == 1
-
-
-def test_stats_queue_noplayer_and_error():
-    q = aggqueue.StatsQueue(lambda did, me: "noplayer")
-    q.add("a", "X")
-    q.wait(10)
-    assert q.counts()["noplayer"] == 1
-
-    def boom(did, me):
-        raise RuntimeError("bad demo")
-
-    q2 = aggqueue.StatsQueue(boom)
-    q2.add("b", "X")
-    q2.wait(10)
-    jobs = {j.demo_id: j for j in q2.jobs()}
-    assert jobs["b"].state == "error" and "bad demo" in jobs["b"].error
-
-
-def test_stats_queue_cancel():
-    started = []
-    import threading
-
-    gate = threading.Event()
-
-    def slow(did, me):
-        started.append(did)
-        gate.wait(5)
-        return "ok"
-
-    q = aggqueue.StatsQueue(slow)
-    q.add("a", "A")
-    q.add("b", "B")
-    time.sleep(0.2)  # let the worker take job "a"
-    q.cancel()
-    gate.set()
-    q.wait(10)
-    assert started == ["a"]
-    assert q.counts()["cancelled"] == 1
-
-
-# --------------------------------------------------------- the page (AppTest)
-def _dash_at(demos, accounts=True, **session):
-    """Register fake demos, run the app once, land on the Dashboard."""
-    at = ad.fresh_at(**session)
-    for d in demos:
-        ad.register_demo(d[0], d[1])
-    if accounts:
-        store.write_accounts({"steam_id64": S1, "display_name": "Alpha"})
-    ad.goto(at, "dashboard")
-    return at
-
-
-def _prime(demos, me=S1):
-    """Compute the summaries up front, like the queue would (deterministic smoke)."""
-    for demo, fname in demos:
-        did = ad.register_demo(demo, fname)
-        _stats_of_entry(store.get_demo(did), me)
-
-
-def test_dashboard_page_renders():
-    demos = [
-        (ad.make_match([1, 2, 3, 4]), "dash_a.dem"),
-        (ad.make_match([1, 2, 3, 4, 5, 6]), "dash_b.dem"),
-        (ad.make_match([1, 2, 3, 4, 5, 6, 7, 8]), "dash_c.dem"),
-    ]
-    _prime(demos)
-    at = _dash_at([(d, f) for d, f in demos])
-    assert not at.exception, ad.err_of(at)
-    v = ad.ss_get(at, "dsh_view")
-    assert v is not None and len(v.matches) == 3
-    import i18n
-
-    t_en = i18n.make_t("en")
-    page_html = "\n".join(str(h.value) for h in at.html)
-    page_caps = "\n".join(str(c.value) for c in at.caption)
-    assert t_en("m_err") in page_html, "the aim-error tile is in the html grid"
-    assert t_en("dc_key_metrics") in page_caps, "the key-metrics grid is labelled"
-    assert t_en("dc_score_aim") in page_html and t_en("dc_score_utility") in page_html
-    assert not at.dataframe, "the Overview page draws no st.dataframe"
-    assert ad.widget(at, "download_button", "dsh_csv") is not None
-    texts = [str(m.value) for m in at.markdown] + [str(c.value) for c in at.caption]
-    texts += [str(h.value) for h in at.html]
-    assert any("Alpha" in x for x in texts), texts[:5]
-
-
-def test_dashboard_side_filter_updates_everything():
-    demos = [(ad.make_match([r for r in range(1, 13)]), "side_a.dem")]
-    for demo, fname in demos:
-        _stats_of_entry(store.get_demo(ad.register_demo(demo, fname)))
-    at = ad.fresh_at()
-    store.write_accounts({"steam_id64": S1, "display_name": "Alpha"})
-    ad.goto(at, "dashboard")
-    v0 = ad.ss_get(at, "dsh_view")
-    assert len(v0.matches) == 1
-    ad.pick(at, "segmented_control", "dsh_side", "CT")
-    v1 = ad.ss_get(at, "dsh_view")
-    assert not len(v1.matches), "the side filter cut the only match (S1 played T)"
-    assert at.query_params.get("dfs") == "CT", "the side filter is shareable"
-    # back to All: everything returns
-    ad.pick(at, "segmented_control", "dsh_side", "All")
-    assert len(ad.ss_get(at, "dsh_view").matches) == 1
-
-
-def test_dashboard_url_filters_restore():
-    demos = [(ad.make_match([1, 2, 3, 4]), "url_a.dem")]
-    _prime(demos)
-    at = ad.fresh_at()
-    ad.register_demo(*demos[0])
-    store.write_accounts({"steam_id64": S1})
-    at.query_params["dfs"] = "CT"
-    at.query_params["dfp"] = "5"
-    ad.run_page(at, "dashboard")
-    assert ad.ss_get(at, "dsh_side") == "CT" and ad.ss_get(at, "dsh_period") == "5"
-    assert not at.exception, ad.err_of(at)
-
-
-def test_dashboard_queue_recomputes_pending():
-    """A match without a summary is queued, parsed on the thread and shows up."""
-    demo = ad.make_match([1, 2, 3, 4])
-    at = ad.fresh_at()
-    ad.register_demo(demo, "q_a.dem")
-    store.write_accounts({"steam_id64": S1})
-    ad.run_page(at, "dashboard")
-    assert not at.exception, ad.err_of(at)
-    q = ad.ss_get(at, "dsh_queue")
-    assert q is not None
-    q.wait(60)
-    assert q.counts()["done"] == 1
-    at.run()
-    v = ad.ss_get(at, "dsh_view")
-    assert v is not None and len(v.matches) == 1
-
-
-def test_dashboard_no_player_setup():
-    """First open without an identity: the setup card offers the cached players."""
-    demo = ad.make_match([1, 2, 3, 4])
-    at = ad.fresh_at()
-    did = ad.register_demo(demo, "setup_a.dem")
-    _stats_of_entry(store.get_demo(did))  # the cache knows S1 / Alpha
-    ad.run_page(at, "dashboard")
-    assert not at.exception, ad.err_of(at)
-    w = ad.widget(at, "selectbox", "dsh_pick")
-    assert w is not None and any("Alpha" in o for o in w.options), \
-        "the analyzed players are offered"
-    assert ad.widget(at, "button", "dash_go_matches") is not None
-
-
-def test_dashboard_empty_library():
-    at = ad.fresh_at()
-    ad.goto(at, "dashboard")
-    assert not at.exception, ad.err_of(at)
-    assert ad.widget(at, "text_input", "dsh_sid") is not None
-
-
-def test_dashboard_tabs_render():
-    """Every one of the eight analysis PAGES draws on the fake library without
- errors (the tabs are pages in the sidebar nav now: shooting / duels / ...
- have their own url_path)."""
-    demos = [
-        (ad.make_match([1, 2, 3, 4, 5, 6]), "tabs_a.dem"),
-        (ad.make_match([1, 2, 3, 4, 5, 6, 7, 8]), "tabs_b.dem"),
-    ]
-    _prime(demos)
-    at = _dash_at(demos)
-    for page in ("dashboard", "shooting", "duels", "utility",
-                 "impact", "maps", "progress"):
-        ad.goto(at, page)
-        assert not at.exception, f"{page}: {ad.err_of(at)}"
-        assert ad.ss_get(at, "page") == page, page
-
-
-def test_dashboard_breakdown_switch():
-    """The breakdown switch (on the Duels page) swaps the table; every breakdown
- draws without errors."""
-    demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "brk_a.dem")]
-    _prime(demos)
-    at = _dash_at(demos)
-    ad.goto(at, "duels")
-    assert not at.exception, ad.err_of(at)
-    for which in ("side", "weapon", "band", "type", "map"):
-        ad.pick(at, "segmented_control", "dsh_break", which)
-        assert not at.exception, ad.err_of(at)
-        assert f"dsh_tbl_{which}" in ad.GRIDS, which
-
-
-def test_dashboard_open_id_opens_match():
-    """dsh_open_id (set by a dashboard jump to a match) lands on the match view."""
-    demos = [(ad.make_match([1, 2, 3, 4, 5, 6]), "open_a.dem")]
-    _prime(demos)
-    at = _dash_at(demos)
-    at.session_state["dsh_open_id"] = store.list_demos()[0]["id"]
-    at.run()
-    assert not at.exception, ad.err_of(at)
-    assert ad.ss_get(at, "page") == "matches", "the match page opened"
-    assert ad.ss_get(at, "match") is not None, "the selected match is open"
-
-
-def test_overview_ordered_by_rating():
-    """The Overview's rows come best Rating first (the table's unsorted order), with
- a Rating bar; the team names stay after the first player by name."""
-    at = ad.open_demo(make_match(), "ov_rating.dem", me=S1)
-    ad.goto_tab(at, "overview")
-    r = [x for x in ad.RAWS["ov_all"]["rating"] if not np.isnan(x)]
-    assert r and r == sorted(r, reverse=True)
-    from ui import schema
-
-    rating = next(c for c in schema.build_cols("overview", t=lambda k, **kw: k) if c.key == "rating")
-    assert rating.bar == "rel" and rating.grade == (0.6, 0.9, 1.2)

@@ -1,17 +1,14 @@
-"""Universal data table: one component for every table in the app.
+"""Universal data table model: one payload shape for every grid in the app.
 
-Python builds the cell model (raw value, text, bar fraction, tone, grade), ui/table.js
-sorts and draws it. A header click sorts best first, then reversed, then resets; a row
-click calls on_click(row_index)."""
+Python builds the cell model (raw value, text, bar fraction, tone, grade); the React
+DataTable sorts and draws it. A header click sorts best first, then reversed, then
+resets."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Callable, Collection, Mapping, Sequence
-
-
-from ui import component
+from typing import Any, Collection, Mapping, Sequence
 
 _TONES = ("accent", "opponent", "positive", "negative", "info", "warning", "context")
 
@@ -174,40 +171,27 @@ def table_payload(
     *,
     selected: int | Collection[int] | None = None,
     stripe: Sequence[str | None] | None = None,
-    clickable: bool = False,
-    max_height: int = 620,
     empty: str = "",
     icons: Mapping[str, Sequence] | None = None,
-    checkable: Sequence[bool] | None = None,
     row_keys: Sequence[str] | None = None,
-    checked: Collection[str] | None = None,
-    hover: str = "",
-    hover_plots: Sequence[str] = (),
     scale_rows: Mapping[str, Sequence] | None = None,
-    sync: str = "",
+    basic: Collection[str] | None = None,
     tint: bool = False,
-    confirm: Sequence[str | None] | None = None,
 ) -> dict:
-    """JSON-ready model of the table.
+    """JSON-ready model of the table (web/src/components/DataTable.tsx draws it).
 
     ``selected``: one row index or several (all highlighted). ``icons``: {key: [data-uri,
-    w, h]} the icon cells reference. ``checkable`` (one bool per row) adds the checkbox
-    column: ``row_keys`` identify the rows, ``checked`` is the selection, reported back
-    whole. ``hover``: a channel name; the row under the pointer is announced on it as
-    a window "aa-hover" event {ch, k: row key | null} for other components to preview.
-    ``hover_plots``: keys of st.plotly_chart elements whose points carry a row key in
-    customdata[0]; while a row is under the pointer only that row's points show,
-    including those of transparent meta={"pool": 1, "op": opacity} traces.
+    w, h]} the icon cells reference. ``row_keys`` identify the rows (default: the index).
     ``scale_rows``: the rows the bars and the auto grading are scaled on (default:
-    ``rows``) - a table split in parts keeps one scale. ``sync``: tables with the same
-    group name share their sort. ``tint``: the first cell takes the stripe colour.
-    ``confirm``: per row, a question the browser asks before that row's click counts
-    (None: no question)."""
+    ``rows``) - a table split in parts keeps one scale. ``basic``: the column keys of
+    the compact view (None: every column is basic). ``tint``: the first cell takes the
+    stripe colour."""
     n = len(next(iter(rows.values()))) if rows else 0
     col_max = _rel_maxima(scale_rows or rows, cols)
     col_rng = _auto_ranges(scale_rows or rows, cols)
     out_cols = [_col_payload(c) for c in cols]
-    has_checks = bool(checkable) and any(checkable)
+    for c, out in zip(cols, out_cols, strict=True):
+        out["bs"] = basic is None or c.key in basic
     out_rows = []
     for i in range(n):
         cells = []
@@ -220,74 +204,13 @@ def table_payload(
             else:
                 cells.append(_text_cell(c, rows, i, src))
         s = stripe[i] if stripe is not None else None
-        key = row_keys[i] if row_keys is not None and i < len(row_keys) else str(i)
-        ck = bool(checkable[i]) if checkable is not None and i < len(checkable) else False
-        row = {"i": i, "s": s if s in _TONES else None, "c": cells, "k": key, "ck": ck}
-        if confirm is not None and i < len(confirm) and confirm[i]:
-            row["cf"] = str(confirm[i])
-        out_rows.append(row)
+        key = str(row_keys[i]) if row_keys is not None and i < len(row_keys) else str(i)
+        out_rows.append({"i": i, "s": s if s in _TONES else None, "c": cells, "k": key})
     return {
         "cols": out_cols,
         "rows": out_rows,
         "sel": selected if selected is None or isinstance(selected, int) else sorted(selected),
-        "click": bool(clickable),
-        "maxh": int(max_height),
         "empty": empty,
         "icons": {str(k): list(v) for k, v in (icons or {}).items()},
-        "chk": has_checks,
-        "checked": sorted(k for k in (checked or set()) if k),
-        "hov": hover,
-        "hovp": list(hover_plots),
-        "sync": sync,
         "tint": bool(tint),
     }
-
-
-def data_table(
-    rows: Mapping[str, Sequence],
-    cols: Sequence[Col],
-    *,
-    key: str,
-    selected: int | Collection[int] | None = None,
-    stripe: Sequence[str | None] | None = None,
-    on_click: Callable[[int], None] | None = None,
-    max_height: int = 620,
-    empty: str = "",
-    icons: Mapping[str, Sequence] | None = None,
-    checkable: Sequence[bool] | None = None,
-    row_keys: Sequence[str] | None = None,
-    checked: Collection[str] | None = None,
-    on_check: Callable[[set], None] | None = None,
-    hover: str = "",
-    hover_plots: Sequence[str] = (),
-    scale_rows: Mapping[str, Sequence] | None = None,
-    sync: str = "",
-    tint: bool = False,
-    confirm: Sequence[str | None] | None = None,
-) -> None:
-    payload = table_payload(
-        rows,
-        cols,
-        selected=selected,
-        stripe=stripe,
-        clickable=on_click is not None,
-        max_height=max_height,
-        empty=empty,
-        icons=icons,
-        checkable=checkable,
-        row_keys=row_keys,
-        checked=checked,
-        hover=hover,
-        hover_plots=hover_plots,
-        scale_rows=scale_rows,
-        sync=sync,
-        tint=tint,
-        confirm=confirm,
-    )
-    events = {}
-    if on_check is not None:
-        events["checked"] = component.event_callback_set(key, "checked", on_check)
-    component.render(
-        "table", key=key, data=payload,
-        trigger="clicked", handler=on_click, events=events,
-    )

@@ -1,5 +1,7 @@
 # FastAPI backend
 
-The package is introduced alongside the existing Streamlit application. Phase 0
-contains only the application factory; routes, security, services and viewmodels
-are added incrementally. Do not import Streamlit here.
+The local analysis service: `/api/*` routes over `core/`, `store/` and
+`sources/`, plus the built React client (`web/dist`). Run it with
+`python -m server` (`--port`, `--open`); `start.bat` and the desktop
+launcher start the same app. Routers stay thin (`api/`), caches and jobs live
+in `services/`, JSON read models in `viewmodels/`. See docs/ARCHITECTURE.md.

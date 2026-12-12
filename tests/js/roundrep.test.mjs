@@ -1,4 +1,4 @@
-// Headless behaviour check of ui/roundrep.js (jsdom + a real canvas).
+// Headless behaviour check of web/src/replay/roundrep.js (jsdom + a real canvas).
 // Run through `pytest`, which builds the payload
 // with the real round_payload and passes its path as the first argument.
 //   RR_SHOT_DIR=/some/dir  -> also writes PNG screenshots of the canvas
@@ -29,9 +29,7 @@ window.Element.prototype.getBoundingClientRect = function () {
   return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
 };
 
-// the component is common.js + roundrep.js in one module, like ui/component.py builds it
-const asset = (name) => fs.readFileSync(path.join(here, "..", "..", "ui", name), "utf8");
-const mod = await import("data:text/javascript;base64," + Buffer.from(asset("common.js") + asset("roundrep.js")).toString("base64"));
+const mod = await import(new URL("../../web/src/replay/roundrep.js", import.meta.url).href);
 const triggers = [];
 const root = document.getElementById("root");
 const mount = (data) => mod.default({ data, parentElement: root, setTriggerValue: (k, v) => triggers.push([k, v]) });
@@ -258,7 +256,7 @@ if (payload.duels.length) {
   ok("a duel locks the playhead to its segment, the panel names both duelists, exit releases");
 }
 
-// rounds bar + round buttons are the one Streamlit event
+// rounds bar + round buttons are the one event sent to the host
 const cur = payload.round;
 const ri = payload.rounds.findIndex((r) => r[0] === cur);
 if (payload.rounds.length > 1) {
@@ -334,7 +332,7 @@ ok("players table: weapon, armor, hp, money, grenades, bomb carrier; economy of 
   ok("panel headers collapse the overlays; the transport toggles bring them back");
 }
 
-// the speed menu inside a shadow root (how Streamlit hosts a component): a press on a menu
+// the speed menu inside a shadow root (how a host may embed the player): a press on a menu
 // item must not be taken for an outside press, and a click on the button after a hover keeps it open
 {
   const shost = document.createElement("div");
@@ -442,7 +440,7 @@ if (payload.duels.length && payload.duels[0].tel) {
   assert.ok($(".rr-duelp").classList.contains("hid"));
 }
 
-// playback never reruns Streamlit
+// playback never calls the host
 triggers.length = 0;
 click($$(".rr-sbtn")[0]);  // play
 await new Promise((r) => setTimeout(r, 120));
@@ -450,7 +448,7 @@ assert.strictEqual(root.__rr.st.playing, true);
 assert.ok(root.__rr.st.t >= payload.at);
 click($$(".rr-sbtn")[0]);  // pause
 assert.strictEqual(triggers.length, 0);
-ok("playback runs in the browser (no Streamlit trigger)");
+ok("playback runs in the browser (no host trigger)");
 
 // ---------- the icons (payload.icons rides along from the fixture set) ----
 if (Object.keys(payload.icons || {}).length) {

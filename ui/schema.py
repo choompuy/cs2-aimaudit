@@ -1,6 +1,6 @@
 """Table schema: ui/tables.toml is the single source of truth for the grids.
 
-No Streamlit at import time; labels follow the app language. validate() checks every
+No web framework at import time; labels follow the app language. validate() checks every
 rule the file must hold (tests/test_tables.py)."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 import i18n
-from ui.table import _TONES, Col, data_table
+from ui.table import _TONES, Col, table_payload
 
 _DIR = Path(__file__).resolve().parent
 
@@ -44,16 +44,9 @@ def _load() -> dict:
         return tomllib.load(fh)
 
 
-def translator():
-    """The app's t(): the language lives in the registry key `lang`."""
-    lang = None
-    try:
-        import state
-
-        lang = state.LANG.get()
-    except Exception:  # noqa: BLE001 - bare mode (validate/unit tests): en
-        lang = None
-    return i18n.make_t(lang or next(iter(i18n.LANGS)))
+def translator(lang: str | None = None):
+    """t() of a language (default: the primary one, en)."""
+    return i18n.make_t(lang if lang in i18n.STR else next(iter(i18n.LANGS)))
 
 
 def _norm(v, none_word):
@@ -119,66 +112,40 @@ def columns(table_id: str) -> list[str]:
     return list(_load()["table"][table_id]["columns"])
 
 
-def table(
+def payload(
     table_id: str,
     rows: dict,
     *,
-    key: str,
-    selected=None,
-    on_click=None,
-    all_columns: bool = False,
     t=None,
-    empty: str = "",
+    selected=None,
     icons: dict | None = None,
-    checkable: "Sequence[bool] | None" = None,
     row_keys: "Sequence[str] | None" = None,
-    checked=None,
-    on_check=None,
-    hover: str = "",
-    hover_plots: "Sequence[str]" = (),
     scale_rows: dict | None = None,
-    sync: str = "",
     tint: bool = False,
-    confirm=None,
-) -> None:
-    """data_table() with cols, stripe and height from tables.toml. ``icons``: {key:
-    [data-uri, w, h]} of the icon columns; the rest see ui.table.data_table."""
+    empty: str = "",
+) -> dict:
+    """table_payload() with every column of tables.toml (``bs`` marks the Basic
+    subset, the client toggles "All columns" without a refetch) and the stripe rule."""
     spec = _load()["table"].get(table_id)
     if spec is None:
         raise KeyError(f"unknown table {table_id!r}")
-    if (
-        selected is not None
-        or on_click is not None
-        or checkable is not None
-        or on_check is not None
-    ) and not spec.get("selectable", False):
-        raise ValueError(f"[table.{table_id}] does not take selected/on_click")
     stripe = None
     sp = spec.get("stripe")
     if sp:
         mp = sp.get("map", {})
         dflt = sp.get("default")
         stripe = [mp.get(str(v), dflt) for v in rows[sp["field"]]]
-    data_table(
+    return table_payload(
         rows,
-        build_cols(table_id, all_columns=all_columns, t=t),
-        key=key,
+        build_cols(table_id, all_columns=True, t=t),
         selected=selected,
         stripe=stripe,
-        on_click=on_click,
-        max_height=spec.get("max_height", 620),
         empty=empty,
         icons=icons,
-        checkable=checkable,
         row_keys=row_keys,
-        checked=checked,
-        on_check=on_check,
-        hover=hover,
-        hover_plots=hover_plots,
         scale_rows=scale_rows,
-        sync=sync,
+        basic=set(spec["basic"]) if "basic" in spec else None,
         tint=tint,
-        confirm=confirm,
     )
 
 

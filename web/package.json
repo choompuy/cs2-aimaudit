@@ -16,24 +16,17 @@
   },
   "dependencies": {
     "@tanstack/react-query": "5.90.11",
-    "d3-array": "3.2.4",
-    "d3-scale": "4.0.2",
-    "d3-shape": "3.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-router-dom": "^7.18.7",
+    "recharts": "3.11.3",
     "zustand": "5.0.8"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.1.17",
-    "@types/d3-array": "3.2.1",
-    "@types/d3-scale": "4.0.9",
-    "@types/d3-shape": "3.1.8",
     "@types/node": "24.10.1",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
-    "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"

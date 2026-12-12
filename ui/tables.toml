@@ -2,7 +2,7 @@
 # CS2-AimAudit — table schema. The single source of truth for the grid
 # tables (ui/table.py renderer): which columns exist, their formats, sort
 # directions, bars, grading and stripes. The same idea as theme/tokens.toml
-# for the palette: a new column or table is added here, not in app.py.
+# for the palette: a new column or table is added here, not in the page code.
 #
 # Layers
 #   [metric.<id>]            one column definition: format, sorting, grading.
@@ -20,7 +20,7 @@
 #   fmt    str.format spec for numbers, units inside ("{:.1f}%", "{:.0f} u")
 #   best   high | low | none                 what sorts and grades first
 #   grade  none | auto | [bad, good] | [bad, ok, good]
-#          value colour, three levels only (ui/common.js gradeLevel): below
+#          value colour, three levels only (web DataTable gradeColor): below
 #          ok = red, at or past good = green, between = plain text;
 #          "auto" = position in the column
 #   bar    none | pct | rel                  background bar: 0..100 or a
@@ -303,7 +303,7 @@ help = "col_mact_help"
 # as wide as its longest state ("Скачивается…"): the text changes while a row downloads
 min_w = 9
 
-# Both teams: one table per team under its score line (views/overview.py), or one
+# Both teams: one table per team under its score line (server/viewmodels/tables.py), or one
 # table of everybody with the team as the row colour; the team and its sides are in
 # the score line, not repeated per row. ~8 columns by default, "All columns" adds
 # the detail metrics.
@@ -332,7 +332,7 @@ selectable = true
 [table.overview.override.kdr]
 grade = [0.7, 1.0, 1.4]
 
-# the rows come ordered by Rating (views/overview.py); its bar is the share of the
+# the rows come ordered by Rating (server/viewmodels/tables.py); its bar is the share of the
 # best rating of the match
 [table.overview.override.rating]
 bar = "rel"
@@ -397,7 +397,7 @@ marks = true
 label = "col_err"
 
 # ------------------------------------------------------------------ Dashboard
-# The cross-match tables of views/dashboard.py. A breakdown row is one group (a map, a
+# The cross-match tables of the Dashboard. A breakdown row is one group (a map, a
 # side, a weapon, a distance band, a duel type): "dlabel" names it, the counts get a
 # share-of-max bar, the rates their usual norms. A row under the small-sample threshold
 # carries low_raw = "low": the grey stripe, and the label says so in words.
@@ -674,7 +674,7 @@ best = "low"
 label = "col_risky_w"
 
 # ------------------------------------------------------------------ utility
-# The Utility tab (views/utility.py): one table per team like the Overview, the
+# The Utility tab (server/viewmodels/tables.py): one table per team like the Overview, the
 # rows best utility damage first. Counts follow the Side / Rounds filters.
 [table.utility]
 columns = [

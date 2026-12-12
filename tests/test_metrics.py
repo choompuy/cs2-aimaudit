@@ -196,32 +196,3 @@ def test_context(shots, duels):
     ), "unsupported state props: POS chain intact"
     assert unsup_shots["flashed"].isna().all() and unsup_shots["slowed"].isna().all(), "unsupported state props: flags NA"
     assert (unsup_shots["zone"] == "BombsiteA").any(), "unsupported state props: zones still present (events unaffected)"
-
-
-def test_match_page_numbers_equal_the_cache(demo):
-    """The match page recomputes its shooting numbers from live (filterable) frames,
-    the Dashboard reads them from the per-match cache (core.matchstats): on an
-    unfiltered match both must count the same shots, hits, first shots, counter-strafes
-    and flashed / slowed shots."""
-    import context
-    from core import matchstats as ms
-    from views import shooting
-
-    shots = core.add_risk(
-        core.add_stop_quality(core.shots_table(demo), ms._THR), ms._THR, ms._SAFE, ms._STRICT
-    )
-    ctx = context.Ctx()
-    ctx.demo, ctx.me, ctx.thr = demo, S1, ms._THR
-    ctx.safe_dist, ctx.strict_dist = ms._SAFE, ms._STRICT
-    ctx.shots_f = shots
-    ctx.hurts_f = core.hurts_table(demo, shots)
-    ctx.my_duels = core.duels_for(core.build_duels(demo, ms._WINDOW_S), S1)
-    ctx.impact = core.impact_stats(demo)
-    page, cache = shooting._stats(ctx), ms.compute(demo, S1)
-    assert len(page.sh_me) == cache["shots"] and page.hits_n == cache["hits"]
-    assert page.first_n == cache["first_shots"]
-    assert (page.fl_known, page.fl_n) == (cache["fl_known"], cache["fl_shots"])
-    assert (page.sl_known, page.sl_n) == (cache["sl_known"], cache["sl_shots"])
-    assert len(page.stops) == cache["stops"].get("stopped", 0)
-    assert int(page.stops["counter_strafe"].sum()) == cache["stops"]["counter"]
-    assert (page.kills, page.dths) == (cache["kills"] or 0, cache["deaths"] or 0)

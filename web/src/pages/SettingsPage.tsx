@@ -59,7 +59,7 @@ export function SettingsPage() {
         </div>
       </section>
       <section className="settings-section">
-        <div className="section-heading"><h2>{t("analysis_defaults", "Analysis defaults")}</h2><span>{t("current_legacy_defaults", "Current Streamlit values")}</span></div>
+        <div className="section-heading"><h2>{t("analysis_defaults", "Analysis defaults")}</h2><span>{t("current_legacy_defaults", "Current values")}</span></div>
         <div className="settings-defaults"><SettingValue label={t("movement_threshold", "Movement threshold")} value={`${query.data.analysis_defaults.thr} u/s`} /><SettingValue label={t("duel_window", "Duel window")} value={`${query.data.analysis_defaults.window_s.toFixed(1)} s`} /><SettingValue label={t("safe_distance", "Safe distance")} value={`${query.data.analysis_defaults.safe_dist} units`} /><SettingValue label={t("strict_distance", "Strict distance")} value={`${query.data.analysis_defaults.strict_dist} units`} /></div>
         <p className="settings-note">{t("settings_thresholds_note", "These values are read-only for now. Editing analysis thresholds in the new client is not connected yet.")}</p>
       </section>

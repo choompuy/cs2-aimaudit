@@ -1,6 +1,6 @@
 """
 Headless check of the 2D replay front end: the REAL round_payload of a
-synthetic round runs through ui/roundrep.js under jsdom (tests/js). Needs
+synthetic round runs through web/src/replay/roundrep.js under jsdom (tests/js). Needs
 node and `npm ci` in tests/js; skipped without them.
 
     RR_SHOT_DIR=/tmp/rr pytest tests/test_roundrep_js.py   # + PNG screenshots

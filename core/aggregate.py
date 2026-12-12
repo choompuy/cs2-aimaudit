@@ -1,5 +1,5 @@
 """Cross-match aggregates for the Dashboard page: pure pandas over the cached
-per-match summaries (core/matchstats), never a demo parse, no Streamlit.
+per-match summaries (core/matchstats), never a demo parse, no web framework.
 
 Everything the Dashboard draws comes from here, so it is unit-testable on its own:
 - build_frames(): library entries + cached stats -> the matches / duels / weapons frames

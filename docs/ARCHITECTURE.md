@@ -2,30 +2,35 @@
 
 One page about how CS2-AimAudit is put together: the module map, the
 one-way dependency rule, the data-driven table schema, and the recipes for
-the four most common changes. `tests/test_static.py` enforces most of what is
+the most common changes. `tests/test_static.py` enforces most of what is
 written here, so the doc and the guardrails stay honest.
+
+The app is a local web app: a FastAPI server on 127.0.0.1 computes
+everything in Python (`core/`) and serves a React client (`web/`). The
+browser never parses demos and the server never renders HTML.
 
 ## Module map
 
 | Module | Responsibility |
 | --- | --- |
-| `app.py` | Entry point only: page config, theme injection, the `st.Page` bodies (`_PAGE_FNS`) handed to `shell.navigation`, and `_match` - the only pipeline that loads a demo. |
-| `context.py` | Cached `core` calls (`get_demo`, `get_shots`, `get_duels`, `get_timeline`, `get_round_replay`) and the `Ctx` dataclass every page renders from. |
-| `shell.py` | App shell: `st.navigation` + the `st.page_link` rail + the language box (`navigation`), the URL state (`?m=&tab=`), `go_page`/`go_match`, demo loading, the match header (`map · score`, the demo info popover), the player row (incl. the identity menu), the ask card / remember logic, the library panel. |
-| `filters_ui.py` | URL state (`_URL_KEYS`), presets, callbacks, the one-row filter bar (rounds and weapons in popovers, picked through `ui/chips.py`; per tab: none on Shooting / 2D replay, only Rounds and Side on Utility - `_UNFILTERED`, `_NO_GUN_FILTERS`, a hidden filter is not applied and stays stored), the Duels page's kill/death control (`result_control`). |
-| `views/matches.py` | The Matches page: the unified table (filters, Refresh, Add match, row actions, the single / multi download + on-the-spot analysis flow). |
-| `views/_shared.py` | Helpers shared by the pages (`steam_cfg`, `show_error`). |
-| `views/dashboard.py` | The Dashboard page: the saved player's cross-match view (filters, summary tiles with deltas, insights, trend, breakdowns, distribution, recent matches, CSV export) - all numbers come from `core/aggregate.py`, the page never parses demos. |
-| `views/settings.py` | The Settings page: language note, analysis sliders (`persist_state="session"`), accounts + Steam helper, Library and storage, privacy + the version / issues line. |
-| `views/overview.py` | Overview page (one grid for both teams). |
-| `views/utility.py` | Utility page (per team: a share bar of the grenade kinds and a `utility` grid). |
-| `views/shooting.py` | Shooting page: Top-3 issues (inline badge severities), graded metric tiles (`_SPEC` norms), hit placement / speed split / risk charts, the weapons grid. |
-| `views/duels.py` | Duels page: the duels grid; a row opens that duel in the 2D replay (`handover` -> `state.open_in_replay`). |
-| `views/replay.py` | The 2D replay page (`@st.fragment`); its duel panel is where a duel is read (speed, aim error, key lanes). |
-| `views/map.py` | Map page (`@st.fragment`, radar plot). |
-| `views/extras.py` | Guide page (reference text + metric glossary). |
-| `core/matchlist.py` | The unified match list: provider records + library entries + summaries merged into `MatchRow`s (no Streamlit, no parsing). |
-| `core/aggregate.py` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights, best/worst) - pandas only, no Streamlit, unit-tested. |
+| `server/app.py` | FastAPI factory: the `/api/*` routers behind a per-process token (`/api/session`, header `X-AimAudit-Token`, loopback Host only) and the built web client (`web/dist`) with an SPA fallback. |
+| `server/__main__.py` | `python -m server [--port N] [--open]`: the local server `start.bat` runs. |
+| `server/api/` | Thin routers: library, imports, jobs, filters, matches (bundle + replay), dashboard (bundle + one tab), settings, system. |
+| `server/services/` | The parsed-demo LRU (`cache.py`), the background job manager (`jobs.py`: analyze / download / aggregate), the library glue and job events. |
+| `server/viewmodels/` | JSON read models built from `core`: `match.py` (the match bundle per tab), `tables.py` (the overview / weapons / duels / utility grids through `ui/schema.py`), `dashboard.py` (cross-match bundle + `dashboard_tab`), `replay.py` (round payloads), `localization.py`. |
+| `desktop/launcher.py` | The Windows desktop shell: the same FastAPI app on a free port inside a WebView2 window (pywebview); packaged by `tools/build_desktop.ps1`. |
+| `web/src/main.tsx` | React entry: API bootstrap, the router (every page is a lazy chunk), React Query. |
+| `web/src/pages/` | Dashboard, Dashboard modules (Aim / Duels / Utility / Impact / Maps / Progress), Matches, Match (overview / shooting / duels / utility / map / replay tabs), Settings. |
+| `web/src/components/DataTable.tsx` + `styles/table.css` | The universal grid: draws the server table payloads (num / text / badge / icon cells, grades, bars, sticky columns, sort, the Basic / All-columns switch); `simplePayload` builds the same payload client-side for plain rows (`RowsTable.tsx`). |
+| `web/src/components/charts.tsx` | Recharts wrappers on the theme tokens (`TrendChart`, `BarList`); `Sparkline.tsx` is plain SVG so the dashboard home does not load the chart library. |
+| `web/src/replay/` | The 2D replay renderer (`roundrep.js` + `.css`, vanilla canvas, mounted by `components/ReplayCanvas.tsx`) and its DOM helpers. |
+| `web/src/lib/` | API client, i18n (`/api/i18n/<lang>`), cell formatting (`cells.ts`, `fmt.ts`), URL filter state (`params.ts`), generated tokens (`tokens.ts`). |
+| `ui/table.py` | `Col` and `table_payload`: rows + columns -> the compact JSON payload (`cols`, `rows` of `[raw, display, bar fraction, tone, grade]` cells). |
+| `ui/roundrep.py` | `round_payload`: the pure JSON model of one round for the 2D replay (icons, economy runs, grenades, `thr`). |
+| `ui/radar.py` | The toned radar image as a data URI (Pillow, cached), shared by the map tab and the replay. |
+| `theme/` | Design tokens (`tokens.toml`) and the loader; `tools/sync_theme.py` generates `web/src/styles/tokens.css` and `web/src/lib/tokens.ts` from them. |
+| `core/matchlist.py` | The unified match list: provider records + library entries + summaries merged into `MatchRow`s (no parsing). |
+| `core/aggregate.py` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights, best/worst) - pandas only, unit-tested. |
 | `core/matchstats.py` | The per-match summary cache behind the Matches table and the Dashboard (compute from a parsed demo, read/write/drop the JSON cache, resolve "me"). Schema v2 adds the raw counts, per-side / per-weapon blocks and compact duel rows; v3 the round facts of `core/roundstats.py` and the counter-strafe counts. |
 | `core/nades.py` | The utility frames `load_demo` builds into `Demo.nades / blinds / util_hurts / held`: grenade throws by kind, `player_blind` rows, grenade / fire damage, the grenades carried at each death (inventory a tick before; `None` when the parser cannot read it). |
 | `core/utility.py` | `utility_table`: per-player grenade numbers (throws, enemies / teammates flashed, blind time, flash assists, HE / fire damage, unused utility) under the round / side filter. |
@@ -44,15 +49,8 @@ written here, so the doc and the guardrails stay honest.
 | `core/replay.py` | `round_replay_data` (incl. the `ECONOMY_PROPS` tick columns and the round's grenades: flights from `parse_grenades` cut where they went off, smoke / fire / flash / HE / decoy effects from the detonate events; parsed once per demo file in `_nade_memo`; the round's length `round_s` from the game rules' `m_iRoundTime`, read in the same tick parse - the clock over the map), `round_duels` (incl. kill-modifier flags), `duel_telemetry`, radar transforms. |
 | `core/checks.py` | `data_checks`, `debug_report`. |
 | `core/__init__.py` | Facade: star-imports the `__all__` of every submodule. |
-| `ui/table.py` + `.js` / `.css` | The universal grid renderer: `Col`, `table_payload` (num / text / badge / icon cells + the checkbox column), `data_table` (custom component). |
-| `ui/component.py` | Custom-component glue shared by table / chips / meters / roundrep: declares `ui/X.js` + `ui/X.css` with `ui/common.js` in front, wires the event callbacks, renders the payload. |
-| `ui/schema.py` + `ui/tables.toml` | The table schema: loader, `build_cols`, `table` (selected/on_click + the checkbox column passthrough), `validate`; the TOML is the single source of truth for grids (incl. `[table.matches]`). |
-| `ui/charts.py` | `style_figure` and shared chart builders. |
-| `ui/meters.py` + `.js` / `.css` | Metric tiles: value, fill bar on a fixed scale, a tick at the norm, the grade colour (`gradeColor` in `common.js`). |
-| `ui/chips.py` + `.js` / `.css` | Toggle chips (multi-select): the filter bar's weapon silhouettes and hand-picked rounds tinted by side. |
+| `ui/schema.py` + `ui/tables.toml` | The table schema: loader, `build_cols`, `payload` (the JSON table payload the web grid draws), `validate`; the TOML is the single source of truth for grids (incl. `[table.matches]`). |
 | `ui/icons.py` | The icon set loader: SVG sanitizer, SHA-256 verification, weapon-name aliases, `weapon_cells` for grids, `bundle` / `weapon_labels` for the replay. |
-| `ui/roundrep.py` | 2D replay component: `round_payload` (pure JSON model, carries the whole `icons` / `wlab` set, economy runs, `thr`) + `round_replay`; front end in `roundrep.js` / `.css`. |
-| `theme/` | Design tokens (`tokens.toml`), `overrides.css` (tabular digits only), the loader; `tools/sync_theme.py` regenerates `.streamlit/config.toml` from the same tokens. |
 | `sources/model.py` | The match-import model: `MatchRecord`, `DemoState`, the Steam config and the localized `ProviderError` family. |
 | `sources/http.py` | Shared urllib transport: timeouts, 429/Retry-After and 5xx retries, streaming downloads to `.part`, https-only, `AIMAUDIT_OFFLINE`. |
 | `sources/steam_gc.py` | Dependency-free protobuf wire reader for `CMsgGCCStrike15_v2_MatchList` (field numbers from SteamDatabase/Protobufs). |
@@ -67,122 +65,81 @@ written here, so the doc and the guardrails stay honest.
 | `store/caches.py` | Parsed / matchstats caches (parse keys, LRU pruning, drop_matchstats), the storage report and the clear actions. |
 | `store/jsonio.py` | `read_json` / `write_json`: atomic writes, a broken file reads as empty. |
 | `store/importdata.py` | accounts.json / matches.json: atomic writes, a corrupt file counts as empty. |
-| `state.py` | The `session_state` registry: `Key` objects for the keys shared by 2+ modules, and the match-level mutators (`go_tab`/`leave_match`). |
-| `nativedialog.py` | Native Windows file dialogs (tkinter in a child process): gives the real path a browser upload never reveals. |
-| `jobqueue.py` | The shared worker-thread queue (heartbeat-stop) under both queues below. |
-| `downloads.py` | The Matches page's download queue (a `JobQueue`). |
-| `aggqueue.py` | The Dashboard's recompute queue (a `JobQueue`): matches without a usable summary are parsed and re-cached on a background thread (one per session, stopped when the page is left). |
 
-Support: `tests/` (pytest: unit tests on synthetic matches, `test_app.py`
-and `test_walk.py` drive the real app under AppTest, `test_static.py` holds
-the static guardrails, `test_roundrep_js.py` + `tests/js` the front end),
-`tools/` (`fetch_radars.py`, `fetch_icons.py`, `inspect_rounds.py`,
-`sync_theme.py`).
+Support: `tests/` (pytest: unit tests on synthetic matches, API contract
+tests, `test_static.py` the static guardrails, `test_roundrep_js.py` +
+`tests/js` the replay renderer under jsdom), `web/src/**/*.test.ts`
+(vitest), `tools/` (`fetch_radars.py`, `fetch_icons.py`, `inspect_rounds.py`,
+`sync_theme.py`, `build_desktop.ps1`).
 
 ## Navigation and state
 
-Navigation is native: `shell.navigation()` registers the four pages
-through `st.navigation` (position `"hidden"` - the rail is the app's own
-`st.page_link` list in the sidebar, so the language box sits underneath)
-and the page itself lives in the URL path (`/dashboard`, `/matches`, ...).
-`app.py` owns the page bodies (`_PAGE_FNS`); `shell` never imports `views`,
-so the import graph stays one-way. The shared keys are a REGISTRY
-(`state.py`): `Key` objects with get / set / pop; a module
-never touches another module's key by a string literal. `lang` and `me`
-are widget-OWNED keys (the sidebar selectbox / the player selectbox), so
-the registry only reads them:
+Navigation is the React router: `/` (Dashboard), `/aim`, `/duels`,
+`/utility`, `/impact`, `/maps`, `/progress` (Dashboard modules),
+`/matches`, `/match/<demo id>/<tab>` and `/settings`. Everything a link
+should restore lives in the URL query (`lib/params.ts`: the dashboard and
+match filters; empty and "all" values are dropped), so a reload or a
+shared link reopens the same view. Server data goes through React Query
+(the match bundle keeps the previous data while filters change); the
+small client store (`store/app.ts`, zustand) holds only the language.
 
-- **Page level**: `page` mirrors the `st.Page` that is running -
-  `navigation()` records it before anything else runs. `shell.go_page` (the dashboard /
-  settings buttons) is the programmatic switch; the rail itself is
-  `st.page_link`, whose click clears the query params - so the Matches
-  item always lands on the LIST. A fresh session starts on the Matches
-  list (`default=True`).
-- **Match view**: inside the `matches` page - `match` (the library demo
-  id of the open match, or absent = the list) and `match_tab` ∈ `overview
-  | shooting | duels | map | replay`. `shell.go_match(demo_id, tab)` is
-  the ONE way to open a match (a list row, a download): it sets the
-  registry keys and the shareable `?m=`. `?m=` is the truth about the open match - `apply_match_url`
-  re-reads it on every Matches run, so a rail click (params cleared)
-  lands on the list and a reload reopens the match. `state.leave_match`
-  is the `← Матчи` button; `state.go_tab` switches tabs inside the open
-  match (`?tab=` is applied once per session, then the segmented control
-  owns the tab and `sync_nav_url` mirrors it into the URL).
-- **Shared links** are plain query params only: `?m=&tab=` (the open match),
-  the analysis filters (`filters_ui._URL_KEYS`) and the list filters
-  (`?fp&fmap&fkind&fres`). Unknown values fall back to the defaults.
-- Only `app.py::_match` loads a demo. Widget values that must survive a
-  page switch (which drops unmounted widget state) carry
-  `persist_state="session"`: the analysis sliders, every `flt_*` filter
-  control, `match_tab`, the `mflt_*` list filters and the tab toggles.
-
-The Matches table never parses demos: its number cells come from
-`core/matchstats.py`'s JSON cache (`data/cache/matchstats/`, keyed like
-the parsed cache), computed at match open (the demo is parsed there
-anyway) or right after a demo download - a single row's download opens
-the match, a multi-download (the checkbox column + "Download selected")
-analyzes every finished entry on the spot and opens the newest one. Who
-"me" is: the `me_sid` remembered in the library entry first (the
-explicit per-match pick - the ask card without the "remember" checkbox,
-or the "this is not me" identity menu of the player row), else the accounts'
-SteamID64 when she played; the "remember" variant of either picker
-writes the SteamID into `accounts.json`, so future matches (downloads
-included) resolve on their own.
+The match page fetches ONE bundle per demo + filters + language
+(`/api/matches/<id>/bundle`), cached on the server (`server/viewmodels/match.py`);
+the replay tab asks for single rounds. The Matches table never parses
+demos: its number cells come from `core/matchstats.py`'s JSON cache
+(`data/cache/matchstats/`, keyed like the parsed cache), filled when a
+match is analyzed. Who "me" is: the `me_sid` remembered in the library
+entry first, else the accounts' SteamID64 when they played.
 
 ## Where files may live
 
 Nothing may be written outside the app folder: `start.bat` points `TEMP`,
-`USERPROFILE`, pip's cache and Python's `.pyc` folder into `data/`, and
+`USERPROFILE`, pip's and npm's caches and Python's `.pyc` folder into `data/`.
 The `store` package is the only module that decides locations. Everything
 else asks it (`demos_dir`, `unpacked_dir`, `parsed_dir`, `radars_dir`,
 `icons_dir`, `logs_dir`, `state_path`) and never calls `tempfile.gettempdir`,
-`mkdtemp`, `Path.home` or reads
-`APPDATA` / `LOCALAPPDATA` / `USERPROFILE` itself (`tests/test_static.py`
-enforces it). Demos are added **by path** (a linked entry, nothing copied);
-only a browser upload is copied into `data/demos`. Removing a linked demo
-never touches the user's file.
+`mkdtemp`, `Path.home` or reads `APPDATA` / `LOCALAPPDATA` / `USERPROFILE`
+itself (`tests/test_static.py` enforces it). Demos are added **by path** (a
+linked entry, nothing copied); only a browser upload is copied into
+`data/demos`. Removing a linked demo never touches the user's file.
 
 ## Dependency direction
 
 ```
-ui/  theme/  i18n.py          leaf libraries: no Streamlit runs, no app knowledge
+ui/  theme/  i18n.py          leaf libraries: payload builders, no app knowledge
         ↑
-      core/                    parsing + metrics; NO Streamlit calls
-        ↑                    (matchlist may import sources.model + store,
-                             matchstats may import store: both stay leaf-wards)
+      core/                    parsing + metrics (matchlist may import
+        ↑                      sources.model + store, matchstats may import store)
         ↑
-   context.py                 cached core calls + Ctx
+server/viewmodels  services    JSON read models, caches, jobs
         ↑
-filters_ui.py  shell.py  views/   Streamlit pages and panels
+server/api   server/app.py     HTTP only, no logic
         ↑
-      app.py                  entry point, ~130 lines, no logic
+web/  (React, over HTTP)      draws the payloads, formats nothing the server owns
 
-sources/                    match import (Steam): a leaf like core/ -
-                            no Streamlit at all, no views/shell knowledge; may
+sources/                    match import (Steam): a leaf like core/; may
                             import store for paths (the store package is a
                             stdlib-only leaf under everything).
 ```
 
 `tests/test_static.py` enforces:
 
-1. **No import cycles** anywhere in the graph (DFS over `core`, `ui`,
-   `theme`, `views`, `sources` and the root modules).
-2. **Layering**: `core`, `ui`, `theme` and `sources` never import `app`,
-   `views`, `shell`, `filters_ui` or `context`; `core`, `sources`
-   and `store` never import Streamlit.
+1. **No import cycles** anywhere in the Python graph.
+2. **Layering**: `core`, `ui`, `theme`, `sources` and `store` never import
+   `server`, `desktop`, FastAPI or uvicorn.
 3. **Module size**: every app-code module fails the check past 1500 lines.
-4. **i18n, colours, launcher**; the table schema is in `tests/test_tables.py`.
+4. **i18n** (every `t("key")` in Python and in `web/src` exists in both
+   locales, one English fallback per key), **colours** (no literals in
+   `ui`, `server`, `i18n`), **launcher**, **generated tokens**; the table
+   schema is in `tests/test_tables.py`.
 
-Rules of the road, in one breath: no logic in `app.py`, no Streamlit in
-`core`, colors only through `theme` tokens (never hex/rgb literals),
-every UI string through `t("key")` literals, no new widget or
-`session_state` keys without checking `tests/test_app.py` expectations.
+Rules of the road, in one breath: numbers are computed in `core`, shaped
+in `server/viewmodels`, drawn in `web`; colors only through `theme` tokens
+(CSS variables in the client); every UI string through `t("key")`.
 
 ## The table schema (`ui/tables.toml`)
 
-Grids are described by data, not by hand-built `Col(...)` lists in the
-pages. Three layers:
-
+Grids are described by data, not by hand-built column lists. Three layers:
 - `[metric.<id>]` — one column definition: `kind` (`num | text | badge |
   icon`), `fmt` (a `str.format` spec, units inside: `"{:.1f}%"`,
   `"{:.0f} u"`), `best` (`high | low | none` — what sorts first), `grade`,
@@ -193,7 +150,7 @@ pages. Three layers:
   badges (raw value → tone token).
 - `[table.<id>]` — the column order, the `basic` subset for the
   Basic/All-columns switch, the `stripe` rule (row tint by a data field),
-  `max_height`, `selectable`, and `extra` (data columns rows carry but
+  `selectable`, and `extra` (data columns rows carry but
   never display: sort keys, stripe sources).
 - `[table.<id>.override.<col>]` — per-table tweaks on top of the metric
   (e.g. `overview` grades `kdr` with `[0.7, 1.0, 1.4]`, `weapons` turns
@@ -208,7 +165,9 @@ red, above toward green. Bars (`bar`) are cell backgrounds: `pct` for
 colour token. All colours resolve through `theme` tokens, never literals.
 
 `ui/schema.py` exposes `build_cols(table_id, all_columns=...)`,
-`table(table_id, rows, key=...)` (the one-liner pages call),
+`payload(table_id, rows, ...)` (the one-liner the viewmodels call; every
+column is sent, each flagged `bs` when it belongs to the basic set, so the
+client switches Basic / All columns without a refetch),
 `columns(table_id)` (data column names to prepare) and `validate()`.
 `validate()` checks that i18n keys exist in both locales, `fmt` actually
 formats a test number, `grade`/`best`/`bar`/`tone` values are legal
@@ -220,7 +179,7 @@ TOML fails CI, not the browser.
 ## Weapon and status icons (`ui/icons.py`)
 
 The tables (an `icon` cell shows the weapon silhouette) and the 2D replay
-(kill feed, duel cards, player list, the canvas name plates) draw flat
+(duel cards, player list, the canvas name plates) draw flat
 white silhouettes in the CS2 kill-feed style. The art is Valve's and is
 NEVER committed: `tools/fetch_icons.py` downloads it once into
 `data/icons` (pinned SHA-256 per file, sanitized content; `--source game`
@@ -257,58 +216,41 @@ of the download, `AIMAUDIT_ICON_DIR` points tests at a fixture folder.
    column to the DataFrame.
 2. Describe it: add a `[metric.<id>]` block with `fmt`, `best`, `grade`,
    `bar`, `tone` as needed, plus `col_<id>` (and optional
-   `col_<id>_help`) in **both** language files (`i18n/en.toml`,
-   `i18n/ru.toml`).
+   `col_<id>_help`) in **both** language files.
 3. Place it: add the id to the `columns` list (and `basic` if it belongs
    in the default view) of the target `[table.<id>]`.
-4. Feed it: the page builds the rows dict — add the numpy column under
-   the same key (see `views/overview.py` `ov_cells`).
+4. Feed it: the table builder in `server/viewmodels/tables.py` prepares
+   the rows dict - add the column under the same key.
 
-`pytest` validates the schema, i18n keys and tokens.
+`pytest` validates the schema, i18n keys and tokens. The client needs no change.
 
-## How to add a column or a table
-
-A **column** is the recipe above. A **table**:
+## How to add a table
 
 1. Add `[table.<id>]` with `columns` (order), optional `basic`, `stripe`,
-   `extra`, `selectable`, `max_height`; reuse `[metric.*]` blocks or add
-   new ones, tweak per-table with `[table.<id>.override.<col>]`.
-2. In the page, prepare the rows (one key per data column, including the
-   `extra` ones) and call
-   `schema.table("<id>", rows, key="<unique_grid_key>")`.
-3. Keep widget keys unique — grid keys live in `session_state`.
+   `extra`, `selectable`; reuse `[metric.*]` blocks or add new ones, tweak
+   per-table with `[table.<id>.override.<col>]`.
+2. Build it in a viewmodel: `schema.payload("<id>", rows, t=t, ...)`, and
+   put the payload into the bundle.
+3. Draw it: `<DataTable payload={...} />` (`full`, `sort` / `onSort` for a
+   shared sort across team tables, `onRowClick`, `trailing` for row actions).
 
-## How to add a navigation item (a sidebar page)
+## How to add a page or a match tab
 
-1. Create `views/<name>.py` with a single `render(ctx)` function. It must
-   open on an empty library (no demo needed) - only `app.py::_match`
-   loads demos.
-2. Add the id to `NAV_PAGES` in `state.py` and an icon to `NAV_ICONS` in `shell.py`;
-   `shell.navigation` derives the `st.Page` (url path, title) and the
-   `st.page_link` rail entry from that one loop - no CSS, no per-item
-   markup (Streamlit marks the active item itself).
-3. Add the `nav_<id>` label to BOTH language files (`i18n/en.toml`,
-   `i18n/ru.toml`) — `tests/test_static.py` fails without it.
-4. Provide the body in `app.py` (`_PAGE_FNS["<id>"]`; pages that never
-   show the analysis filters need nothing else - the controls carry
-   `persist_state="session"`) and add a smoke scenario.
-
-## How to add a match tab
-
-1. Create `views/<name>.py` with a single `render(ctx)` function (unpack
-   what you need from `ctx` into locals first). `@st.fragment` helpers
-   stay top-level functions of that module.
-2. Add the id to `MATCH_TABS` in `state.py` (the segmented control of
-   the match header picks it up) and the `tab_<id>` label to both
-   locales in `i18n.py`.
-3. Dispatch it in `app.py::_match` (one `if tab == "<id>":` line).
-4. Add a smoke scenario.
+1. A page: a component in `web/src/pages/`, a lazy route in `main.tsx`, a
+   `nav_<id>` entry in `components/AppShell.tsx` and the label in both
+   locales (`test_navigation_labels` checks it).
+2. A match tab: add the id to `tabs` in `pages/MatchPage.tsx` and the
+   `tab_<id>` label to both locales; put its data under
+   `bundle["tabs"]["<id>"]` in `server/viewmodels/match.py` (keep it to
+   what the tab draws - the bundle is one response).
+3. Cover the viewmodel in `tests/test_match_viewmodel.py` and the route in
+   `tests/test_server_api.py`.
 
 ## How to add a match source (a provider)
 
-The import pipeline is `sources/`: a leaf package with no Streamlit and no
-app knowledge (enforced by `tests/test_static.py`). A new provider is four
-small pieces plus one dispatch line:
+The import pipeline is `sources/`: a leaf package with no app knowledge
+(enforced by `tests/test_static.py`). A new provider is four small pieces
+plus one dispatch line:
 
 1. **Model**: reuse `sources/model.py` - build `MatchRecord`s (win/loss from
    the player's own perspective, `demo` = a `DemoState` the UI can act on).
@@ -322,56 +264,48 @@ small pieces plus one dispatch line:
    with the provider id; downloads end in `store.add_demo(...)` so hashing,
    dedup and the library stay in one place, then `_bind` writes the `match`
    field onto the entry.
-4. **UI**: `views/matches.py` renders whatever lands in `matches.json`
-   (`sources.read_cache`); usually only the connections-row status and the
-   row action are new (account fields belong to `views/settings.py`). All
-   texts go into `i18n.py` in both locales; the few badges outside the
-   grid ride `st.badge` with Streamlit's semantic palette. `core/matchlist.py` picks the
-   provider up automatically through `sources.read_cache`.
+4. **UI**: the Matches page renders whatever lands in `matches.json`
+   (`sources.read_cache` through `/api/library`); usually only the row
+   action is new. `core/matchlist.py` picks the provider up automatically.
 5. **Tests**: fixtures in the documented response shapes, a fake transport
-   and (for helpers) a fake runner - see `tests/test_sources.py`; add the
-   refresh/error path to the smoke scenario in `tests/test_app.py`.
+   and (for helpers) a fake runner - see `tests/test_sources.py`.
 
 Rules that are easy to break: the network runs only on explicit button
-presses (opening the page reads the cache only); secrets live in
+presses (opening a page reads the cache only); secrets live in
 `data/secrets.json` or environment variables, never in accounts, caches,
 logs or URLs; anything downloaded from the network is hash- or
 shape-verified before it runs (`boiler-writter.exe` is the precedent).
 
 ## Where cross-match aggregates live
 
-The Dashboard draws its numbers from `core/aggregate.py`, fed by the
-per-match summaries of `core/matchstats.py` (cached under
-`data/cache/matchstats/`, keyed like the parsed cache: demo id + code
-version), so an aggregate never parses demos either. Matches whose
-summary is missing, stale or belongs to another player are recomputed on
-a background thread (`aggqueue.py`, stopped on leaving the page like the
-download queue). `views/dashboard.py` is the page (its tables are the app's own grid -
-`ui/table.py`, columns in `[table.dash_*]` of `ui/tables.toml` - never
-`st.dataframe`); the library entries
-carry `match` (provider, match id, map, score) and `analyzed_at`.
+The Dashboard draws its numbers from `core/aggregate.py` and
+`core/dashagg.py`, fed by the per-match summaries of `core/matchstats.py`
+(cached under `data/cache/matchstats/`, keyed like the parsed cache: demo
+id + code version), so an aggregate never parses demos either. Matches
+whose summary is missing, stale or belongs to another player are
+recomputed by an aggregate job (`server/services/jobs.py`).
+`server/viewmodels/dashboard.py` builds the bundle; every Dashboard page
+shares the one cached `/api/dashboard/bundle` response for the same filters
+(`/api/dashboard/<tab>` projects a single tab for other clients).
 
 ## How to add a filter
 
-1. Pick the `session_state` key (`flt_<name>`) and, if the filter should
-   survive shared links, add it to `_URL_KEYS` in `filters_ui.py` (URL
-   short name → session key).
-2. Render the widget in the filter bar (`filters_ui._controls`)
-   and keep the widget `key` equal to the session key - plus
-   `persist_state="session"`, so the value survives every page and tab
-   switch (presets and URL restore rely on both).
-3. Apply it where the data is cut: `core/filters.py` (`Filters` +
-   `apply_filters`) for shot/duel-level filters, or the page-level
-   re-slicing in `context.py` / the view when only one view is affected
-   (follow the existing rounds/side filters).
-4. Add expectations to `tests/test_filters.py` (semantics) and a scenario in
-   `tests/test_app.py` (panel interaction).
+1. Add the field to `FilterSpec` / `MatchFilterSpec` in `server/schemas.py`
+   and map it onto `core.Filters` in the viewmodel.
+2. Apply it where the data is cut: `core/filters.py` (`Filters` +
+   `apply_filters`) for shot/duel-level filters.
+3. Add the control to `components/DashboardControls.tsx` or
+   `MatchControls.tsx` through `useFilterParams` (it lands in the URL).
+4. Add expectations to `tests/test_filters.py` (semantics) and the API test.
 
 ## Tests and tools
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                       # no .dem file, no network
-pytest --full                # + every page and locale, the deep random walk
-pytest --demo path/to.dem    # + the app on a real demo
+pytest                        # no .dem file, no network
+npm ci --prefix tests/js      # once: jsdom for the replay renderer test
+npm run typecheck --prefix web
+npm test --prefix web
+npm run build --prefix web    # web/dist, served by python -m server
+python tools/sync_theme.py    # after editing theme/tokens.toml
 ```

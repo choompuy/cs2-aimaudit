@@ -53,9 +53,10 @@ async def match_bundle(
     request: Request,
     spec: MatchFilterSpec = Depends(_match_filter),
     player: str | None = None,
+    lang: str = "en",
 ):
     demo = await _load_demo(request, demo_id)
-    return build_match_bundle(demo, demo_id=demo_id, player=player, spec=spec)
+    return build_match_bundle(demo, demo_id=demo_id, player=player, spec=spec, lang=lang)
 
 
 @router.get("/{demo_id}/replay/{round_no}")

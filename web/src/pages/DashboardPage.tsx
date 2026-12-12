@@ -1,17 +1,17 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type DashboardBundle } from "../lib/api";
-import { fmtPct, fmtRatio } from "../lib/fmt";
 import { useTranslations } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
 import { DashboardControls } from "../components/DashboardControls";
+import { PendingStats } from "../components/PendingStats";
+import { RowsTable } from "../components/RowsTable";
+import { Sparkline } from "../components/Sparkline";
 
 type MetricId = "rating" | "kd" | "adr" | "kast" | "win_rate";
-interface Summary { n: number; rounds: number; cur: Record<string, number | null>; delta: Record<string, number | null>; delta_info: { w: number; mode: string } | null }
 interface TrendRow { value: number | null; roll: number | null }
 interface DashboardData extends DashboardBundle {
   data?: Record<string, unknown> & { scores?: { aim?: number | null; utility?: number | null; impact?: number | null } };
-  tabs: Record<string, unknown> & { overview?: { summary?: Summary } };
 }
 
 const metrics: Array<{ id: MetricId; key: string; fallback: string; digits: number; suffix?: string }> = [
@@ -30,22 +30,23 @@ export function DashboardPage() {
     queryKey: ["dashboard", "bundle", filterKey, language],
     queryFn: () => api<DashboardData>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
   });
-  const summary = query.data?.tabs.overview?.summary;
+  const summary = query.data?.summary;
 
   return (
     <>
       <PageHeader title={t("dash_title", "Dashboard")} description={t("dash_caption", "Match history and performance overview")} trailing={
         <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={query.data?.filter_options?.maps ?? []} weapons={query.data?.filter_options?.weapons ?? []} classes={query.data?.filter_options?.classes ?? []} />
       } />
-      {query.isLoading && <div className="state-panel">{t("loading", "Loading local match data…")}</div>}
+      {query.isLoading && <div className="state-panel">{t("loading_dashboard", "Loading dashboard data…")}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
+    {query.data && <PendingStats pending={query.data.counts?.pending ?? 0} filterKey={filterKey} />}
       {query.data?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">{t("filter_multi_target_unsupported", "Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.")}</div>}
-      {query.data && !summary && <div className="state-panel">No dashboard aggregates are available yet. Analyze one or more local demos first.</div>}
+      {query.data && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
       {query.data && summary && (
         <>
           {!query.data.player && <div className="state-panel">{t("dash_no_player", "No player selected. Analyze a demo or configure a Steam account to populate the dashboard.")}</div>}
           <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
-            {metrics.map((metric) => <MetricTile key={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} digits={metric.digits} suffix={metric.suffix} />)}
+            {metrics.map((metric) => <MetricTile key={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} digits={metric.digits} suffix={metric.suffix} matchesLabel={t("matches", "matches")} />)}
           </section>
           <section className="score-section">
             <div className="section-heading"><h2>{t("dash_scores", "Performance profile")}</h2><span>{summary.n} {t("matches", "matches")} · {summary.rounds} {t("rounds", "rounds")}</span></div>
@@ -63,12 +64,7 @@ export function DashboardPage() {
           </section>
           <section className="content-section">
             <div className="section-heading"><h2>{t("dash_maps", "Map performance")}</h2><span>{query.data.by_map?.length ?? 0} {t("maps", "maps")}</span></div>
-            <div className="table-wrap">
-              <table><thead><tr><th>{t("map", "Map")}</th><th>{t("matches", "Matches")}</th><th>K/D</th><th>ADR</th><th>{t("dash_win_rate", "Win rate")}</th></tr></thead>
-                <tbody>{(query.data.by_map ?? []).slice(0, 8).map((row) => <tr key={row.map}><td className="map-cell">{row.map}</td><td>{row.n}</td><td>{fmtRatio(row.kd)}</td><td>{fmtRatio(row.adr, 0)}</td><td>{fmtPct(row.win_rate, 0)}</td></tr>)}</tbody>
-              </table>
-              {!query.data.by_map?.length && <div className="empty-state">{t("dash_no_maps", "No map data for this period.")}</div>}
-            </div>
+            <RowsTable rows={(query.data.by_map ?? []).slice(0, 8)} columns={[["map", t("map", "Map")], ["n", t("nav_matches", "Matches")], ["kd", "K/D"], ["adr", "ADR"], ["win_rate", t("dash_win_rate", "Win rate")]]} />
           </section>
         </>
       )}
@@ -76,18 +72,11 @@ export function DashboardPage() {
   );
 }
 
-function MetricTile({ label, value, delta, trend, digits, suffix = "" }: { label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; digits: number; suffix?: string }) {
+function MetricTile({ label, value, delta, trend, digits, suffix = "", matchesLabel }: { label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; digits: number; suffix?: string; matchesLabel: string }) {
   const format = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "—" : `${n.toFixed(digits)}${suffix}`;
   const series = (trend ?? []).map((point) => point.value).filter((point): point is number => point != null && Number.isFinite(point));
   const deltaText = delta == null || !Number.isFinite(delta) ? "" : `${delta > 0 ? "+" : ""}${format(delta)}`;
-  return <article className="metric-card metric-tile"><div className="metric-top"><span>{label}</span><Sparkline values={series} /></div><strong>{format(value)}</strong><div className="metric-foot"><span className={delta == null ? "" : delta >= 0 ? "delta-positive" : "delta-negative"}>{deltaText}</span><span>{trend?.length ?? 0} matches</span></div></article>;
-}
-
-function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return <span className="spark-empty" />;
-  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-  const points = values.map((value, index) => `${(index / (values.length - 1)) * 72},${24 - ((value - min) / span) * 20}`).join(" ");
-  return <svg className="sparkline" viewBox="0 0 72 26" aria-hidden="true"><polyline points={points} /></svg>;
+  return <article className="metric-card metric-tile"><div className="metric-top"><span>{label}</span><Sparkline values={series} /></div><strong>{format(value)}</strong><div className="metric-foot"><span className={delta == null ? "" : delta >= 0 ? "delta-positive" : "delta-negative"}>{deltaText}</span><span>{trend?.length ?? 0} {matchesLabel}</span></div></article>;
 }
 
 function insightPath(chart?: [string | null, string | null], params?: URLSearchParams): string | null {

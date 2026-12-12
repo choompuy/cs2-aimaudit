@@ -15,11 +15,6 @@ from fakes import FakeParser, make_match  # noqa: E402
 core.loader.DemoParser = core.replay.DemoParser = FakeParser
 
 
-def pytest_addoption(parser):
-    parser.addoption("--full", action="store_true", help="the whole widget matrix and the deep random walk")
-    parser.addoption("--demo", help="also run the app on a real .dem file")
-
-
 @pytest.fixture(autouse=True)
 def data_dir(tmp_path_factory, monkeypatch):
     """Every test starts with an empty data folder."""

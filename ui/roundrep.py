@@ -1,10 +1,9 @@
 """2D replay: a canvas mini-map of the WHOLE round - every player, every duel.
 
-    round_replay(payload, *, key, on_round)   # render
-    round_payload(data, ...)                  # pure JSON model, unit-tested
+    round_payload(data, ...)   # pure JSON model, unit-tested; served by server/viewmodels/replay.py
 
-ui/roundrep.js interpolates, draws and animates; playback runs in the browser without
-Streamlit reruns. Colours come from theme tokens through the payload.
+web/src/replay/roundrep.js interpolates, draws and animates; playback runs in the browser without
+server round-trips. Colours come from theme tokens through the payload.
 
 The payload: players are grouped by side (CT first) and sorted by nickname, so everyone
 keeps their place; positions and angles are whole numbers; held keys are ONE bitmask per
@@ -273,7 +272,7 @@ def _bomb_rows(bomb_src, pi, t0, t1):
 
 def _radar_payload(radar):
     """The radar image refs + the world->radar calibration."""
-    from mapview import radar_uri
+    from ui.radar import radar_uri
 
     return {
         "png": radar_uri(radar["png"]),
@@ -469,18 +468,3 @@ def round_payload(
         "icons": icons.bundle(),
         "wlab": dict(weapon_labels) if weapon_labels is not None else icons.weapon_labels(),
     }
-
-
-def round_replay(
-    payload: dict,
-    *,
-    key: str,
-    on_round: Callable[[int], None] | None = None,
-) -> None:
-    """Render the player; a round-bar click calls ``on_round(n)``, its ONE trigger."""
-    from ui import component
-
-    component.render(
-        "roundrep", key=key, data=payload,
-        trigger="rnd", handler=on_round,
-    )

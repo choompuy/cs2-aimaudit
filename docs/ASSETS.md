@@ -9,7 +9,7 @@ ships only the code: the fetchers, the loaders and the tests.
 | --- | --- | --- | --- |
 | Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art, published as PNG in the open [awpy-data](https://github.com/pnxenopoulos/awpy-data) release |
 | Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (flat white silhouettes, kill-feed style), published in the open [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project; or decompiled by the user from their own CS2 install |
-| The two eye icons | the 2D replay player list | committed in `ui/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
+| The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
 Counter-Strike, Counter-Strike 2 and all related artwork are trademarks
 and/or copyrighted works of Valve Corporation. The mirror in

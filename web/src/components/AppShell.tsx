@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAppStore } from "../store/app";
 import { useTranslations } from "../lib/i18n";
@@ -43,7 +44,7 @@ export function AppShell() {
           <div className="build-label">CS2 AimAudit · Local</div>
         </div>
       </aside>
-      <main className="main-area"><Outlet /></main>
+      <main className="main-area"><Suspense fallback={null}><Outlet /></Suspense></main>
     </div>
   );
 }

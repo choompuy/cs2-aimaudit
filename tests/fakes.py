@@ -1,6 +1,8 @@
 """A fake demoparser2 and the tiny synthetic matches the tests run on."""
 
+import os
 import struct
+import tempfile
 import zlib
 
 import pandas as pd
@@ -387,3 +389,22 @@ def _tiny_png(path, n):
             + chunk(b"IDAT", zlib.compress(raw))
             + chunk(b"IEND", b"")
         )
+
+
+_DEMO_DIR = os.path.realpath(tempfile.mkdtemp(prefix="cs2aa_fake_demos_"))
+_demo_n = [0]
+
+
+def register_demo(demo, fname):
+    """Save a fake demo into the library exactly like adding one does and return
+    its library id. Unique bytes per call -> a unique id, so two scenarios that
+    reuse a file name never share a cached parse."""
+    import store
+
+    _demo_n[0] += 1
+    src = os.path.join(_DEMO_DIR, fname)
+    with open(src, "wb") as f:
+        f.write(f"fake demo {fname} #{_demo_n[0]}".encode())
+    entry = store.add_demo(src)
+    FakeParser.demos[os.path.realpath(store.demo_path(entry))] = demo
+    return entry["id"]

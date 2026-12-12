@@ -95,7 +95,8 @@ def test_matchstats_v4_fields(demo):
 
 def test_read_cached_drops_v3():
     """A v3 cache reads as missing: the version bump recomputes everything."""
-    import os, tempfile
+    import os
+    import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["AIMAUDIT_DATA_DIR"] = tmp

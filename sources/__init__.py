@@ -1,5 +1,5 @@
 """Match import: the only calls the pages make into the package. The network runs on
-explicit actions only; a leaf package (no Streamlit)."""
+explicit actions only; a leaf package (no web framework)."""
 
 from __future__ import annotations
 

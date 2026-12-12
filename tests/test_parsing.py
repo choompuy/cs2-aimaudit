@@ -12,7 +12,7 @@ import pytest
 
 import core
 import store
-from fakes import FakeParser, S1, S2, S3, S4, f64_sid, make_match
+from fakes import FakeParser, S1, S2, S3, S4, make_match
 
 
 def test_hurt_weapon_is_the_fired_one():
