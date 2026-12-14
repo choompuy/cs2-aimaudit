@@ -101,8 +101,17 @@ def _filter_options(frames) -> dict[str, list[str]]:
     weapons = set(frames.weapons["w"].dropna().astype(str)) if len(frames.weapons) and "w" in frames.weapons else set()
     if len(frames.duels) and "w" in frames.duels:
         weapons.update(frames.duels["w"].dropna().astype(str))
+    from ui import icons as weapon_icons
+
+    icon_options = {}
+    for weapon in weapons:
+        key = weapon_icons.weapon_key(weapon)
+        icon = weapon_icons.icon(key) if key else None
+        if icon:
+            icon_options[weapon] = [icon["uri"], icon["w"], icon["h"]]
     from core.model import WEAPON_CLASSES
-    return {"maps": maps, "weapons": sorted(weapons), "classes": sorted(WEAPON_CLASSES)}
+    return {"maps": maps, "weapons": sorted(weapons), "weapon_icons": icon_options,
+            "classes": sorted(WEAPON_CLASSES)}
 
 
 def build_dashboard_bundle(
@@ -165,7 +174,7 @@ def build_dashboard_bundle(
         }
         tab_data = dashagg.build_tab_data(view, summary, benchmarks)
         trends = {
-            metric: aggregate.trend(view, metric, 1)
+            metric: aggregate.trend(view, metric, 5)
             for metric in aggregate.METRICS
         }
         maps = aggregate.by_map(view)

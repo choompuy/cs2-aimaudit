@@ -29,12 +29,16 @@ export interface DashboardBundle {
   counts: { matches: number; rounds: number; duels: number; pending?: number; missing?: number };
   summary?: { n: number; rounds: number; cur: Record<string, number | null>; delta: Record<string, number | null>; delta_info: { w: number; mode: string } | null } | null;
   matches?: Array<Record<string, unknown>>;
+  more?: { form?: { w: number; l: number; t: number } };
   players?: Record<string, string>;
   unsupported_filters?: string[];
-  filter_options?: { maps: string[]; weapons: string[]; classes: string[] };
+  filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] };
   data?: Record<string, unknown>;
   by_map?: Array<{ map: string; n: number; kd: number | null; adr: number | null; win_rate: number | null }>;
-  trends?: Partial<Record<"rating" | "kd" | "adr" | "kast" | "win_rate", Array<{ value: number | null; roll: number | null }>>>;
+  trends?: Partial<Record<"rating" | "kd" | "adr" | "kast" | "win_rate", Array<{
+    i: number; value: number | null; roll: number | null; map: string; date: string;
+    result: string; score: [number, number] | null; demo_id: string;
+  }>>>;
   localized?: {
     lang: string;
     insights: Array<{ kind: string; text: string; hint_text: string; low?: boolean; low_n_text?: string; sample_n?: string; chart?: [string | null, string | null] }>;

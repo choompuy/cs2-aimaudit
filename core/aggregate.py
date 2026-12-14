@@ -697,7 +697,7 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
     cur = view.matches
     if not len(cur):
         return pd.DataFrame(
-            columns=["i", "value", "roll", "lo", "hi", "map", "date", "result", "demo_id"]
+            columns=["i", "value", "roll", "lo", "hi", "map", "date", "result", "score", "demo_id"]
         )
     if m["kind"] in ("duel_median", "duel_pct"):
         vals = view.duels.copy()
@@ -765,6 +765,7 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
             "map": src["map"],
             "date": pd.to_datetime(src["played_at"]).dt.date,
             "result": src["result"],
+            "score": src["score"],
             "demo_id": src["demo_id"],
         }
     )

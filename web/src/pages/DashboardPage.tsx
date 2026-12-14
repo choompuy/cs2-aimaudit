@@ -5,11 +5,11 @@ import { useTranslations } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
 import { DashboardControls } from "../components/DashboardControls";
 import { PendingStats } from "../components/PendingStats";
-import { RowsTable } from "../components/RowsTable";
-import { Sparkline } from "../components/Sparkline";
+import { MetricTrendCard } from "../components/MetricTrendCard";
+import { prettyMap } from "../lib/cells";
 
 type MetricId = "rating" | "kd" | "adr" | "kast" | "win_rate";
-interface TrendRow { value: number | null; roll: number | null }
+interface TrendRow { value: number | null; demo_id: string; map: string; date: string; result: string; score: [number, number] | null }
 interface DashboardData extends DashboardBundle {
   data?: Record<string, unknown> & { scores?: { aim?: number | null; utility?: number | null; impact?: number | null } };
 }
@@ -35,36 +35,36 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title={t("dash_title", "Dashboard")} description={t("dash_caption", "Match history and performance overview")} trailing={
-        <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={query.data?.filter_options?.maps ?? []} weapons={query.data?.filter_options?.weapons ?? []} classes={query.data?.filter_options?.classes ?? []} />
+        <DashboardControls players={query.data?.players} selectedPlayer={query.data?.player ?? ""} maps={(query.data?.filter_options?.maps ?? []).map(prettyMap)} weapons={query.data?.filter_options?.weapons ?? []} weaponIcons={query.data?.filter_options?.weapon_icons} classes={query.data?.filter_options?.classes ?? []} />
       } />
       {query.isLoading && <div className="state-panel">{t("loading_dashboard", "Loading dashboard data…")}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
     {query.data && <PendingStats pending={query.data.counts?.pending ?? 0} filterKey={filterKey} />}
-      {query.data?.unsupported_filters?.includes("exclude_multi_target") && <div className="filter-note">{t("filter_multi_target_unsupported", "Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.")}</div>}
       {query.data && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
       {query.data && summary && (
         <>
           {!query.data.player && <div className="state-panel">{t("dash_no_player", "No player selected. Analyze a demo or configure a Steam account to populate the dashboard.")}</div>}
           <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
-            {metrics.map((metric) => <MetricTile key={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} digits={metric.digits} suffix={metric.suffix} matchesLabel={t("matches", "matches")} />)}
+            {metrics.map((metric, index) => <MetricTile key={metric.id} id={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} form={query.data.more?.form} t={t} digits={metric.digits} suffix={metric.suffix} matchesLabel={t("matches", "matches")} openMatchLabel={t("dash_open_match", "Open match")} resultLabel={(result) => t(`result_${result}`, result)} locale={language} colorIndex={index + 1} />)}
           </section>
-          <section className="score-section">
-            <div className="section-heading"><h2>{t("dash_scores", "Performance profile")}</h2><span>{summary.n} {t("matches", "matches")} · {summary.rounds} {t("rounds", "rounds")}</span></div>
-            <div className="score-grid">
-              <Score label={t("nav_shooting", "Aim")} value={query.data.data?.scores?.aim} />
-              <Score label={t("nav_utility", "Utility")} value={query.data.data?.scores?.utility} />
-              <Score label={t("nav_impact", "Impact")} value={query.data.data?.scores?.impact} />
-            </div>
-          </section>
+          <article className="dashboard-profile-card">
+              <div className="dashboard-section-head"><div><span className="eyebrow">{t("dash_profile_label", "SKILL PROFILE")}</span><h2>{t("dash_scores", "Performance profile")}</h2><p>{t("dash_profile_caption", "A quick balance of mechanics, utility and round impact.")}</p></div></div>
+              <div className="score-grid">
+                <Score label={t("nav_shooting", "Aim")} value={query.data.data?.scores?.aim} />
+                <Score label={t("nav_utility", "Utility")} value={query.data.data?.scores?.utility} />
+                <Score label={t("nav_impact", "Impact")} value={query.data.data?.scores?.impact} />
+              </div>
+              <div className="reading-callout"><strong>{t("dash_reading_title", "Period takeaway")}</strong><p>{dashboardReading(summary, t)}</p></div>
+          </article>
           <section className="content-section insight-section">
-            <div className="section-heading"><h2>{t("dash_focus_title", "What to train")}</h2></div>
-            {query.data.localized?.focus && <article className="focus-card"><div><span>{t("dc_focus_of_week", "Focus of the week")}</span><p>{query.data.localized.focus.text}</p><small>{t("dash_train", "Train:")} {query.data.localized.focus.hint_text}</small></div>{insightPath(query.data.localized.focus.chart, params) && <Link to={insightPath(query.data.localized.focus.chart, params)!}>{t("dash_show_chart", "Open analysis")}</Link>}</article>}
-            <div className="insight-grid">{(query.data.localized?.insights ?? []).map((insight, index) => <article className={`insight-card ${insight.low ? "low" : ""}`} key={`${insight.kind}-${index}`}><p>{insight.text}</p>{insight.low ? <small>{insight.low_n_text}</small> : <><small>{insight.sample_n ? `n=${insight.sample_n}` : ""} · {insight.hint_text}</small>{insightPath(insight.chart, params) && <Link to={insightPath(insight.chart, params)!}>{t("dash_show_chart", "Open analysis")}</Link>}</>}</article>)}</div>
+            <div className="section-heading"><div><span className="eyebrow">{t("dash_insight_label", "MATCH REVIEW")}</span><h2>{t("dash_focus_title", "What to train")}</h2><p>{t("dash_insight_caption", "A short evidence-led plan from the selected matches.")}</p></div></div>
+            {query.data.localized?.focus && <article className="focus-card focus-feature">
+              <div className="focus-symbol" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="5"/><path d="M24 2v10m0 24v10M2 24h10m24 0h10"/></svg></div>
+              <div className="focus-copy"><span>{t("dc_focus_of_week", "Focus of the week")}</span><p>{query.data.localized.focus.text}</p><small>{t("dash_train", "Train:")} {query.data.localized.focus.hint_text}</small></div>
+              {insightPath(query.data.localized.focus.chart, params) && <Link className="focus-cta" to={insightPath(query.data.localized.focus.chart, params)!}>{t("dash_show_chart", "Open analysis")} <b aria-hidden="true">↗</b></Link>}
+            </article>}
+            <div className="insight-grid">{(query.data.localized?.insights ?? []).map((insight, index) => <article className={`insight-card ${insight.low ? "low" : ""}`} key={`${insight.kind}-${index}`}><div className="insight-topline"><span className="insight-index">{String(index + 1).padStart(2, "0")}</span><span className="insight-category">{insight.low ? t("dash_sample_note", "LOW SAMPLE") : t("dash_key_finding", "KEY FINDING")}</span></div><p>{insight.text}</p><div className="insight-footer"><small>{insight.low ? insight.low_n_text : <>{insight.sample_n ? <b>n={insight.sample_n}</b> : null}{insight.hint_text ? ` · ${insight.hint_text}` : ""}</>}</small>{!insight.low && insightPath(insight.chart, params) && <Link to={insightPath(insight.chart, params)!}>{t("dash_show_chart", "Open analysis")} <span aria-hidden="true">→</span></Link>}</div></article>)}</div>
             {!query.data.localized?.focus && !query.data.localized?.insights.length && <div className="empty-state">{t("dash_ins_none", "Not enough data for training insights yet.")}</div>}
-          </section>
-          <section className="content-section">
-            <div className="section-heading"><h2>{t("dash_maps", "Map performance")}</h2><span>{query.data.by_map?.length ?? 0} {t("maps", "maps")}</span></div>
-            <RowsTable rows={(query.data.by_map ?? []).slice(0, 8)} columns={[["map", t("map", "Map")], ["n", t("nav_matches", "Matches")], ["kd", "K/D"], ["adr", "ADR"], ["win_rate", t("dash_win_rate", "Win rate")]]} />
           </section>
         </>
       )}
@@ -72,11 +72,48 @@ export function DashboardPage() {
   );
 }
 
-function MetricTile({ label, value, delta, trend, digits, suffix = "", matchesLabel }: { label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; digits: number; suffix?: string; matchesLabel: string }) {
+function MetricTile({ id, label, value, delta, trend, form, t, digits, suffix = "", matchesLabel, openMatchLabel, resultLabel, locale, colorIndex }: { id: MetricId; label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string; digits: number; suffix?: string; matchesLabel: string; openMatchLabel: string; resultLabel: (result: string) => string; locale: string; colorIndex: number }) {
   const format = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "—" : `${n.toFixed(digits)}${suffix}`;
-  const series = (trend ?? []).map((point) => point.value).filter((point): point is number => point != null && Number.isFinite(point));
-  const deltaText = delta == null || !Number.isFinite(delta) ? "" : `${delta > 0 ? "+" : ""}${format(delta)}`;
-  return <article className="metric-card metric-tile"><div className="metric-top"><span>{label}</span><Sparkline values={series} /></div><strong>{format(value)}</strong><div className="metric-foot"><span className={delta == null ? "" : delta >= 0 ? "delta-positive" : "delta-negative"}>{deltaText}</span><span>{trend?.length ?? 0} {matchesLabel}</span></div></article>;
+  const points = (trend ?? []).filter((point) => point.value != null && Number.isFinite(point.value)).map((point) => ({ ...point, map: prettyMap(point.map) }));
+  return <MetricTrendCard label={label} value={format(value)} delta={delta} points={points} formatValue={format} resultLabel={resultLabel} locale={locale}
+    openChartLabel={t("metric_chart_expand", "Expand graph")} openMatchLabel={openMatchLabel} closeLabel={t("metric_chart_close", "Close chart")}
+    helpText={t("metric_chart_help", "Each point is one match. Select a match to inspect its details, then open it.")} historyLabel={t("metric_chart_history", "Match history")}
+    matchesLabel={matchesLabel} colorIndex={colorIndex}>
+    {id === "win_rate" && <WinRateBreakdown form={form} t={t} />}
+  </MetricTrendCard>;
+}
+
+function WinRateBreakdown({ form, t }: { form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string }) {
+  const counts = [
+    { key: "win", label: t("form_w", "W"), value: form?.w ?? 0, tone: "win" },
+    { key: "tie", label: t("form_d", "D"), value: form?.t ?? 0, tone: "tie" },
+    { key: "loss", label: t("form_l", "L"), value: form?.l ?? 0, tone: "loss" },
+  ];
+  const total = counts.reduce((sum, item) => sum + item.value, 0);
+  return <div className="winrate-breakdown" aria-label={counts.map((item) => `${item.label}: ${item.value}`).join(", ")}>
+    <div className="winrate-stack" aria-hidden="true">{counts.map((item) => item.value > 0 && <i key={item.key} className={item.tone} style={{ width: `${(item.value / Math.max(1, total)) * 100}%` }} />)}</div>
+    <div className="winrate-counts">{counts.map((item) => <span key={item.key}><i className={item.tone} />{item.label}<b>{item.value}</b></span>)}</div>
+  </div>;
+}
+
+function dashboardReading(summary: NonNullable<DashboardData["summary"]>, t: (key: string, fallback: string) => string): string {
+  const deltas = summary.delta ?? {};
+  const current = summary.cur ?? {};
+  const candidates = [
+    { id: "rating", label: t("dash_rating", "Rating"), value: deltas.rating, now: current.rating },
+    { id: "kd", label: t("m_kd", "K/D"), value: deltas.kd, now: current.kd },
+    { id: "adr", label: t("col_adr", "ADR"), value: deltas.adr, now: current.adr },
+    { id: "kast", label: t("dash_kast", "KAST"), value: deltas.kast, now: current.kast },
+    { id: "win_rate", label: t("dash_win_rate", "Win rate"), value: deltas.win_rate, now: current.win_rate },
+  ].filter((item): item is typeof item & { value: number; now: number } => typeof item.value === "number" && Number.isFinite(item.value) && typeof item.now === "number" && Number.isFinite(item.now) && Math.abs(item.now - item.value) > 1e-9)
+    .map((item) => ({ ...item, relative: Math.abs(item.value / (item.now - item.value)) }));
+  if (!candidates.length) return t("dash_reading_empty", "Not enough previous-period data to explain a change yet.");
+  const strongest = [...candidates].sort((a, b) => b.relative - a.relative)[0];
+  const direction = strongest.value > 0 ? t("dash_improved", "improved") : strongest.value < 0 ? t("dash_dipped", "dipped") : t("dash_steady", "stayed level");
+  const places = strongest.id === "rating" || strongest.id === "kd" ? 2 : 0;
+  const amount = `${strongest.value > 0 ? "+" : ""}${strongest.value.toFixed(places)}`;
+  const relative = `${(strongest.relative * 100).toFixed(0)}%`;
+  return t("dash_reading_body", "{metric} {direction} most against the previous period: {amount} ({relative} relative change). Check the training notes below for likely causes.").replace("{metric}", strongest.label).replace("{direction}", direction).replace("{amount}", amount).replace("{relative}", relative);
 }
 
 function insightPath(chart?: [string | null, string | null], params?: URLSearchParams): string | null {
@@ -89,5 +126,6 @@ function insightPath(chart?: [string | null, string | null], params?: URLSearchP
 
 function Score({ label, value }: { label: string; value: number | null | undefined }) {
   const known = value != null && Number.isFinite(value);
-  return <article className="score-card"><span>{label}</span><strong>{known ? Math.round(value) : "—"}</strong><div className="score-track"><i style={{ width: `${known ? Math.max(0, Math.min(100, value)) : 0}%` }} /></div></article>;
+  const score = known ? Math.max(0, Math.min(100, value)) : 0;
+  return <article className="score-card"><span>{label}</span><div className="score-ring" style={{ "--score": score } as React.CSSProperties}><strong>{known ? Math.round(score) : "—"}</strong></div></article>;
 }
