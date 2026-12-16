@@ -39,6 +39,10 @@ export interface DashboardBundle {
     i: number; value: number | null; roll: number | null; map: string; date: string;
     result: string; score: [number, number] | null; demo_id: string;
   }>>>;
+  benchmarks?: {
+    version: number;
+    metrics: Record<string, { best: "high" | "low"; bands: [number, number, number] }>;
+  };
   localized?: {
     lang: string;
     insights: Array<{ kind: string; text: string; hint_text: string; low?: boolean; low_n_text?: string; sample_n?: string; chart?: [string | null, string | null] }>;

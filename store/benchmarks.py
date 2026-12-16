@@ -27,11 +27,11 @@ def benchmarks_path() -> str:
     return os.path.join(data_dir(), "benchmarks.json")
 
 
-BENCH_VERSION = 1
+BENCH_VERSION = 2
 
 DEFAULTS: dict[str, dict] = {
     # ---- core performance (rough club-level reference bands)
-    "rating": {"best": "high", "bands": [1.20, 0.90, 0.60]},
+    "rating": {"best": "high", "bands": [1.40, 1.10, 0.90]},
     "kd": {"best": "high", "bands": [1.40, 1.00, 0.70]},
     "adr": {"best": "high", "bands": [90.0, 75.0, 60.0]},
     "win_rate": {"best": "high", "bands": [60.0, 50.0, 40.0]},
@@ -83,6 +83,15 @@ def read_benchmarks() -> dict:
         ):
             metrics[k] = {"best": v.get("best") or DEFAULTS[k]["best"],
                           "bands": list(v["bands"])}
+    # v1 shipped an outdated Rating 1.0 band. Upgrade only that untouched
+    # default; preserve any user-edited thresholds without modification.
+    old_rating = {"best": "high", "bands": [1.20, 0.90, 0.60]}
+    try:
+        old_version = int(got.get("version", 0))
+    except (TypeError, ValueError):
+        old_version = 0
+    if old_version < 2 and user.get("rating") == old_rating:
+        metrics["rating"] = dict(DEFAULTS["rating"])
     out = {"version": BENCH_VERSION, "metrics": metrics}
     if got != out:
         write_benchmarks(out)

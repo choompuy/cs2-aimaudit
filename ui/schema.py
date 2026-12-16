@@ -83,6 +83,15 @@ def build_cols(table_id: str, *, all_columns: bool = False, t=None) -> list[Col]
     cols = []
     for col_id in shown:
         m = _merged(spec, table_id, col_id)
+        grade = _grade(m.get("grade"))
+        if col_id == "rating":
+            # Rating thresholds are user-editable in data/benchmarks.json.
+            # The table renderer's grade order is [bad, ok, good], while
+            # benchmark bands are stored [excellent, good, weak].
+            from store.benchmarks import read_benchmarks
+
+            bands = read_benchmarks()["metrics"]["rating"]["bands"]
+            grade = (float(bands[2]), float(bands[1]), float(bands[0]))
         cols.append(
             Col(
                 key=col_id,
@@ -96,7 +105,7 @@ def build_cols(table_id: str, *, all_columns: bool = False, t=None) -> list[Col]
                 sort=_norm(m.get("sort_by"), "none"),
                 tones=m.get("tones"),
                 sticky=bool(m.get("sticky", False)),
-                grade=_grade(m.get("grade")),
+                grade=grade,
                 title_by=_norm(m.get("title_by"), "none"),
                 named=bool(m.get("named", False)),
                 marks=bool(m.get("marks", False)),

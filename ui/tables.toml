@@ -447,14 +447,13 @@ best = "high"
 label = "col_first"
 grade = [35, 50, 65]
 
-# v3: the round-level columns (core/roundstats). Rating 1.0 is graded around the
-# average player's 1.00; KAST and the round shares by the usual pro-scene ranges.
-# Rating 1.0: below 0.9 red, 0.9..1.2 the plain text colour, 1.2 and up green
+# v3: round-level columns. The Rating thresholds are replaced at runtime
+# from data/benchmarks.json (bands: excellent, good, weak).
 [metric.rating]
 fmt = "{:.2f}"
 best = "high"
 help = "col_rating_help"
-grade = [0.6, 0.9, 1.2]
+grade = [0.9, 1.1, 1.4]
 
 [metric.kast]
 fmt = "{:.0f}%"

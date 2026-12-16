@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import "../styles/table.css";
+import { gradeColor, gradeMetric, type GradeThresholds } from "../lib/grading";
 
 /** One cell: [sort value, display text, bar fraction, badge tone, grade 0..1]. */
 export type Cell = [string | number | null, string, number | null, string | null, number | null];
@@ -27,6 +28,8 @@ export interface TableColumn {
   mw: number;
   /** part of the compact (Basic) view */
   bs: boolean;
+  /** Raw-value thresholds from the table schema / editable benchmarks. */
+  g?: GradeThresholds | null;
 }
 
 export interface TableRow { i: number; k: string; s: string | null; c: Cell[] }
@@ -72,11 +75,6 @@ const revealCut = (text: string) => (event: MouseEvent<HTMLElement>) => {
   const node = event.currentTarget;
   if (node.scrollWidth > node.clientWidth) node.title = text;
 };
-
-/** quality 0..1 -> three colours, never a gradient (ui/tables.toml "grade") */
-export function gradeColor(q: number): string {
-  return q < 0.6 ? "var(--tier-bad)" : q >= 1 ? "var(--tier-good)" : "var(--text-primary)";
-}
 
 function compare(a: TableRow, b: TableRow, ci: number, dir: number): number {
   const x = a.c[ci][0], y = b.c[ci][0];
@@ -132,7 +130,11 @@ export function DataTable({ payload, full = false, only, sort, onSort, onRowClic
         : MARKS[raw] && <span className="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{MARKS[raw]}</svg></span>;
       return <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ""}`}>{mark}{cell[1]}</span>;
     }
-    return <span className={`val${cell[3] && c.t !== "text" ? ` tc tone-${cell[3]}` : ""}`} onMouseEnter={revealCut(cell[1])} style={cell[4] != null ? { color: gradeColor(cell[4]) } : undefined}>{cell[1]}</span>;
+    const grade = c.g
+      ? gradeMetric(typeof cell[0] === "number" ? cell[0] : null, c.g)
+      : gradeMetric(cell[4], { quality: true });
+    const color = gradeColor(grade);
+    return <span className={`val${cell[3] && c.t !== "text" ? ` tc tone-${cell[3]}` : ""}`} onMouseEnter={revealCut(cell[1])} style={color ? { color } : undefined}>{cell[1]}</span>;
   };
 
   const tableClass = ["aa-t", payload.tint ? "tint" : "", fixed ? "fixed" : ""].filter(Boolean).join(" ");

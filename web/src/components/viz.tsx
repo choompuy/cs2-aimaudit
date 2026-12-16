@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { gradeMetric } from "../lib/grading";
 
 /** Small CSS-drawn blocks for the analysis pages: panels, meters, stat tiles,
  *  column bars and the W/L form strip. No chart library: they are static,
@@ -7,11 +8,10 @@ import { Link } from "react-router-dom";
 
 export type Tone = "positive" | "negative" | "accent" | "info" | "warning" | "opponent" | "muted" | null;
 
-/** A tone from a value against two thresholds (good when at least `good`). */
+/** A tone from the shared grading rule; normal values remain uncoloured. */
 export function tier(value: number | null | undefined, good: number, bad: number, lowerIsBetter = false): Tone {
-  if (value == null || !Number.isFinite(value)) return null;
-  if (lowerIsBetter) return value <= good ? "positive" : value > bad ? "negative" : null;
-  return value >= good ? "positive" : value < bad ? "negative" : null;
+  const level = gradeMetric(value, { good, bad, lowerIsBetter });
+  return level === "good" || level === "excellent" ? "positive" : level === "poor" ? "negative" : null;
 }
 
 export function Panel({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {

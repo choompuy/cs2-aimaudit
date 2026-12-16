@@ -110,3 +110,29 @@ def test_short_name_clips_wide_and_zalgo_names():
     assert short_name("入" * 20) == "入" * 16 + "…"
     # zalgo: at most two stacked marks per letter
     assert short_name("a" + "́" * 30 + "b") == "á́b"
+
+
+def test_rating_table_grade_uses_editable_benchmarks(tmp_path, monkeypatch):
+    import json
+    import os
+
+    monkeypatch.setenv("AIMAUDIT_DATA_DIR", str(tmp_path))
+    from store.benchmarks import read_benchmarks
+
+    bench = read_benchmarks()
+    assert bench["metrics"]["rating"]["bands"] == [1.4, 1.1, 0.9]
+    cols = schema.build_cols("matches", t=lambda key, **kw: key)
+    rating = next(col for col in cols if col.key == "rating")
+    assert rating.grade == (0.9, 1.1, 1.4)
+
+    path = os.path.join(str(tmp_path), "benchmarks.json")
+    data = json.load(open(path, encoding="utf-8"))
+    data["metrics"]["rating"]["bands"] = [1.5, 1.2, 0.95]
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    cols = schema.build_cols("matches", t=lambda key, **kw: key)
+    rating = next(col for col in cols if col.key == "rating")
+    assert rating.grade == (0.95, 1.2, 1.5)
+
+    payload = table_payload({"rating": [0.8, 1.2, 1.5]}, [rating])
+    assert payload["cols"][0]["g"] == {"bad": 0.95, "good": 1.2, "excellent": 1.5}

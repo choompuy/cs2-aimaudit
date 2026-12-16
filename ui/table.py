@@ -123,6 +123,14 @@ def _col_payload(c: Col) -> dict:
         "n": bool(c.named),
         "mk": bool(c.marks),
         "mw": c.min_w or 0,
+        "g": (
+            ({"bad": c.grade[0], "good": c.grade[1], "excellent": c.grade[2]}
+             if c.key == "rating" and len(c.grade) == 3
+             else {"bad": c.grade[1] if len(c.grade) == 3 else c.grade[0],
+                   "good": c.grade[-1],
+                   "lowerIsBetter": c.best == "low"})
+            if isinstance(c.grade, tuple) else None
+        ),
     }
 
 
