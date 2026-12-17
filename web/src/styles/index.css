@@ -1,6 +1,5 @@
 /* Global styles entry point. Keep imports in cascade order. */
 @import './tokens.css';
-@import '../replay/roundrep.css';
 @import './base.css';
 @import './shell.css';
 @import './controls.css';

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 // @ts-ignore — vanilla-JS renderer, it owns the canvas DOM.
 import replayRenderer from '../replay/roundrep.js'
+import '../replay/roundrep.css'
 
 export function ReplayCanvas({ payload, onRound }: { payload: Record<string, unknown>; onRound: (round: number) => void }) {
   const root = useRef<HTMLDivElement>(null)

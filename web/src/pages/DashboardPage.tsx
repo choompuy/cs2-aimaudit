@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api, type DashboardBundle } from '../lib/api'
 import { dashboardFilterKey } from '../lib/params'
 import { useTranslations } from '../lib/i18n'
@@ -38,6 +38,11 @@ export function DashboardPage() {
   const { t, language } = useTranslations()
   const query = useQuery({
     queryKey: ['dashboard', 'bundle', filterKey, language],
+    // one bundle serves every analytics page; imports and recomputes invalidate it
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    // keep the old numbers on screen while a new filter loads
+    placeholderData: keepPreviousData,
     queryFn: () => api<DashboardData>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
   })
   const summary = query.data?.summary

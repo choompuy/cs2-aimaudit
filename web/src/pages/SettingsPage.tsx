@@ -66,7 +66,10 @@ export function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ steam_id64: steamId.trim(), replays_dir: replaysDir.trim(), downloads }),
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['settings'] }),
+    onSuccess: () => {
+      // the profile decides whose statistics the other pages show
+      for (const key of ['settings', 'dashboard', 'library', 'match']) client.invalidateQueries({ queryKey: [key] })
+    },
   })
   const clearCache = useMutation({
     mutationFn: () => api<{ freed_bytes: number }>('/api/settings/cache/clear', { method: 'POST' }),

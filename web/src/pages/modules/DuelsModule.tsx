@@ -1,0 +1,133 @@
+import { enumLabel } from '../../lib/cells'
+import { fmtPct } from '../../lib/fmt'
+import { useTranslations, type Translate } from '../../lib/i18n'
+import { RowsTable } from '../../components/RowsTable'
+import { Meters, Panel, StatTiles, tier, type MeterItem } from '../../components/viz'
+import { type DataRow, Funnel, SectionTitle, obj, rows, num } from './shared'
+
+export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: DataRow[]; byType: DataRow[] }) {
+  const { t } = useTranslations()
+  const empty = t('no_data', 'No data for the selected filters.')
+  const cond = obj(data.cond)
+  const first = rows(cond.by_first)
+  const mine = first.find((r) => r.case === 'me')
+  const theirs = first.find((r) => r.case === 'opp')
+  const total = first.reduce((sum, r) => sum + (num(r.n) ?? 0), 0)
+  const wins = first.reduce((sum, r) => sum + (num(r.wins) ?? 0), 0)
+  return (
+    <>
+      <StatTiles
+        items={[
+          { key: 'n', label: t('module_duels', 'duels'), value: String(total), sub: `${wins} ${t('wins', 'Wins').toLowerCase()}` },
+          {
+            key: 'wr',
+            label: t('dc_wr_of_duels', 'Duel win rate'),
+            value: fmtPct(total ? (wins / total) * 100 : null, 0),
+            tone: tier(total ? (wins / total) * 100 : null, 55, 45),
+          },
+          {
+            key: 'me',
+            label: `${t('first_shooter', 'First shooter')}: ${t('first_me', 'me')}`,
+            value: fmtPct(num(mine?.wr), 0),
+            sub: `${mine?.wins ?? 0}/${mine?.n ?? 0}`,
+            tone: tier(num(mine?.wr), 55, 45),
+          },
+          {
+            key: 'opp',
+            label: `${t('first_shooter', 'First shooter')}: ${t('first_opponent', 'opponent')}`,
+            value: fmtPct(num(theirs?.wr), 0),
+            sub: `${theirs?.wins ?? 0}/${theirs?.n ?? 0}`,
+            tone: tier(num(theirs?.wr), 55, 45),
+          },
+          {
+            key: 'cls',
+            label: t('dc_classified_share', 'classified: {v}').replace(': {v}', ''),
+            value: fmtPct((num(data.classified) ?? 0) * 100, 0),
+          },
+        ]}
+      />
+      <div className="panel-grid">
+        <Panel title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
+          <Meters
+            empty={empty}
+            max={100}
+            items={rows(cond.by_band).map((r) => ({
+              key: String(r.band),
+              label: enumLabel('band', String(r.band), t),
+              value: num(r.wr),
+              text: fmtPct(num(r.wr), 0),
+              sub: `${r.wins ?? 0}/${r.n ?? 0}`,
+              tone: tier(num(r.wr), 55, 45),
+            }))}
+          />
+        </Panel>
+        <Panel title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
+          <Meters empty={empty} items={lossItems(data.loss, t)} />
+        </Panel>
+      </div>
+      <section className="content-section">
+        <SectionTitle title={t('duels_distance_bands', 'Duel distance bands')} />
+        <RowsTable
+          settingsKey="dashboard-duels-distance"
+          rows={byBand}
+          columns={[
+            ['band', t('col_distance', 'Distance')],
+            ['duels', t('duel_count', 'Duels')],
+            ['kd', t('m_kd', 'K/D')],
+            ['hs_pct', t('headshots', 'Headshots')],
+            ['open_win_pct', t('opening_win_rate', 'Opening win rate')],
+            ['err_med', t('median_error', 'Median error')],
+            ['dur_med', t('median_duration', 'Median duration')],
+          ]}
+        />
+      </section>
+      <section className="content-section">
+        <SectionTitle title={t('duels_types', 'Duel types')} />
+        <RowsTable
+          settingsKey="dashboard-duels-types"
+          rows={byType}
+          columns={[
+            ['type', t('type', 'Type')],
+            ['duels', t('duel_count', 'Duels')],
+            ['kd', t('m_kd', 'K/D')],
+            ['hs_pct', t('headshots', 'Headshots')],
+            ['open_win_pct', t('opening_win_rate', 'Opening win rate')],
+            ['traded', t('trades', 'Trades')],
+          ]}
+        />
+      </section>
+      <div className="panel-grid">
+        <Panel title={t('dc_trade_funnel', 'Trade funnel')}>
+          <Funnel value={data.funnel} t={t} />
+        </Panel>
+        <Panel title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
+          <Meters empty={empty} max={100} items={firstItems(cond.by_first, t)} />
+        </Panel>
+      </div>
+    </>
+  )
+}
+
+function firstItems(value: unknown, t: Translate): MeterItem[] {
+  return rows(value).map((r) => ({
+    key: String(r.case),
+    label: enumLabel('case', String(r.case), t),
+    value: num(r.wr),
+    text: fmtPct(num(r.wr), 0),
+    sub: `${r.wins ?? 0}/${r.n ?? 0}`,
+    tone: tier(num(r.wr), 55, 45),
+  }))
+}
+
+function lossItems(value: unknown, t: Translate): MeterItem[] {
+  return rows(value)
+    .sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0))
+    .map((r, i) => ({
+      key: String(r.cause),
+      label: enumLabel('cause', String(r.cause), t),
+      value: num(r.share),
+      text: fmtPct(num(r.share), 0),
+      sub: `n=${r.n ?? 0}`,
+      tone: i === 0 ? ('negative' as const) : ('muted' as const),
+    }))
+}
