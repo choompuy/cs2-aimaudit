@@ -1484,3 +1484,18 @@ metric_chart_close = "Close chart"
 metric_chart_help = "Each point is one match. Select a match to inspect its map, date, result and score, then open it."
 metric_chart_history = "MATCH HISTORY"
 metric_chart_expand = "Expand graph"
+
+score_breakdown_label = "SCORE BREAKDOWN"
+score_weight = "Weight"
+score_contribution = "Contribution"
+
+grade_excellent = "Excellent"
+grade_good = "Good"
+grade_normal = "Average"
+grade_poor = "Needs work"
+progress_rating_tiers = "RATING TIERS"
+rating_distribution = "Rating distribution"
+rating_distribution_note = "Your match-level HLTV Rating 1.0, grouped by the editable benchmark bands. This is not a FACEIT or Premier rank."
+
+map_small_sample = "Small sample · interpret carefully"
+map_side_win_rate = "CT / T win rate"

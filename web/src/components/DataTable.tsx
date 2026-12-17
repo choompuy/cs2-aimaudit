@@ -122,6 +122,11 @@ export function DataTable({ payload, full = false, only, sort, onSort, onRowClic
     if (ico) {
       return <><span className="ic" role="img" aria-label={cell[1]} title={cell[1]} style={iconStyle(ico)} />{c.n && <span className="val nm">{cell[1]}</span>}</>;
     }
+    if (c.t === "rating") {
+      const level = c.g ? gradeMetric(typeof cell[0] === "number" ? cell[0] : null, c.g) : null;
+      const color = gradeColor(level);
+      return <span className={`rating-cell${level ? ` rating-${level}` : ""}`} style={color ? { color } : undefined}>{cell[1]}</span>;
+    }
     if (c.t === "badge" && cell[1] !== "") {
       const raw = String(cell[0]);
       const skull = raw === "death" ? icon("skull") : undefined;
@@ -176,7 +181,7 @@ export function DataTable({ payload, full = false, only, sort, onSort, onRowClic
 export interface SimpleColumn<R> {
   key: string;
   label: string;
-  kind?: "num" | "text" | "badge";
+  kind?: "num" | "text" | "badge" | "rating";
   /** the display text; default String(value) */
   format?: (value: unknown, row: R) => string;
   /** badge tone of a value */
@@ -186,6 +191,8 @@ export interface SimpleColumn<R> {
   /** what sorts first */
   best?: "high" | "low";
   sticky?: boolean;
+  /** Rating / metric grade from the editable benchmark bands. */
+  grade?: GradeThresholds;
 }
 
 /** Build a TablePayload from plain rows, so every grid draws through one component. */
@@ -194,7 +201,7 @@ export function simplePayload<R extends Record<string, unknown>>(rows: R[], colu
   return {
     cols: columns.map((c) => {
       const kind = c.kind ?? "num";
-      return { k: c.key, l: c.label, t: kind, b: Boolean(c.bar), tn: "info", h: "", f: kind !== "num" || c.best === "low" ? "asc" : "desc", s: Boolean(c.sticky), n: false, mk: false, mw: 0, bs: true };
+      return { k: c.key, l: c.label, t: kind, b: Boolean(c.bar), tn: "info", h: "", f: kind === "text" || kind === "badge" || c.best === "low" ? "asc" : "desc", s: Boolean(c.sticky), n: false, mk: false, mw: 0, bs: true, g: c.grade ?? null };
     }),
     rows: rows.map((row, i) => ({
       i,

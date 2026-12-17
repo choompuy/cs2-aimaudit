@@ -72,7 +72,7 @@ export function MatchesPage() {
     {library.error && <div className="state-panel state-error">{library.error.message}</div>}
     {library.data && <section className="matches-list">
       <div className="table-toolbar"><strong>{t("match_count", "Matches: {n}").replace("{n}", String(library.data.count))}</strong><span>{t("local_cache", "Local cache")} · {library.data.signature}</span></div>
-      <DataTable payload={matchesPayload(library.data.matches, t, language)}
+      <DataTable payload={matchesPayload(library.data.matches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
         onRowClick={(row) => { const id = byKey.get(row.k)?.demo_id; if (id) navigate(`/match/${encodeURIComponent(id)}/overview`); }}
         trailing={{ label: t("match_action", "Action"), render: (row) => {
           const match = byKey.get(row.k);
@@ -89,7 +89,7 @@ export function MatchesPage() {
 
 const RESULT_TONE: Record<string, string> = { win: "positive", loss: "negative", tie: "info" };
 
-function matchesPayload(matches: LibraryMatch[], t: Translate, language: string) {
+function matchesPayload(matches: LibraryMatch[], t: Translate, language: string, ratingBands?: [number, number, number]) {
   const dateFmt = new Intl.DateTimeFormat(language, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   const rows = matches.map((match) => ({
     ...match,
@@ -102,6 +102,7 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string)
     adr: match.line?.adr ?? null,
     hs: match.line?.hs_pct ?? null,
     kast: match.line?.kast ?? null,
+    rating: match.line?.rating ?? null,
     status: match.has_stats ? t("analysis_ready", "Ready") : demoStateLabel(match.demo_state, t),
   }));
   const tier = (good: number, bad: number) => (v: unknown) => (typeof v !== "number" ? null : v >= good ? "positive" : v < bad ? "negative" : null);
@@ -110,6 +111,7 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string)
     { key: "date", label: t("match_date", "Date"), format: (_v, row) => (row.played_at ? dateFmt.format(new Date(row.played_at)) : "—"), best: "low" },
     { key: "score_text", label: t("match_score", "Score"), kind: "badge", tone: (_v, row) => RESULT_TONE[row.result ?? ""] ?? null },
     { key: "kda", label: "K / D / A", kind: "text" },
+    { key: "rating", label: t("col_rating", "Rating"), kind: "rating", format: (v) => (typeof v === "number" ? v.toFixed(2) : "—"), grade: { excellent: ratingBands?.[0] ?? 1.4, good: ratingBands?.[1] ?? 1.1, bad: ratingBands?.[2] ?? 0.9 } },
     { key: "kd", label: "K/D", kind: "badge", format: (v) => (typeof v === "number" ? v.toFixed(2) : "—"), tone: tier(1.1, 0.9) },
     { key: "adr", label: "ADR", format: (v) => (typeof v === "number" ? String(Math.round(v)) : "—"), tone: tier(85, 65) },
     { key: "kast", label: "KAST", format: (v) => (typeof v === "number" ? `${Math.round(v)}%` : "—") },

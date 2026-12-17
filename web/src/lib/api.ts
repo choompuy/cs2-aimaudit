@@ -15,13 +15,14 @@ export interface LibraryMatch {
   demo_state: string;
   missing: boolean;
   has_stats: boolean;
-  line?: { kills: number | null; deaths: number | null; assists: number | null; kd: number | null; adr: number | null; hs_pct: number | null; kast: number | null } | null;
+  line?: { kills: number | null; deaths: number | null; assists: number | null; kd: number | null; adr: number | null; hs_pct: number | null; kast: number | null; rating?: number | null } | null;
 }
 
 export interface LibraryResponse {
   matches: LibraryMatch[];
   count: number;
   signature: string;
+  benchmarks?: { metrics?: Record<string, { best: "high" | "low"; bands: [number, number, number] }> };
 }
 
 export interface DashboardBundle {

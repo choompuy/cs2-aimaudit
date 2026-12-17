@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { DataTable, simplePayload, type SimpleColumn } from "./DataTable";
 import { formatCell, metricLabel } from "../lib/cells";
 import { useTranslations } from "../lib/i18n";
+import type { GradeThresholds } from "../lib/grading";
 
 type Row = Record<string, unknown>;
 
@@ -14,7 +15,7 @@ const TIERS: Record<string, [number, number]> = {
 const RESULT_TONE: Record<string, string> = { win: "positive", loss: "negative", tie: "info", kill: "positive", death: "negative" };
 
 /** Plain API rows through the one DataTable: [key, label] columns, generic formatting. */
-export function RowsTable({ rows, columns }: { rows: Row[]; columns?: Array<[string, string]> }) {
+export function RowsTable({ rows, columns, ratingBands }: { rows: Row[]; columns?: Array<[string, string]>; ratingBands?: [number, number, number] }) {
   const { t } = useTranslations();
   const payload = useMemo(() => {
     const fields = columns ?? (rows[0] ? Object.keys(rows[0]).slice(0, 8).map((key) => [key, metricLabel(key, t)] as [string, string]) : []);
@@ -22,7 +23,8 @@ export function RowsTable({ rows, columns }: { rows: Row[]; columns?: Array<[str
       key, label,
       format: (value) => formatCell(key, value, t),
       bar: BAR_KEYS.has(key),
-      kind: key === "result" ? "badge" : rows.some((r) => typeof r[key] === "number") ? "num" : "text",
+      kind: key === "result" ? "badge" : key === "rating" ? "rating" : rows.some((r) => typeof r[key] === "number") ? "num" : "text",
+      grade: key === "rating" ? ({ excellent: ratingBands?.[0] ?? 1.4, good: ratingBands?.[1] ?? 1.1, bad: ratingBands?.[2] ?? 0.9 } satisfies GradeThresholds) : undefined,
       tone: (value: unknown, row: Row) => key === "result" || key === "score" ? RESULT_TONE[String(row.result)] ?? null
         : TIERS[key] && typeof value === "number" ? (value >= TIERS[key][0] ? "positive" : value < TIERS[key][1] ? "negative" : null) : null,
       best: LOW_FIRST.has(key) ? "low" : "high",
@@ -33,6 +35,6 @@ export function RowsTable({ rows, columns }: { rows: Row[]; columns?: Array<[str
       stripe: (row) => RESULT_TONE[String(row.result)] ?? null,
       rowKey: (row, i) => String(row.demo_id ?? row.map ?? row.weapon ?? row.band ?? row.type ?? row.cause ?? row.tick ?? i),
     });
-  }, [rows, columns, t]);
+  }, [rows, columns, ratingBands, t]);
   return <DataTable payload={payload} />;
 }

@@ -12,6 +12,9 @@ import type { SparkPoint } from "../components/Sparkline";
 import { MetricTrendCard } from "../components/MetricTrendCard";
 import { TrendChart } from "../components/charts";
 import { HitDistribution } from "../components/HitDistribution";
+import { ScoreBreakdown } from "../components/ScoreBreakdown";
+import { MapCard } from "../components/MapCard";
+import { gradeMetric, type GradeLevel } from "../lib/grading";
 import { Columns, FormStrip, Meters, Mirror, Panel, StatTiles, tier, type MeterItem, type StatItem } from "../components/viz";
 
 type DataRow = Record<string, unknown>;
@@ -30,6 +33,7 @@ interface ModuleBundle {
   players?: Record<string, string>;
   unsupported_filters?: string[];
   filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] };
+  benchmarks?: { metrics?: Record<string, { best: "high" | "low"; bands: [number, number, number] }> };
 }
 
 const config = {
@@ -78,8 +82,8 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
       {module === "duels" && <DuelsModule data={bundle.data} byBand={bundle.by_band} byType={bundle.by_duel_type} />}
       {module === "utility" && <UtilityModule data={bundle.data} />}
       {module === "impact" && <ImpactModule data={bundle.data} />}
-      {module === "maps" && <MapsModule rows={bundle.by_map} />}
-      {module === "progress" && <ProgressModule trends={bundle.trends ?? {}} matches={bundle.matches} more={bundle.more} />}
+      {module === "maps" && <MapsModule rows={bundle.by_map} ratingBands={bundle.benchmarks?.metrics?.rating?.bands} winRateBands={bundle.benchmarks?.metrics?.win_rate?.bands} />}
+      {module === "progress" && <ProgressModule trends={bundle.trends ?? {}} matches={bundle.matches} more={bundle.more} ratingBands={bundle.benchmarks?.metrics?.rating?.bands} />}
     </>}
     {bundle && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
   </>;
@@ -110,6 +114,7 @@ function AimModule({ data, trends, summary, duels }: { data: DataRow; trends: Re
   const errGap = lowErrWr != null && num(errHigh?.wr) != null ? lowErrWr - (num(errHigh?.wr) ?? 0) : null;
   return <>
     <AimHero score={num(scores.aim)} firstAcc={num(obj(summary.cur).first_acc)} aimErr={num(obj(summary.cur).aim_err)} accuracy={num(obj(summary.cur).accuracy)} headShare={num(hitgroups.find((r) => r.zone === "head")?.share)} speed={speed} duels={duels} t={t} />
+    <ScoreBreakdown title={t("dc_score_aim", "Aim score")} score={num(scores.aim)} parts={rows(scores.aim_parts).map((part) => ({ part: String(part.part), value: num(part.value) ?? 0, weight: num(part.weight) ?? 0 })).filter((part) => part.weight > 0)} t={t} emptyLabel={empty} />
     <div className="panel-grid aim-analysis-grid">
       <Panel title={t("dc_wr_by_err", "Win rate vs aim error")} aside={t("dc_err_units", "First-shot aim error · degrees")}>
         <Meters empty={empty} max={100} items={byErr.map((r) => ({ key: String(r.bin), label: enumLabel("bin", String(r.bin), t), value: num(r.wr), text: fmtPct(num(r.wr), 0), sub: `${r.wins ?? 0}/${r.n ?? 0} ${t("duel_count", "duels").toLowerCase()}`, tone: tier(num(r.wr), 55, 45) }))} />
@@ -302,6 +307,16 @@ function UtilityModule({ data }: { data: DataRow }) {
   const thrown = num(util.thrown) ?? 0;
   if (!thrown) return <div className="empty-state">{t("dc_util_none", "The match caches carry no utility data.")}</div>;
   return <>
+    <ScoreBreakdown
+      title={t("dc_score_utility", "Utility score")}
+      score={num(scores.utility)}
+      parts={[
+        ...rows(scores.utility_parts).map((part) => ({ part: String(part.part), value: num(part.value), weight: (num(part.weight) ?? 0) * (num(scores.utility_quality) != null && num(scores.utility_quantity) != null ? 0.6 : num(scores.utility_quality) != null ? 1 : 0) })),
+        ...(num(scores.utility_quantity) != null ? [{ part: "quantity", value: num(scores.utility_quantity)!, weight: num(scores.utility_quality) != null ? 0.4 : 1 }] : []),
+      ].filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)}
+      t={t}
+      emptyLabel={empty}
+    />
     <StatTiles columns={4} items={[
       { key: "thrown", label: t("dc_nade_count", "How many grenades thrown"), value: String(thrown), sub: `${fmtRatio(num(util.per_round), 2)} ${t("dc_per_round", "grenades per round")}` },
       { key: "ef", label: t("enemies_flashed", "Enemies flashed"), value: String(util.enemies_flashed ?? "—"), sub: `${fmtRatio(num(util.per_flash), 2)} ${t("dc_part_per_flash", "Enemies per flash").toLowerCase()}`, tone: tier(num(util.per_flash), 0.8, 0.4) },
@@ -338,12 +353,10 @@ function ImpactModule({ data }: { data: DataRow }) {
   const rounds = num(kast.rounds) ?? 0;
   const role = typeof data.role === "string" ? data.role : null;
   const bins = Array.isArray(timing.bins) ? (timing.bins as number[]) : [];
+  const impactParts = rows(scores.impact_parts).map((part) => ({ part: String(part.part), value: num(part.value), weight: num(part.weight) ?? 0 }));
   return <>
-    <div className="panel-grid panel-grid-3">
-      {([["aim", "dc_score_aim", "Aim"], ["utility", "dc_score_utility", "Utility"], ["impact", "dc_score_impact", "Impact"]] as const).map(([key, label, fallback]) =>
-        <Panel key={key} title={t(label, fallback)} aside={<b className="panel-score">{fmtRatio(num(scores[key]), 0)}</b>}>
-          <Meters empty={empty} max={100} items={partItems(scores[`${key}_parts`], t)} />
-        </Panel>)}
+    <div className="score-breakdown-grid">
+      <ScoreBreakdown title={t("dc_score_impact", "Impact score")} score={num(scores.impact)} parts={impactParts.filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)} t={t} emptyLabel={empty} />
     </div>
     <div className="panel-grid">
       <Panel title={t("impact_kast", "KAST components")} aside={`${rounds} ${t("dc_rounds_n", "rounds")}`}>
@@ -376,27 +389,31 @@ function ImpactModule({ data }: { data: DataRow }) {
 
 /* ------------------------------------------------------------------ maps */
 
-function MapsModule({ rows: mapRows }: { rows: DataRow[] }) {
+function MapsModule({ rows: mapRows, ratingBands, winRateBands }: { rows: DataRow[]; ratingBands?: [number, number, number]; winRateBands?: [number, number, number] }) {
   const { t } = useTranslations();
-  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.rating) ?? 0) - (num(a.rating) ?? 0));
+  const rating = ratingBands ?? [1.4, 1.1, 0.9];
+  const winRate = winRateBands ?? [60, 50, 40];
+  const ratingThresholds = { excellent: rating[0], good: rating[1], bad: rating[2] };
+  const winRateThresholds = { good: winRate[1], bad: winRate[2] };
+  const labels = {
+    excellent: t("grade_excellent", "Excellent"), good: t("grade_good", "Good"),
+    normal: t("grade_normal", "Average"), poor: t("grade_poor", "Needs work"),
+    rating: t("col_rating", "Rating"), winRate: t("win_rate", "Win rate"),
+    kd: t("m_kd", "K/D"), adr: t("col_adr", "ADR"), sides: t("map_side_win_rate", "CT / T win rate"),
+  };
+  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.rating) ?? -Infinity) - (num(a.rating) ?? -Infinity));
   return <>
-    <div className="map-cards">{best.map((r) => <article key={String(r.map)} className="map-card">
-      <header><strong>{prettyMap(r.map)}</strong><span>{r.n as number} {t("module_matches", "matches")}</span></header>
-      <div className="map-card-main"><b className={`tone-${tier(num(r.rating), 1.1, 0.9) ?? "muted"}`}>{fmtRatio(num(r.rating), 2)}</b><small>{t("col_rating", "Rating")}</small></div>
-      <dl>
-        <div><dt>{t("win_rate", "Win rate")}</dt><dd className={`tone-${tier(num(r.win_rate), 55, 45) ?? "muted"}`}>{fmtPct(num(r.win_rate), 0)}</dd></div>
-        <div><dt>{t("m_kd", "K/D")}</dt><dd>{fmtRatio(num(r.kd), 2)}</dd></div>
-        <div><dt>ADR</dt><dd>{fmtRatio(num(r.adr), 0)}</dd></div>
-        <div><dt>CT / T</dt><dd>{fmtPct(num(r.ct_round_win), 0)} / {fmtPct(num(r.t_round_win), 0)}</dd></div>
-      </dl>
-    </article>)}</div>
-    <section className="content-section"><SectionTitle title={t("maps_performance", "Map performance")} /><RowsTable rows={mapRows} columns={[["map", t("col_mmap", "Map")], ["n", t("module_matches", "Matches")], ["rating", t("col_rating", "Rating")], ["win_rate", t("win_rate", "Win rate")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["kast", t("col_kast", "KAST")], ["hs_pct", t("headshots", "Headshots")], ["accuracy", t("m_acc", "Accuracy")], ["open_win_pct", t("opening_win_rate", "Opening win rate")]]} /></section>
+    <div className="map-cards">{best.map((r) => <MapCard key={String(r.map)} map={String(r.map)} matches={num(r.n) ?? 0}
+      rating={num(r.rating)} winRate={num(r.win_rate)} kd={num(r.kd)} adr={num(r.adr)} ctWin={num(r.ct_round_win)} tWin={num(r.t_round_win)}
+      ratingThresholds={ratingThresholds} winRateThresholds={winRateThresholds} labels={labels}
+      sampleLabel={t("map_small_sample", "Small sample · interpret carefully")} matchesLabel={t("module_matches", "matches")} />)}</div>
+    <section className="content-section"><SectionTitle title={t("maps_performance", "Map performance")} /><RowsTable rows={mapRows} ratingBands={ratingBands} columns={[["map", t("col_mmap", "Map")], ["n", t("module_matches", "Matches")], ["rating", t("col_rating", "Rating")], ["win_rate", t("win_rate", "Win rate")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["kast", t("col_kast", "KAST")], ["hs_pct", t("headshots", "Headshots")], ["accuracy", t("m_acc", "Accuracy")], ["open_win_pct", t("opening_win_rate", "Opening win rate")]]} /></section>
   </>;
 }
 
 /* ------------------------------------------------------------------ progress */
 
-function ProgressModule({ trends, matches, more }: { trends: Record<string, DataRow[]>; matches: DataRow[]; more: Record<string, unknown> }) {
+function ProgressModule({ trends, matches, more, ratingBands }: { trends: Record<string, DataRow[]>; matches: DataRow[]; more: Record<string, unknown>; ratingBands?: [number, number, number] }) {
   const { t } = useTranslations();
   const empty = t("no_data", "No data for the selected filters.");
   const form = obj(more.form);
@@ -420,6 +437,7 @@ function ProgressModule({ trends, matches, more }: { trends: Record<string, Data
         <StatTiles columns={2} items={records.map((r): StatItem => ({ key: String(r.id), label: t(`dash_rec_${r.id}`, String(r.id)), value: r.id === "win_streak" ? String(r.value) : fmtMetric(String(r.id), num(r.value) ?? NaN), sub: r.map ? prettyMap(r.map) : undefined }))} />
       </Panel>
     </div>
+    <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
     <TrendSection trends={trends} metrics={["rating", "kd", "adr", "kast", "win_rate"]} />
     <div className="panel-grid">
       <Panel title={t("progress_multikills", "Multikills")} aside={`${mRounds} ${t("dc_rounds_n", "rounds")}`}>
@@ -429,11 +447,33 @@ function ProgressModule({ trends, matches, more }: { trends: Record<string, Data
         <Meters empty={empty} max={100} items={rows(more.clutches).map((r) => ({ key: String(r.x), label: `1v${r.x}`, value: num(r.pct), text: fmtPct(num(r.pct), 0), sub: `${r.won ?? 0}/${r.att ?? 0}`, tone: (num(r.won) ?? 0) > 0 ? "positive" as const : "muted" as const }))} />
       </Panel>
     </div>
-    <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} /><RowsTable rows={matches} columns={[["played_at", t("date", "Date")], ["map", t("col_mmap", "Map")], ["result", t("col_result", "Result")], ["score", t("score", "Score")], ["kills", t("col_kills", "Kills")], ["deaths", t("col_deaths", "Deaths")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["hs_pct", t("headshots", "Headshots")]]} /></section>
+    <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} /><RowsTable rows={matches} ratingBands={ratingBands} columns={[["played_at", t("date", "Date")], ["map", t("col_mmap", "Map")], ["result", t("col_result", "Result")], ["score", t("score", "Score")], ["rating", t("col_rating", "Rating")], ["kills", t("col_kills", "Kills")], ["deaths", t("col_deaths", "Deaths")], ["kd", t("m_kd", "K/D")], ["adr", t("col_adr", "ADR")], ["hs_pct", t("headshots", "Headshots")]]} /></section>
   </>;
 }
 
 /* ------------------------------------------------------------------ shared */
+
+function RatingDistribution({ rows: history, bands, t }: { rows: DataRow[]; bands?: [number, number, number]; t: Translate }) {
+  const [excellent, good, bad] = bands ?? [1.4, 1.1, 0.9];
+  const counts: Record<GradeLevel, number> = { excellent: 0, good: 0, normal: 0, poor: 0 };
+  let total = 0;
+  for (const row of history) {
+    const value = num(row.value);
+    if (value == null) continue;
+    const level = gradeMetric(value, { excellent, good, bad });
+    if (level) { counts[level] += 1; total += 1; }
+  }
+  const bandsView: Array<{ level: GradeLevel; label: string }> = [
+    { level: "excellent", label: t("grade_excellent", "Excellent") },
+    { level: "good", label: t("grade_good", "Good") },
+    { level: "normal", label: t("grade_normal", "Average") },
+    { level: "poor", label: t("grade_poor", "Needs work") },
+  ];
+  return <section className="rating-distribution">
+    <header><div><span className="eyebrow">{t("progress_rating_tiers", "RATING TIERS")}</span><h2>{t("rating_distribution", "Rating distribution")}</h2><p>{t("rating_distribution_note", "Your match-level HLTV Rating 1.0, grouped by the editable benchmark bands. This is not a FACEIT or Premier rank.")}</p></div><strong>{total}<small> {t("module_matches", "matches")}</small></strong></header>
+    <div className="rating-distribution-grid">{bandsView.map(({ level, label }) => <article className={`rating-distribution-item rating-${level}`} key={level}><span>{label}</span><strong>{counts[level]}</strong><small>{total ? `${Math.round(counts[level] / total * 100)}%` : "—"}</small></article>)}</div>
+  </section>;
+}
 
 function TrendSection({ trends, metrics, className = "trend-grid", descriptions, deltas, sparkline = false }: { trends: Record<string, DataRow[]>; metrics: string[]; className?: string; descriptions?: Record<string, string>; deltas?: DataRow; sparkline?: boolean }) {
   return <section className={className}>{metrics.map((metric, index) => <TrendCard key={metric} metric={metric} rows={trends[metric] ?? []} description={descriptions?.[metric]} delta={num(deltas?.[metric])} sparkline={sparkline} colorIndex={index + 1} />)}</section>;

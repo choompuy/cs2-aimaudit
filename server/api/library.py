@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import Response as RawResponse
 
+import store
 from server.schemas import LibraryResponse
 from server.services.library import library_snapshot
 
@@ -21,7 +22,12 @@ def library(request: Request, response: Response):
             status_code=304,
             headers={"ETag": etag, "X-Data-Version": signature, "Cache-Control": "no-cache"},
         )
-    return LibraryResponse(matches=matches, count=len(matches), signature=signature)
+    return LibraryResponse(
+        matches=matches,
+        count=len(matches),
+        signature=signature,
+        benchmarks=store.read_benchmarks(),
+    )
 
 
 @router.delete("/{demo_id}")

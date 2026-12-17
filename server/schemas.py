@@ -116,6 +116,7 @@ class LibraryResponse(BaseModel):
     matches: list[LibraryMatch]
     count: int
     signature: str
+    benchmarks: dict | None = None
 
 
 class SettingsAccounts(BaseModel):

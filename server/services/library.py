@@ -18,7 +18,7 @@ _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize
 
 
 # bump when LibraryMatch gains or changes a field
-_SCHEMA = 2
+_SCHEMA = 3
 
 
 def _iso(value) -> str | None:
@@ -28,6 +28,7 @@ def _iso(value) -> str | None:
 def _inputs() -> tuple[list, list[dict], str]:
     records = sources.read_cache("steam") + replays_records()
     entries = store.list_demos()
+    benchmarks = store.read_benchmarks()
     payload = {
         # the response shape and every cached summary change the rows too: a stale
         # ETag would let the browser keep an old body after an analysis or an update
@@ -35,6 +36,7 @@ def _inputs() -> tuple[list, list[dict], str]:
         "records": [record.to_dict() for record in records],
         "entries": entries,
         "stats": [matchstats.cache_mtime(store.demo_path(entry)) for entry in entries],
+        "benchmarks": benchmarks,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return records, entries, hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
@@ -46,10 +48,32 @@ def _line(stats: dict | None) -> dict | None:
         return None
     rounds = stats.get("rounds") or 0
     kast = stats.get("kast_rounds")
+    rating = None
+    multi = stats.get("mk")
+    has_rating_facts = (
+        rounds
+        and stats.get("kills") is not None
+        and stats.get("died_rounds") is not None
+        and isinstance(multi, (list, tuple))
+        and len(multi) >= 6
+    )
+    if has_rating_facts:
+        try:
+            from core.roundstats import rating1
+
+            rating = rating1(
+                float(stats["kills"]),
+                float(stats["died_rounds"]),
+                int(rounds),
+                [float(value or 0) for value in multi[1:6]],
+            )
+        except (TypeError, ValueError, ZeroDivisionError):
+            rating = None
     return {
         "kills": stats.get("kills"), "deaths": stats.get("deaths"), "assists": stats.get("assists"),
         "kd": stats.get("kd"), "adr": stats.get("adr"), "hs_pct": stats.get("hs_pct"),
         "kast": round(kast / rounds * 100, 1) if rounds and kast is not None else None,
+        "rating": rating,
     }
 
 

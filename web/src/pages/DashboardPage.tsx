@@ -5,8 +5,10 @@ import { useTranslations } from "../lib/i18n";
 import { PageHeader } from "../components/PageHeader";
 import { DashboardControls } from "../components/DashboardControls";
 import { PendingStats } from "../components/PendingStats";
-import { MetricTrendCard } from "../components/MetricTrendCard";
+import { Sparkline } from "../components/Sparkline";
+import { StatTile } from "../components/StatTile";
 import { prettyMap } from "../lib/cells";
+import type { GradeThresholds } from "../lib/grading";
 
 type MetricId = "rating" | "kd" | "adr" | "kast" | "win_rate";
 interface TrendRow { value: number | null; demo_id: string; map: string; date: string; result: string; score: [number, number] | null }
@@ -45,7 +47,7 @@ export function DashboardPage() {
         <>
           {!query.data.player && <div className="state-panel">{t("dash_no_player", "No player selected. Analyze a demo or configure a Steam account to populate the dashboard.")}</div>}
           <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
-            {metrics.map((metric, index) => <MetricTile key={metric.id} id={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} form={query.data.more?.form} t={t} digits={metric.digits} suffix={metric.suffix} matchesLabel={t("matches", "matches")} openMatchLabel={t("dash_open_match", "Open match")} resultLabel={(result) => t(`result_${result}`, result)} locale={language} colorIndex={index + 1} />)}
+            {metrics.map((metric, index) => <MetricTile key={metric.id} id={metric.id} label={t(metric.key, metric.fallback)} value={summary.cur[metric.id]} delta={summary.delta?.[metric.id]} trend={query.data.trends?.[metric.id]} form={query.data.more?.form} t={t} digits={metric.digits} suffix={metric.suffix} matchesLabel={t("matches", "matches")} openMatchLabel={t("dash_open_match", "Open match")} resultLabel={(result) => t(`result_${result}`, result)} locale={language} colorIndex={index + 1} benchmarks={query.data.benchmarks?.metrics?.[metric.id]} />)}
           </section>
           <article className="dashboard-profile-card">
               <div className="dashboard-section-head"><div><span className="eyebrow">{t("dash_profile_label", "SKILL PROFILE")}</span><h2>{t("dash_scores", "Performance profile")}</h2><p>{t("dash_profile_caption", "A quick balance of mechanics, utility and round impact.")}</p></div></div>
@@ -72,16 +74,33 @@ export function DashboardPage() {
   );
 }
 
-function MetricTile({ id, label, value, delta, trend, form, t, digits, suffix = "", matchesLabel, openMatchLabel, resultLabel, locale, colorIndex }: { id: MetricId; label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string; digits: number; suffix?: string; matchesLabel: string; openMatchLabel: string; resultLabel: (result: string) => string; locale: string; colorIndex: number }) {
+function MetricTile({ id, label, value, delta, trend, form, t, digits, suffix = "", matchesLabel, openMatchLabel, resultLabel, locale, colorIndex, benchmarks }: { id: MetricId; label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string; digits: number; suffix?: string; matchesLabel: string; openMatchLabel: string; resultLabel: (result: string) => string; locale: string; colorIndex: number; benchmarks?: { best: "high" | "low"; bands: [number, number, number] } }) {
   const format = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "—" : `${n.toFixed(digits)}${suffix}`;
   const points = (trend ?? []).filter((point) => point.value != null && Number.isFinite(point.value)).map((point) => ({ ...point, map: prettyMap(point.map) }));
-  return <MetricTrendCard label={label} value={format(value)} delta={delta} points={points} formatValue={format} resultLabel={resultLabel} locale={locale}
-    openChartLabel={t("metric_chart_expand", "Expand graph")} openMatchLabel={openMatchLabel} closeLabel={t("metric_chart_close", "Close chart")}
-    helpText={t("metric_chart_help", "Each point is one match. Select a match to inspect its details, then open it.")} historyLabel={t("metric_chart_history", "Match history")}
-    matchesLabel={matchesLabel} colorIndex={colorIndex}>
+  const bands = benchmarks?.bands ?? defaultBands[id];
+  const lowerIsBetter = benchmarks?.best === "low";
+  const [excellent, good, bad] = bands;
+  const thresholds: GradeThresholds = { bad, good, ...(id === "rating" ? { excellent } : {}), lowerIsBetter };
+  const labels = {
+    excellent: t("grade_excellent", "Excellent"),
+    good: t("grade_good", "Good"),
+    normal: t("grade_normal", "Average"),
+    poor: t("grade_poor", "Needs work"),
+  };
+  return <StatTile label={label} value={format(value)} numericValue={value} thresholds={thresholds} lowerIsBetter={lowerIsBetter} labels={labels}
+    delta={delta} deltaFormatter={(n) => `${n > 0 ? "+" : ""}${format(n)}`} deltaLabel={t("dash_vs_previous", "vs previous period")}
+    sampleLabel={`${points.length} ${matchesLabel}`} sparkline={<Sparkline points={points} openChartLabel={t("metric_chart_expand", "Expand graph")} openMatchLabel={openMatchLabel} metricLabel={label} formatValue={format} resultLabel={resultLabel} locale={locale} closeLabel={t("metric_chart_close", "Close chart")} helpText={t("metric_chart_help", "Each point is one match. Select a match to inspect its details, then open it.")} matchesLabel={t("metric_chart_history", "Match history")} />}>
     {id === "win_rate" && <WinRateBreakdown form={form} t={t} />}
-  </MetricTrendCard>;
+  </StatTile>;
 }
+
+const defaultBands: Record<MetricId, [number, number, number]> = {
+  rating: [1.40, 1.10, 0.90],
+  kd: [1.40, 1.00, 0.70],
+  adr: [90, 75, 60],
+  kast: [78, 70, 62],
+  win_rate: [60, 50, 40],
+};
 
 function WinRateBreakdown({ form, t }: { form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string }) {
   const counts = [
@@ -127,5 +146,6 @@ function insightPath(chart?: [string | null, string | null], params?: URLSearchP
 function Score({ label, value }: { label: string; value: number | null | undefined }) {
   const known = value != null && Number.isFinite(value);
   const score = known ? Math.max(0, Math.min(100, value)) : 0;
-  return <article className="score-card"><span>{label}</span><div className="score-ring" style={{ "--score": score } as React.CSSProperties}><strong>{known ? Math.round(score) : "—"}</strong></div></article>;
+  const tone = known && score >= 90 ? "var(--gold)" : known && score >= 60 ? "var(--positive)" : "var(--text-primary)";
+  return <article className="score-card"><span>{label}</span><div className="score-ring" style={{ "--score": score, "--score-color": tone } as React.CSSProperties}><strong style={{ color: tone }}>{known ? Math.round(score) : "—"}</strong></div></article>;
 }

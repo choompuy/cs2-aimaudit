@@ -1453,3 +1453,18 @@ metric_chart_close = "Закрыть график"
 metric_chart_help = "Каждая точка — отдельный матч. Выберите матч, чтобы увидеть карту, дату, результат и счёт, затем откройте его."
 metric_chart_history = "ИСТОРИЯ МАТЧЕЙ"
 metric_chart_expand = "Развернуть график"
+
+score_breakdown_label = "РАЗБОР ОЦЕНКИ"
+score_weight = "Вес"
+score_contribution = "Вклад"
+
+grade_excellent = "Отлично"
+grade_good = "Хорошо"
+grade_normal = "Нормально"
+grade_poor = "Ниже нормы"
+progress_rating_tiers = "УРОВНИ РЕЙТИНГА"
+rating_distribution = "Распределение рейтинга"
+rating_distribution_note = "HLTV Rating 1.0 по матчам, распределённый по настраиваемым порогам. Это не ранг FACEIT или Premier."
+
+map_small_sample = "Мало матчей · оценка предварительная"
+map_side_win_rate = "Винрейт за CT / T"
