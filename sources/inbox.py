@@ -8,7 +8,8 @@ import re
 from datetime import datetime, timezone
 
 import store
-from sources.model import DemoState, MatchRecord
+import sources.steam_gc as steam_gc
+from sources.model import DemoState, MatchRecord, ProviderError
 
 _DEMO_EXTS = (".dem", ".bz2", ".gz", ".zst", ".zip")
 _URL_MATCH = re.compile(r"replay\d+\.valve\.net/730/(\d+)_\d+\.dem\.bz2")
@@ -84,6 +85,19 @@ def _read_info(path: str) -> dict:
     return store.read_json(path)
 
 
+def _read_gc_info(path: str):
+    """The binary .info CS2 writes (a protobuf match); None when it is something else."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        if not data or data.lstrip().startswith(b"{"):
+            return None
+        match = steam_gc.parse_match_info(data)
+    except (OSError, ProviderError):
+        return None
+    return match if match.match_id else None
+
+
 def _match_id_from_info(info: dict) -> str | None:
     for scope in (info.get("match") or {}, info):
         for key in ("matchId", "match_id", "matchid"):
@@ -111,17 +125,18 @@ def scan_replays(folder: str) -> list[MatchRecord]:
         if not path.lower().endswith(".dem"):
             continue  # game-downloaded replays are plain .dem
         stem = os.path.basename(path)[: -len(".dem")]
-        info = _read_info(path + ".info")
+        gc = _read_gc_info(path + ".info")
+        info = {} if gc else _read_info(path + ".info")
         mid = _match_id_from_info(info)
         url = _demo_url_from_info(info)
         if not mid and url:
             m = _URL_MATCH.search(url)
             if m:
                 mid = m.group(1)
-        match_id = mid or f"replays:{stem}"
+        match_id = str(gc.match_id) if gc else mid or f"replays:{stem}"
         try:
             mtime = os.path.getmtime(path)
-            played = datetime.fromtimestamp(mtime, tz=timezone.utc)
+            played = datetime.fromtimestamp((gc and gc.matchtime) or mtime, tz=timezone.utc)
         except OSError:
             played = None
         rec = MatchRecord(

@@ -119,8 +119,16 @@ class LibraryResponse(BaseModel):
     benchmarks: dict | None = None
 
 
+class DownloadTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["replays", "library", "custom"] = "replays"
+    dir: str = Field(default="", max_length=2048)
+
+
 class SettingsAccounts(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     steam_id64: str = Field(default="", max_length=17, pattern=r"^(?:|\d{17})$")
     replays_dir: str = Field(default="", max_length=2048)
+    downloads: dict[str, DownloadTarget] | None = None

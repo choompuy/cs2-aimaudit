@@ -82,7 +82,9 @@ def resolve_me(demo, entry: dict, accounts: dict) -> str | None:
     me = entry.get("me_sid")
     if me and me in players:
         return me
-    sid64 = str(accounts.get("steam_id64") or "").strip()
+    from sources.accounts import active_steam_id64
+
+    sid64 = str(accounts.get("steam_id64") or "").strip() or active_steam_id64()
     if sid64 and sid64 in players:
         return sid64
     return None

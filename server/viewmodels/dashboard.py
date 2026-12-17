@@ -126,7 +126,9 @@ def build_dashboard_bundle(
     entries = store.list_demos() if entries is None else entries
     if player is None:
         accounts = store.read_accounts()
-        player = str(spec.player or accounts.get("steam_id64") or "").strip()
+        from sources.accounts import active_steam_id64
+
+        player = str(spec.player or accounts.get("steam_id64") or "").strip() or active_steam_id64()
     if not player:
         return {
             "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},

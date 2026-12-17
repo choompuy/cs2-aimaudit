@@ -21,8 +21,13 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 
 @router.get("")
 def get_settings():
+    from sources.accounts import active_steam_id64, local_accounts
+
     accounts = store.read_accounts()
     return {
+        "local_accounts": local_accounts(),
+        "active_steam_id64": active_steam_id64(),
+        "downloads": accounts.get("downloads") or {},
         "accounts": {
             "steam_id64": str(accounts.get("steam_id64") or ""),
             "replays_dir": str(accounts.get("replays_dir") or ""),
@@ -40,6 +45,8 @@ def update_accounts(payload: SettingsAccounts):
         "steam_id64": payload.steam_id64.strip(),
         "replays_dir": payload.replays_dir.strip(),
     })
+    if payload.downloads is not None:
+        accounts["downloads"] = {key: target.model_dump() for key, target in payload.downloads.items()}
     accounts.setdefault("version", 1)
     if not store.write_accounts(accounts):
         raise HTTPException(status_code=500, detail="Could not save accounts.json")

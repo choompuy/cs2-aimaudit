@@ -140,7 +140,10 @@ def _record_row(rec: MatchRecord, entry: dict | None, stats) -> MatchRow:
         score=rec.score or _score(st.get("score")) or _score(em.get("score")),
         result=rec.result or st.get("result") or em.get("result"),
         demo_state=(
-            DemoState.DOWNLOADED if entry is not None else _aged(rec)
+            # deleted in CS2 and still on Valve's servers: offer the download again
+            DemoState.DOWNLOADED
+            if entry is not None and not (entry.get("status") == "missing" and _aged(rec) == DemoState.READY)
+            else _aged(rec)
         ),
         missing=bool(entry is not None and entry.get("status") == "missing"),
         stats=stats,

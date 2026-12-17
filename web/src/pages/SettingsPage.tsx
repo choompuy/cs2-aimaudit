@@ -7,10 +7,14 @@ import { useTranslations } from "../lib/i18n";
 
 type SettingsData = {
   accounts: { steam_id64: string; replays_dir: string };
+  local_accounts: { steam_id64: string; name: string }[];
+  active_steam_id64: string;
+  downloads: Record<string, Target>;
   storage: { data: string; fallback: boolean; demos: number; linked_count: number; linked: number; parsed: number; unpacked: number; radars: number; icons: number };
   offline: boolean;
   analysis_defaults: { thr: number; window_s: number; safe_dist: number; strict_dist: number };
 };
+type Target = { mode: "replays" | "library" | "custom"; dir: string };
 type ImportStatus = { helper_installed: boolean; helper_version: string; replays_dirs: string[]; steam_id64_configured: boolean; share_code_import_available: boolean };
 
 export function SettingsPage() {
@@ -32,8 +36,14 @@ export function SettingsPage() {
     }
   }, [query.data?.accounts.steam_id64, query.data?.accounts.replays_dir]);
 
+  const [downloads, setDownloads] = useState<Record<string, Target>>({});
+  useEffect(() => { if (query.data) setDownloads(query.data.downloads); }, [query.data?.downloads]);
+  const account = steamId || query.data?.active_steam_id64 || "";
+  const target: Target = downloads[account] ?? { mode: "replays", dir: "" };
+  const setTarget = (next: Target) => setDownloads({ ...downloads, [account]: next });
+
   const save = useMutation({
-    mutationFn: () => api("/api/settings/accounts", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steam_id64: steamId.trim(), replays_dir: replaysDir.trim() }) }),
+    mutationFn: () => api("/api/settings/accounts", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steam_id64: steamId.trim(), replays_dir: replaysDir.trim(), downloads }) }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["settings"] }),
   });
   const clearCache = useMutation({
@@ -53,8 +63,18 @@ export function SettingsPage() {
       <section className="settings-section">
         <div className="section-heading"><h2>{t("steam_account", "Steam account")}</h2><span>{t("stored_locally", "Stored locally")}</span></div>
         <div className="settings-form">
+          {query.data.local_accounts.length > 0 && <label>{t("steam_account_pick", "Account on this PC")}<select value={steamId} onChange={(event) => setSteamId(event.target.value)}>
+            <option value="">{t("steam_account_auto", "Auto: the account Steam uses now")}</option>
+            {query.data.local_accounts.map((item) => <option key={item.steam_id64} value={item.steam_id64}>{item.name}{item.steam_id64 === query.data.active_steam_id64 ? " ●" : ""}</option>)}
+          </select></label>}
           <label>{t("steam_id64_label", "SteamID64")}<input inputMode="numeric" maxLength={17} value={steamId} onChange={(event) => setSteamId(event.target.value.replace(/\D/g, ""))} placeholder="7656119…" /></label>
           <label>{t("replays_folder", "CS2 replays folder")}<input value={replaysDir} onChange={(event) => setReplaysDir(event.target.value)} placeholder={t("replays_folder_hint", "Leave empty to use the Steam default folder")} /></label>
+          {account && <label>{t("download_to", "Download demos of this account to")}<select value={target.mode} onChange={(event) => setTarget({ ...target, mode: event.target.value as Target["mode"] })}>
+            <option value="replays">{t("download_to_replays", "CS2 replays folder (shared by all accounts)")}</option>
+            <option value="library">{t("download_to_library", "AimAudit library")}</option>
+            <option value="custom">{t("download_to_custom", "Another folder")}</option>
+          </select></label>}
+          {account && target.mode === "custom" && <label>{t("download_folder", "Folder")}<input value={target.dir} onChange={(event) => setTarget({ ...target, dir: event.target.value })} /></label>}
           <div className="settings-actions"><button className="primary-action" disabled={save.isPending || steamId.length > 0 && steamId.length !== 17} onClick={() => save.mutate()}>{save.isPending ? t("saving", "Saving…") : t("save_account_settings", "Save account settings")}</button>{save.isSuccess && <span className="success-text">{t("saved", "Saved")}</span>}{save.error && <span className="error-text">{save.error.message}</span>}</div>
         </div>
       </section>

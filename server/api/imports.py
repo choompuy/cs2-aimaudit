@@ -124,9 +124,16 @@ def download_match(match_id: str, request: Request):
     if _aged(record) != DemoState.READY or not record.demo_ref:
         raise HTTPException(status_code=409, detail="This match does not have an available demo download")
     cfg = _config()
+    from sources.accounts import active_steam_id64, download_folder
+
+    owner = str(record.extra.get("account") or cfg.steam_id64 or active_steam_id64())
+    try:
+        folder = download_folder(store.read_accounts(), owner)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     def work(progress, cancel):
-        entry = sources.fetch_demo(record, cfg, transport=HttpTransport(), progress=progress, cancel=cancel)
+        entry = sources.fetch_demo(record, cfg, transport=HttpTransport(), progress=progress, cancel=cancel, folder=folder)
         invalidate_library()
         return {"demo_id": entry["id"], "name": entry["name"], "size": entry["size"]}
 

@@ -74,7 +74,7 @@ export function DashboardPage() {
   );
 }
 
-function MetricTile({ id, label, value, delta, trend, form, t, digits, suffix = "", matchesLabel, openMatchLabel, resultLabel, locale, colorIndex, benchmarks }: { id: MetricId; label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string; digits: number; suffix?: string; matchesLabel: string; openMatchLabel: string; resultLabel: (result: string) => string; locale: string; colorIndex: number; benchmarks?: { best: "high" | "low"; bands: [number, number, number] } }) {
+function MetricTile({ id, label, value, delta, trend, form, t, digits, suffix = "", matchesLabel, openMatchLabel, resultLabel, locale, benchmarks }: { id: MetricId; label: string; value: number | null | undefined; delta: number | null | undefined; trend?: TrendRow[]; form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string; digits: number; suffix?: string; matchesLabel: string; openMatchLabel: string; resultLabel: (result: string) => string; locale: string; colorIndex: number; benchmarks?: { best: "high" | "low"; bands: [number, number, number] } }) {
   const format = (n: number | null | undefined) => n == null || !Number.isFinite(n) ? "—" : `${n.toFixed(digits)}${suffix}`;
   const points = (trend ?? []).filter((point) => point.value != null && Number.isFinite(point.value)).map((point) => ({ ...point, map: prettyMap(point.map) }));
   const bands = benchmarks?.bands ?? defaultBands[id];

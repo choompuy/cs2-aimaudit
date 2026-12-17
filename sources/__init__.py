@@ -130,6 +130,7 @@ def fetch_demo(
     transport=None,
     progress=None,
     cancel=None,
+    folder: str | None = None,
 ) -> dict:
     """Download the demo of `rec` into the library; returns its entry."""
     if transport is None:
@@ -139,7 +140,7 @@ def fetch_demo(
     from sources.steam import SteamProvider
 
     entry = SteamProvider(cfg, transport=transport).fetch_demo(
-        rec, progress=progress, cancel=cancel
+        rec, progress=progress, cancel=cancel, folder=folder
     )
     return _bind(entry, rec)
 

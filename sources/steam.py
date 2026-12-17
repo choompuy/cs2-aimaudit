@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import base64
+import bz2
 import hashlib
 import os
 import re
@@ -74,6 +76,7 @@ def _map_from_game_type(game_type: int, players: int) -> str | None:
 
 
 # ------------------------------------------------------------- share codes
+_REPLAY_URL = re.compile(r"replay(\d+)\.valve\.net/730/([0-9_]+)\.dem")
 _SHARE_DICT = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789"
 _SHARE_RE = re.compile(r"^CSGO(-?["
                        + re.escape(_SHARE_DICT) + r"]{5}){5}$")
@@ -284,6 +287,10 @@ class SteamProvider:
         for m in matches:
             rec = self._record(m, my_account)
             if rec is not None:
+                if m.raw:
+                    rec.extra["info"] = base64.b64encode(m.raw).decode("ascii")
+                if steamid:
+                    rec.extra["account"] = str(steamid)
                 out.append(rec)
         return out
 
@@ -325,10 +332,12 @@ class SteamProvider:
         )
 
     # ----------------------------------------------------------- download
-    def fetch_demo(self, rec: MatchRecord, *, progress=None, cancel=None) -> dict:
+    def fetch_demo(self, rec: MatchRecord, *, progress=None, cancel=None, folder: str | None = None) -> dict:
         url = rec.demo_ref
         if not url:
             raise ProviderError("no demo url", key="src_err_no_demo")
+        if folder:
+            return store.add_link(self._fetch_into(rec, folder, progress=progress, cancel=cancel))
         ext = ".dem.bz2"
         low = url.lower()
         for candidate in (".dem.bz2", ".dem.gz", ".dem.zst", ".dem.zip", ".dem"):
@@ -346,3 +355,36 @@ class SteamProvider:
                 os.remove(dest)
             except OSError:
                 pass
+
+    def _fetch_into(self, rec: MatchRecord, folder: str, *, progress=None, cancel=None) -> str:
+        """Save the unpacked demo under the name CS2 uses, with its .info; returns the path.
+        A file that is already there is kept as is."""
+        found = _REPLAY_URL.search(rec.demo_ref or "")
+        stem = f"match730_{found[2]}_{found[1]}" if found else f"match730_{rec.match_id}"
+        target = os.path.join(folder, stem + ".dem")
+        if not os.path.isfile(target):
+            token = os.urandom(4).hex()
+            packed = os.path.join(folder, f".incoming-{token}.download")
+            part = os.path.join(folder, f".incoming-{token}.part")
+            try:
+                self.transport.download(rec.demo_ref, packed, progress=progress, cancel=cancel)
+                opener = bz2.open if rec.demo_ref.lower().endswith(".bz2") else open
+                with opener(packed, "rb") as src, open(part, "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+                os.replace(part, target)
+            except (OSError, EOFError) as e:
+                raise ProviderError(f"{type(e).__name__}: {e}", key="src_err_generic") from e
+            finally:
+                for leftover in (packed, part):
+                    try:
+                        os.remove(leftover)
+                    except OSError:
+                        pass
+        info = rec.extra.get("info")
+        if info and not os.path.exists(target + ".info"):
+            try:
+                with open(target + ".info", "wb") as fh:
+                    fh.write(base64.b64decode(info))
+            except (OSError, ValueError) as e:
+                store.log_note("steam", f"could not write .dem.info: {type(e).__name__}")
+        return target
