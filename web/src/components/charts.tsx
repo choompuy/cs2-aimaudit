@@ -35,7 +35,7 @@ export function TrendChart({ points, format, height = 96, valueName, rollName, o
     }}>
       <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
       <XAxis dataKey="i" hide />
-      <YAxis {...AXIS} width={34} domain={["auto", "auto"]} tickFormatter={(v: number) => format(v)} tickCount={3} />
+      <YAxis {...AXIS} width={48} domain={["auto", "auto"]} tickFormatter={(v: number) => format(v)} tickCount={3} />
       <Tooltip {...TOOLTIP} wrapperStyle={{ pointerEvents: "none" }} labelFormatter={(_: unknown, items) => String(items?.[0]?.payload?.label ?? "")} formatter={(v) => (typeof v === "number" ? format(v) : "—")} />
       <Line dataKey="value" name={valueName} stroke="var(--chart-axis)" strokeWidth={1} strokeOpacity={0.7} dot={pointDot} activeDot={pointDot} connectNulls isAnimationActive={false} />
       {hasRoll && <Line dataKey="roll" name={rollName} stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={pointDot} connectNulls isAnimationActive={false} />}

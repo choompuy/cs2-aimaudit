@@ -83,7 +83,7 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
       {module === "utility" && <UtilityModule data={bundle.data} />}
       {module === "impact" && <ImpactModule data={bundle.data} />}
       {module === "maps" && <MapsModule rows={bundle.by_map} ratingBands={bundle.benchmarks?.metrics?.rating?.bands} winRateBands={bundle.benchmarks?.metrics?.win_rate?.bands} />}
-      {module === "progress" && <ProgressModule trends={bundle.trends ?? {}} matches={bundle.matches} more={bundle.more} ratingBands={bundle.benchmarks?.metrics?.rating?.bands} />}
+      {module === "progress" && <ProgressModule summary={summary} trends={bundle.trends ?? {}} matches={bundle.matches} more={bundle.more} ratingBands={bundle.benchmarks?.metrics?.rating?.bands} />}
     </>}
     {bundle && !summary && <div className="state-panel">{t("dash_no_aggregates", "No dashboard aggregates are available yet. Analyze one or more local demos first.")}</div>}
   </>;
@@ -162,7 +162,7 @@ function AimModule({ data, trends, summary, duels }: { data: DataRow; trends: Re
       <p className="aim-panel-note">{t("aim_bias_explainer", "The center means no typical correction. The dot marks the median adjustment; the shaded field is scaled by the middle half of observed corrections.")}</p>
       <AimBias bias={bias} t={t} />
     </Panel>
-    <section className="aim-trend-section"><SectionTitle title={t("aim_history_title", "Aim over time")} /><p className="aim-panel-note aim-trend-note">{t("aim_trend_explainer", "Each point is one match. Open a graph to inspect match values and comparisons.")}</p><TrendSection className="trend-grid aim-trend-grid" trends={trends} metrics={["aim_err", "first_acc", "accuracy", "onhead", "cs_pct"]} deltas={obj(summary.delta)} sparkline descriptions={{
+    <section className="aim-trend-section"><SectionTitle title={t("aim_history_title", "Aim over time")} /><p className="aim-panel-note aim-trend-note">{t("aim_trend_explainer", "Each point is one match. Open a graph to inspect match values and comparisons.")}</p><TrendSection values={summary.cur} className="trend-grid aim-trend-grid" trends={trends} metrics={["aim_err", "first_acc", "accuracy", "onhead", "cs_pct"]} deltas={obj(summary.delta)} sparkline descriptions={{
       aim_err: t("aim_trend_aim_err", "Median angle between the crosshair and the enemy head at the first duel shot. Lower is better."),
       first_acc: t("aim_trend_first_acc", "First-shot hits divided by analyzed first shots in duels."),
       accuracy: t("aim_trend_accuracy", "All hits divided by bullets fired, including spray follow-up shots."),
@@ -331,9 +331,6 @@ function UtilityModule({ data }: { data: DataRow }) {
       <Panel title={t("dc_share_of_throws", "share of throws")} aside={`${thrown} ${t("dc_thrown_n", "thrown")}`}>
         <Meters empty={empty} items={NADES.filter(([key]) => (num(util[key]) ?? 0) > 0).map(([key, label, fallback]) => ({ key, label: t(label, fallback), value: num(util[key]), text: String(util[key]), sub: fmtPct(((num(util[key]) ?? 0) / thrown) * 100, 0), tone: "info" }))} />
       </Panel>
-      <Panel title={t("dc_score_of", "What it is made of")} aside={`${t("dc_score_utility", "Utility")} ${fmtRatio(num(scores.utility), 0)}`}>
-        <Meters empty={empty} max={100} items={partItems(scores.utility_parts, t)} />
-      </Panel>
     </div>
     <section className="content-section"><SectionTitle title={t("progress_match_history", "Match history")} />
       <RowsTable rows={rows(util.matches)} columns={[["date", t("date", "Date")], ["map", t("col_mmap", "Map")], ["per_round", t("dc_per_round", "grenades per round")], ["per_flash", t("dc_part_per_flash", "Enemies per flash")], ["enemy_blind_s", t("dc_part_per_enemy", "Blind seconds per enemy")], ["team_flashed", t("dc_part_team_flashed", "Teammates blinded")], ["unused_per_death", t("dc_unused_per_death", "$ utility per death")]]} />
@@ -413,7 +410,7 @@ function MapsModule({ rows: mapRows, ratingBands, winRateBands }: { rows: DataRo
 
 /* ------------------------------------------------------------------ progress */
 
-function ProgressModule({ trends, matches, more, ratingBands }: { trends: Record<string, DataRow[]>; matches: DataRow[]; more: Record<string, unknown>; ratingBands?: [number, number, number] }) {
+function ProgressModule({ summary, trends, matches, more, ratingBands }: { summary?: DataRow; trends: Record<string, DataRow[]>; matches: DataRow[]; more: Record<string, unknown>; ratingBands?: [number, number, number] }) {
   const { t } = useTranslations();
   const empty = t("no_data", "No data for the selected filters.");
   const form = obj(more.form);
@@ -438,7 +435,7 @@ function ProgressModule({ trends, matches, more, ratingBands }: { trends: Record
       </Panel>
     </div>
     <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
-    <TrendSection trends={trends} metrics={["rating", "kd", "adr", "kast", "win_rate"]} />
+    <TrendSection values={summary?.cur} trends={trends} metrics={["rating", "kd", "adr", "kast", "win_rate"]} />
     <div className="panel-grid">
       <Panel title={t("progress_multikills", "Multikills")} aside={`${mRounds} ${t("dc_rounds_n", "rounds")}`}>
         <Columns empty={empty} height={150} items={["1", "2", "3", "4", "5"].map((k) => ({ key: k, label: `${k}K`, value: num(mk[k]), text: String(mk[k] ?? 0), title: mRounds ? fmtPct(((num(mk[k]) ?? 0) / mRounds) * 100, 1) : undefined, tone: Number(k) >= 3 ? "accent" as const : "info" as const }))} />
@@ -475,11 +472,11 @@ function RatingDistribution({ rows: history, bands, t }: { rows: DataRow[]; band
   </section>;
 }
 
-function TrendSection({ trends, metrics, className = "trend-grid", descriptions, deltas, sparkline = false }: { trends: Record<string, DataRow[]>; metrics: string[]; className?: string; descriptions?: Record<string, string>; deltas?: DataRow; sparkline?: boolean }) {
-  return <section className={className}>{metrics.map((metric, index) => <TrendCard key={metric} metric={metric} rows={trends[metric] ?? []} description={descriptions?.[metric]} delta={num(deltas?.[metric])} sparkline={sparkline} colorIndex={index + 1} />)}</section>;
+function TrendSection({ trends, metrics, values, className = "trend-grid", descriptions, deltas, sparkline = false }: { trends: Record<string, DataRow[]>; metrics: string[]; values?: unknown; className?: string; descriptions?: Record<string, string>; deltas?: DataRow; sparkline?: boolean }) {
+  return <section className={className}>{metrics.map((metric, index) => <TrendCard key={metric} metric={metric} total={num(obj(values)[metric])} rows={trends[metric] ?? []} description={descriptions?.[metric]} delta={num(deltas?.[metric])} sparkline={sparkline} colorIndex={index + 1} />)}</section>;
 }
 
-function TrendCard({ metric, rows: points0, description, delta, sparkline = false, colorIndex = 1 }: { metric: string; rows: DataRow[]; description?: string; delta?: number | null; sparkline?: boolean; colorIndex?: number }) {
+function TrendCard({ metric, total, rows: points0, description, delta, sparkline = false, colorIndex = 1 }: { metric: string; total?: number | null; rows: DataRow[]; description?: string; delta?: number | null; sparkline?: boolean; colorIndex?: number }) {
   const { t, language } = useTranslations();
   const navigate = useNavigate();
   const points = points0.map((row) => {
@@ -488,7 +485,7 @@ function TrendCard({ metric, rows: points0, description, delta, sparkline = fals
     const label = [typeof row.date === "string" ? row.date.slice(0, 10) : "", prettyMap(row.map), result, score].filter(Boolean).join(" · ");
     return { value: finite(row.value), roll: finite(row.roll), label: label || `#${row.i ?? ""}`, demoId: typeof row.demo_id === "string" ? row.demo_id : undefined };
   });
-  const last = points.findLast((p) => p.value != null)?.value;
+  const headline = total ?? points.findLast((p) => p.value != null)?.value;
   const format = (v: number) => fmtMetric(metric, v);
   const openMatch = (demoId: string) => navigate(`/match/${encodeURIComponent(demoId)}/overview`);
   const sparkPoints: SparkPoint[] = points0.map((row) => ({
@@ -497,13 +494,13 @@ function TrendCard({ metric, rows: points0, description, delta, sparkline = fals
     result: typeof row.result === "string" ? row.result : "",
     score: Array.isArray(row.score) && row.score.length === 2 ? [Number(row.score[0]), Number(row.score[1])] as [number, number] : null,
   }));
-  if (sparkline) return <MetricTrendCard className="aim-trend-card" label={metricLabel(metric, t)} value={last == null ? "—" : format(last)} delta={delta} lowerIsBetter={metric === "aim_err"} points={sparkPoints}
+  if (sparkline) return <MetricTrendCard className="aim-trend-card" label={metricLabel(metric, t)} value={headline == null ? "—" : format(headline)} delta={delta} lowerIsBetter={metric === "aim_err"} points={sparkPoints}
     formatValue={(value) => value == null ? "—" : format(value)} resultLabel={(result) => t(`result_${result}`, result)} locale={language}
     openChartLabel={t("metric_chart_expand", "Expand graph")} openMatchLabel={t("dash_open_match", "Open match")} closeLabel={t("metric_chart_close", "Close chart")}
     helpText={t("metric_chart_help", "Each point is one match. Select a match to inspect its details, then open it.")} detailText={description} historyLabel={t("metric_chart_history", "Match history")}
     matchesLabel={t("module_matches", "matches")} colorIndex={colorIndex} />;
   return <article className="trend-card">
-    <div><span>{metricLabel(metric, t)}</span><strong>{last == null ? "—" : format(last)}</strong></div>
+    <div><span>{metricLabel(metric, t)}</span><strong>{headline == null ? "—" : format(headline)}</strong></div>
     {points.filter((p) => p.value != null).length > 1
       ? <TrendChart points={points} format={format} valueName={t("trend_value", "Match")} rollName={t("trend_roll", "5-match mean")} onPointClick={openMatch} />
       : <div className="trend-empty">{t("dash_no_samples", "Not enough samples")}</div>}
@@ -529,10 +526,6 @@ function firstItems(value: unknown, t: Translate): MeterItem[] {
 
 function lossItems(value: unknown, t: Translate): MeterItem[] {
   return rows(value).sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0)).map((r, i) => ({ key: String(r.cause), label: enumLabel("cause", String(r.cause), t), value: num(r.share), text: fmtPct(num(r.share), 0), sub: `n=${r.n ?? 0}`, tone: i === 0 ? "negative" as const : "muted" as const }));
-}
-
-function partItems(value: unknown, t: Translate): MeterItem[] {
-  return rows(value).map((r) => ({ key: String(r.part), label: t(`dc_part_${r.part}`, String(r.part)), value: num(r.value), text: fmtRatio(num(r.value), 0), sub: `×${fmtRatio(num(r.weight), 2)}`, tone: tier(num(r.value), 65, 40) }));
 }
 
 function standItem(key: string, label: string, value: unknown, t: Translate): StatItem {

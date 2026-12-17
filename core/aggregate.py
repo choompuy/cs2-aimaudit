@@ -740,7 +740,7 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
                 _kd(k, d) for k, d in zip(src["kills"], src["deaths"], strict=True)
             ]
         elif m["kind"] == "rating":
-            src["value"] = _rating_rows(src)
+            src["value"] = rating_rows(src)
         elif m["kind"] == "per_round":
             src["value"] = _col(src, m["num"]) / _col(src, "rounds").where(
                 _col(src, "rounds") > 0, np.nan
@@ -800,7 +800,7 @@ def _rating_of(frame: pd.DataFrame) -> float:
     return _rating(*(_sum(sub, c) for c in _RATING_COLS))
 
 
-def _rating_rows(frame: pd.DataFrame) -> list[float]:
+def rating_rows(frame: pd.DataFrame) -> list[float]:
     """Rating 1.0 of every row (a match, a side block)."""
     if not len(frame) or "died_rounds" not in frame.columns:
         return [np.nan] * len(frame)
@@ -1025,7 +1025,7 @@ def records(view: View) -> list[dict]:
     if not len(m):
         return []
     frame = m.assign(
-        rating=_rating_rows(m),
+        rating=rating_rows(m),
         kast=100.0 * _col(m, "kast_rounds") / _col(m, "rounds").where(
             _col(m, "rounds") > 0, np.nan
         ),

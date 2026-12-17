@@ -671,60 +671,66 @@ def _mean(parts: dict, weights: dict) -> tuple[float, list]:
     return (num / den if den else np.nan), rows
 
 
-def scores(view, s: dict, bench: dict) -> dict:
-    """The three composite 0-100 scores and their contributions:
- Aim (aim error, on-head, first-shot accuracy, accuracy, counter-strafe),
- Utility (quality and quantity separately, then combined) and Impact
- (opening WR, traded deaths, KAST, clutches). A score whose data is missing
- stays NaN - the page hides it, never guesses."""
-    cur = s["cur"]
-    # ---- aim
-    aim_parts = {
-        "aim_err": _one_score(bench, "aim_err_deg", cur.get("aim_err")),
-        "onhead": _one_score(bench, "onhead_pct", cur.get("onhead")),
-        "first_acc": _one_score(bench, "first_acc_pct", cur.get("first_acc")),
-        "accuracy": _one_score(bench, "accuracy_pct", cur.get("accuracy")),
-        "cs": _one_score(bench, "cs_pct", cur.get("cs_pct")),
-    }
-    aim_w = {"aim_err": 0.25, "onhead": 0.20, "first_acc": 0.25,
-             "accuracy": 0.15, "cs": 0.15}
-    # ---- utility
-    u = utility_blocks(view)
-    quality_parts = {
-        "per_flash": _one_score(bench, "enemies_per_flash", u["per_flash"]),
-        "per_enemy": _one_score(bench, "blind_s_per_flash", u["per_enemy"]),
-        "team_flashed": _one_score(
-            bench, "team_flashed_per_match",
-            (u["team_flashed"] / u["n"]) if u["n"] else np.nan,
-        ),
-        "unused": _one_score(bench, "unused_value_per_death", u["unused_per_death"]),
-    }
-    quantity = _one_score(bench, "nades_per_round", u["per_round"])
-    quality_w = {"per_flash": 0.35, "per_enemy": 0.20, "team_flashed": 0.20,
-                 "unused": 0.25}
-    # ---- impact
-    impact_parts = {
-        "open": _one_score(bench, "open_wr_pct", cur.get("open_win_pct")),
-        "traded": _one_score(bench, "traded_pct", cur.get("traded_pct")),
-        "kast": _one_score(bench, "kast_pct", cur.get("kast")),
-        "clutch": _one_score(bench, "clutch_pct", cur.get("clutch_pct")),
-    }
-    impact_w = {"open": 0.30, "traded": 0.25, "kast": 0.30, "clutch": 0.15}
+_AIM_PARTS = (  # part, benchmark, metric, weight
+    ("aim_err", "aim_err_deg", "aim_err", 0.25),
+    ("onhead", "onhead_pct", "onhead", 0.20),
+    ("first_acc", "first_acc_pct", "first_acc", 0.25),
+    ("accuracy", "accuracy_pct", "accuracy", 0.15),
+    ("cs", "cs_pct", "cs_pct", 0.15),
+)
+_IMPACT_PARTS = (
+    ("open", "open_wr_pct", "open_win_pct", 0.30),
+    ("traded", "traded_pct", "traded_pct", 0.25),
+    ("kast", "kast_pct", "kast", 0.30),
+    ("clutch", "clutch_pct", "clutch_pct", 0.15),
+)
 
-    aim, aim_rows = _mean(aim_parts, aim_w)
-    quality, quality_rows = _mean(quality_parts, quality_w)
-    util = (
+
+def _weighted(spec, values: dict, bench: dict):
+    parts = {part: _one_score(bench, key, values.get(metric)) for part, key, metric, _ in spec}
+    return _mean(parts, {part: weight for part, _, _, weight in spec})
+
+
+def _composites(values: dict, u: dict, bench: dict) -> dict:
+    """The composite scores of one window: the current one and the previous one
+    of the deltas go through the same parts and weights."""
+    aim, aim_rows = _weighted(_AIM_PARTS, values, bench)
+    quality, quality_rows = _mean(
+        {
+            "per_flash": _one_score(bench, "enemies_per_flash", u["per_flash"]),
+            "per_enemy": _one_score(bench, "blind_s_per_flash", u["per_enemy"]),
+            "team_flashed": _one_score(
+                bench, "team_flashed_per_match",
+                (u["team_flashed"] / u["n"]) if u["n"] else np.nan,
+            ),
+            "unused": _one_score(bench, "unused_value_per_death", u["unused_per_death"]),
+        },
+        {"per_flash": 0.35, "per_enemy": 0.20, "team_flashed": 0.20, "unused": 0.25},
+    )
+    quantity = _one_score(bench, "nades_per_round", u["per_round"])
+    utility = (
         0.6 * quality + 0.4 * quantity
         if pd.notna(quality) and pd.notna(quantity)
         else (quality if pd.notna(quality) else quantity)
     )
-    impact, impact_rows = _mean(impact_parts, impact_w)
+    impact, impact_rows = _weighted(_IMPACT_PARTS, values, bench)
     return {
         "aim": aim, "aim_parts": aim_rows,
-        "utility": util, "utility_quality": quality,
-        "utility_quantity": quantity,
-        "utility_parts": quality_rows,
+        "utility": utility, "utility_quality": quality,
+        "utility_quantity": quantity, "utility_parts": quality_rows,
         "impact": impact, "impact_parts": impact_rows,
+    }
+
+
+def scores(view, s: dict, bench: dict) -> dict:
+    """The three composite 0-100 scores and their contributions:
+    Aim (aim error, on-head, first-shot accuracy, accuracy, counter-strafe),
+    Utility (quality and quantity separately, then combined) and Impact
+    (opening WR, traded deaths, KAST, clutches). A score whose data is missing
+    stays NaN - the page hides it, never guesses."""
+    cur = s["cur"]
+    return {
+        **_composites(cur, utility_blocks(view), bench),
         "prev": prev_scores(view, bench),
         "risky": _one_score(bench, "risky_pct", risky_pct(view)),
         "settle": _one_score(bench, "settle_ms", cur.get("settle")),
@@ -733,8 +739,8 @@ def scores(view, s: dict, bench: dict) -> dict:
 
 def prev_scores(view, bench: dict) -> dict:
     """The same three composites over the DELTA comparison window's previous
- side (agg.delta_windows - the same window the tile deltas use), so a score
- card's delta is consistent with the KPI grid's. NaN without one."""
+    side (agg.delta_windows - the same window the tile deltas use), so a score
+    card's delta is consistent with the KPI grid's. NaN without one."""
     from core.aggregate import delta_windows, metric_value
 
     dw = delta_windows(view)
@@ -744,49 +750,8 @@ def prev_scores(view, bench: dict) -> dict:
     if not len(m):
         return {}
     block = {mid: metric_value(m, dd, mid) for mid in agg.METRICS}
-    u = utility_blocks(_MiniView(m))
-    q = _one_score(bench, "enemies_per_flash", u["per_flash"])
-    qty = _one_score(bench, "nades_per_round", u["per_round"])
-    aim, _ = _mean(
-        {
-            "aim_err": _one_score(bench, "aim_err_deg", block.get("aim_err")),
-            "onhead": _one_score(bench, "onhead_pct", block.get("onhead")),
-            "first_acc": _one_score(bench, "first_acc_pct", block.get("first_acc")),
-            "accuracy": _one_score(bench, "accuracy_pct", block.get("accuracy")),
-            "cs": _one_score(bench, "cs_pct", block.get("cs_pct")),
-        },
-        {"aim_err": 0.25, "onhead": 0.20, "first_acc": 0.25,
-         "accuracy": 0.15, "cs": 0.15},
-    )
-    quality, _ = _mean(
-        {
-            "per_flash": q,
-            "per_enemy": _one_score(bench, "blind_s_per_flash", u["per_enemy"]),
-            "team_flashed": _one_score(
-                bench, "team_flashed_per_match",
-                (u["team_flashed"] / u["n"]) if u["n"] else np.nan,
-            ),
-            "unused": _one_score(
-                bench, "unused_value_per_death", u["unused_per_death"]
-            ),
-        },
-        {"per_flash": 0.35, "per_enemy": 0.20, "team_flashed": 0.20, "unused": 0.25},
-    )
-    util = (
-        0.6 * quality + 0.4 * qty
-        if pd.notna(quality) and pd.notna(qty)
-        else (quality if pd.notna(quality) else qty)
-    )
-    impact, _ = _mean(
-        {
-            "open": _one_score(bench, "open_wr_pct", block.get("open_win_pct")),
-            "traded": _one_score(bench, "traded_pct", block.get("traded_pct")),
-            "kast": _one_score(bench, "kast_pct", block.get("kast")),
-            "clutch": _one_score(bench, "clutch_pct", block.get("clutch_pct")),
-        },
-        {"open": 0.30, "traded": 0.25, "kast": 0.30, "clutch": 0.15},
-    )
-    return {"aim": aim, "utility": util, "impact": impact}
+    got = _composites(block, utility_blocks(_MiniView(m)), bench)
+    return {key: got[key] for key in ("aim", "utility", "impact")}
 
 
 def risky_pct(view) -> float:

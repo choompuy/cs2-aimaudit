@@ -61,3 +61,16 @@ def test_filter_options_are_derived_from_unfiltered_frames():
     assert options["maps"] == ["de_ancient", "de_mirage"]
     assert options["weapons"] == ["ak47", "awp", "m4a1"]
     assert "rifle" in options["classes"]
+
+
+def test_bundle_cache_key_follows_benchmark_edits():
+    from server.viewmodels.dashboard import build_dashboard_bundle, invalidate_dashboard_cache
+
+    invalidate_dashboard_cache()
+    spec = FilterSpec(period="all")
+    build = lambda bench: build_dashboard_bundle(  # noqa: E731
+        spec, entries=[], player="1", stats_of=lambda _: None, benchmarks=bench
+    )
+    first = build({"version": 1, "metrics": {}})
+    assert build({"version": 1, "metrics": {}}) is first
+    assert build({"version": 1, "metrics": {"rating": {"bands": [2, 1, 0]}}}) is not first

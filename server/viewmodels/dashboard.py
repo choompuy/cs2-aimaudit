@@ -20,7 +20,7 @@ import store
 from server.schemas import FilterSpec
 from server.services.cache import TTLCache
 
-_bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=1.5)
+_bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=600)
 
 
 def _clean(value: Any) -> Any:
@@ -144,7 +144,9 @@ def build_dashboard_bundle(
         "player": player, "library": fingerprint,
         "filters": spec.model_dump(mode="json"),
         "stats_version": aggregate.STATS_VERSION,
-        "benchmark_version": benchmarks.get("version"),
+        # the whole bands: an edit does not change the file version
+        "benchmarks": benchmarks,
+        "today": date.today(),  # "7d" / "30d" move with the calendar
     }
     cache_key = hashlib.sha256(
         json.dumps(cache_material, sort_keys=True, default=str).encode("utf-8")
@@ -185,6 +187,8 @@ def build_dashboard_bundle(
         duel_types = aggregate.by_duel_type(view)
 
         match_rows = view.matches.copy()
+        if len(match_rows):
+            match_rows["rating"] = aggregate.rating_rows(match_rows)
         if len(match_rows) and "played_at" in match_rows:
             match_rows["played_at"] = pd.to_datetime(match_rows["played_at"], errors="coerce")
         return _clean({

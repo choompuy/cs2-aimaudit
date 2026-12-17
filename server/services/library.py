@@ -29,7 +29,7 @@ def _inputs() -> tuple[list, list[dict], str]:
     records = sources.read_cache("steam")
     # a downloaded demo in the replays folder is the same match: one row, not two
     known = {record.match_id for record in records}
-    records += [record for record in replays_records() if record.match_id not in known]
+    records += [record for record in replays_records(store.read_accounts().get("replays_dir", "")) if record.match_id not in known]
     entries = store.list_demos()
     benchmarks = store.read_benchmarks()
     payload = {
