@@ -22,6 +22,7 @@ from store.paths import (
     radars_dir,
     unpacked_dir,
 )
+import contextlib
 
 __all__ = [
     "clear_cache", "clear_icons", "drop_matchstats", "parse_key", "prune_parsed",
@@ -171,10 +172,8 @@ def dir_size(path: str) -> int:
     total = 0
     for root, _dirs, names in os.walk(path):
         for n in names:
-            try:
+            with contextlib.suppress(OSError):
                 total += os.path.getsize(os.path.join(root, n))
-            except OSError:
-                pass
     return total
 
 

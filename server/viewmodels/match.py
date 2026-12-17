@@ -88,22 +88,6 @@ def _scope_rounds(demo, filters) -> set[int] | None:
     return rounds
 
 
-def _weapon_filter(frame: pd.DataFrame, spec: MatchFilterSpec) -> pd.DataFrame:
-    if not len(frame) or not (spec.weapons or spec.classes) or "weapon" not in frame:
-        return frame.copy()
-    from core.model import weapon_class
-
-    masks = []
-    if spec.weapons:
-        masks.append(frame["weapon"].isin(spec.weapons))
-    if spec.classes:
-        masks.append(frame["weapon"].map(weapon_class).isin(spec.classes))
-    mask = masks[0]
-    for item in masks[1:]:
-        mask = mask | item
-    return frame[mask].copy()
-
-
 def _duel_handover(demo, duels: pd.DataFrame, player: str) -> dict[str, dict]:
     """Per duel row key (its tick): the round the 2D replay plays it in and the victim."""
     out = {}

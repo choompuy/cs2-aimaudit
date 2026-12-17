@@ -22,6 +22,7 @@ import re
 import sys
 import tempfile
 from datetime import datetime, timezone
+import contextlib
 
 __all__ = [
     "LOG_MAX_LINES", "accounts_path", "data_dir", "data_dir_is_fallback", "demo_key",
@@ -104,10 +105,8 @@ def data_dir_is_fallback() -> bool:
 
 def _sub(*parts: str) -> str:
     p = os.path.join(data_dir(), *parts)
-    try:
+    with contextlib.suppress(OSError):
         os.makedirs(p, exist_ok=True)
-    except OSError:
-        pass
     return p
 
 

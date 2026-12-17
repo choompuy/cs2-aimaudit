@@ -237,35 +237,33 @@ def _flat_v3(block: dict) -> dict:
     return out
 
 
-def _duel_frame(demo_id: str, map_: str, when: datetime, rows: list) -> pd.DataFrame:
-    """The duels-frame rows of one match (the cache's short keys -> frame columns)."""
+_DUEL_NUM = ("d", "dur", "err", "errhw", "spd", "sh", "dy", "dp", "rsec", "iso",
+             "kx", "ky", "vx", "vy")
+_DUEL_BOOL = ("hs", "op", "oh", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl",
+              "rk", "tr", "td", "bp")
+_DUEL_KEYS = (
+    "r", "res", "w", "c", "s", "d", "dur", "err", "errhw", "spd", "sh", "first", "hs", "op",
+    # v4
+    "dy", "dp", "oh", "ow", "rsec", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl", "rk",
+    "tr", "td", "bp", "kx", "ky", "vx", "vy", "iso",
+)
+
+
+def _duel_frame(rows: list[tuple]) -> pd.DataFrame:
+    """The duels frame of all matches at once, from (demo_id, map, when, duel)
+    tuples (the cache's short keys -> frame columns). One frame is far cheaper
+    than one per match glued together."""
     if not rows:
         return pd.DataFrame()
-    cols = {
-        "r": [], "res": [], "w": [], "c": [], "s": [], "d": [], "dur": [], "err": [],
-        "errhw": [], "spd": [], "sh": [], "first": [], "hs": [], "op": [],
-        # v4
-        "dy": [], "dp": [], "oh": [], "ow": [], "rsec": [], "lc": [], "ns": [],
-        "ts": [], "ab": [], "pn": [], "fh": [], "fl": [], "sl": [], "rk": [],
-        "tr": [], "td": [], "bp": [], "kx": [], "ky": [], "vx": [], "vy": [],
-        "iso": [],
-    }
-    for d in rows:
-        for k in cols:
-            cols[k].append(d.get(k))
+    demo_ids, maps, whens, duels = zip(*rows)
+    cols = {"demo_id": demo_ids, "map": maps, "played_at": whens}
+    for k in _DUEL_KEYS:
+        cols[k] = [d.get(k) for d in duels]
     out = pd.DataFrame(cols)
-    out.insert(0, "played_at", when)
-    out.insert(0, "map", map_)
-    out.insert(0, "demo_id", demo_id)
-    for k in ("d", "dur", "err", "errhw", "spd", "sh", "dy", "dp", "rsec", "iso",
-              "kx", "ky", "vx", "vy"):
+    for k in _DUEL_NUM:
         out[k] = pd.to_numeric(out[k], errors="coerce")
-    for k in ("hs", "op", "oh", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl",
-             "rk", "tr", "td", "bp"):
-        if k in out.columns:
-            out[k] = out[k].map(lambda v: None if v is None else bool(v)).astype(
-                "boolean"
-            )
+    for k in _DUEL_BOOL:
+        out[k] = pd.array([None if v is None else bool(v) for v in cols[k]], dtype="boolean")
     out["r"] = pd.to_numeric(out["r"], errors="coerce").astype("Int64")
     return out
 
@@ -309,7 +307,7 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
  keyed by its path, so with the path gone there is nothing to read - the entry is
  reported and left out. `players` collects every identity seen in any cache (the
  profile picker's candidates)."""
-    match_rows, duel_parts, weapon_parts = [], [], []
+    match_rows, duel_rows, weapon_parts = [], [], []
     pending: list[str] = []
     missing: list[str] = []
     players: dict[str, str] = {}
@@ -330,9 +328,7 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
         when = _iso(stats.get("played_at")) or _fallback_time(e)
         map_ = stats.get("map") or e.get("map") or ""
         match_rows.append(_match_row(e, stats))
-        d = _duel_frame(e["id"], map_, when, stats.get("duels") or [])
-        if len(d):
-            duel_parts.append(d)
+        duel_rows += [(e["id"], map_, when, d) for d in stats.get("duels") or []]
         w = _weapon_frame(e["id"], map_, when, stats.get("weapons") or {})
         if len(w):
             weapon_parts.append(w)
@@ -345,9 +341,7 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
         matches["wins"] = (matches["result"] == "win").astype(float)
         matches["n"] = 1.0
     duels = (
-        pd.concat(duel_parts, ignore_index=True)
-        if duel_parts
-        else pd.DataFrame(columns=["demo_id", "map", "played_at", "r", "res", "w", "c", "s"])
+        _duel_frame(duel_rows)
     )
     weapons = (
         pd.concat(weapon_parts, ignore_index=True)

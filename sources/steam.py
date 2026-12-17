@@ -26,6 +26,7 @@ from sources.model import (
     ProviderError,
     SteamConfig,
 )
+import contextlib
 
 HELPER_VERSION = "1.7.0"
 HELPER_URL = (
@@ -123,10 +124,8 @@ def install_helper(transport) -> str:
             raise ProviderError("boiler-writter.exe missing after unpack", key="src_err_no_helper")
         return helper_path()
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.remove(dest_zip)
-        except OSError:
-            pass
 
 
 def default_runner(cmd: list[str], timeout: float):
@@ -204,10 +203,8 @@ class SteamProvider:
     def _fetch_matchlist(self, args: list[str] | None = None) -> tuple[bytes, str | None]:
         exe = self._require_helper()
         out = os.path.join(store.tools_dir(), "matches.info")
-        try:
+        with contextlib.suppress(OSError):
             os.remove(out)
-        except OSError:
-            pass
         cmd = [exe, out] + [str(a) for a in (args or [])]
         try:
             proc = self.runner(cmd, HELPER_TIMEOUT_S)
@@ -303,10 +300,8 @@ class SteamProvider:
             self.transport.download(url, dest, progress=progress, cancel=cancel)
             return store.add_demo(dest, f"steam_{rec.match_id}{ext}")
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(dest)
-            except OSError:
-                pass
 
     def _fetch_into(self, rec: MatchRecord, folder: str, *, progress=None, cancel=None) -> str:
         """Save the unpacked demo under the name CS2 uses, with its .info; returns the path.
@@ -328,10 +323,8 @@ class SteamProvider:
                 raise ProviderError(f"{type(e).__name__}: {e}", key="src_err_generic") from e
             finally:
                 for leftover in (packed, part):
-                    try:
+                    with contextlib.suppress(OSError):
                         os.remove(leftover)
-                    except OSError:
-                        pass
         info = rec.extra.get("info")
         if info and not os.path.exists(target + ".info"):
             try:

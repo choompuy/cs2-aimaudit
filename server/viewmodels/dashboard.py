@@ -21,6 +21,7 @@ from server.schemas import FilterSpec
 from server.services.cache import TTLCache
 
 _bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=600)
+_frames_cache: TTLCache = TTLCache(maxsize=4, ttl=600)
 
 
 def _clean(value: Any) -> Any:
@@ -153,7 +154,12 @@ def build_dashboard_bundle(
     ).hexdigest()
 
     def build():
-        frames = aggregate.build_frames(entries, player, stats_of)
+        # reading every match's summary is the slow part, and a filter change
+        # leaves it as it was: apply_view only selects from these frames
+        frames = _frames_cache.get_or_create(
+            (stats_of, player, fingerprint),
+            lambda: aggregate.build_frames(entries, player, stats_of),
+        )
         filter_options = _filter_options(frames)
         last_n, date_from, date_to = _period(spec)
         view = aggregate.apply_view(
@@ -225,6 +231,7 @@ def build_dashboard_bundle(
 
 def invalidate_dashboard_cache() -> None:
     _bundle_cache.clear()
+    _frames_cache.clear()
 
 
 # Each tab is a projection of the one bundle: (tab -> the bundle keys it carries).

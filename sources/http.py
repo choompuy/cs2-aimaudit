@@ -26,6 +26,7 @@ from sources.model import (
     ProviderError,
     RateLimitError,
 )
+import contextlib
 
 USER_AGENT = "cs2-aimaudit"
 CHUNK = 1 << 20  # 1 MiB
@@ -181,10 +182,8 @@ class HttpTransport:
 
 
 def _unlink(path: str) -> None:
-    try:
+    with contextlib.suppress(OSError):
         os.remove(path)
-    except OSError:
-        pass
 
 
 def _retry_after(headers: dict) -> float:

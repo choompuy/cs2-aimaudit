@@ -10,6 +10,7 @@ import shutil
 import zipfile
 
 import store
+import contextlib
 
 __all__ = ["decompressed_demo"]
 
@@ -52,16 +53,12 @@ def _unpack(ext: str, p: str, tmp: str) -> None:
                     shutil.copyfileobj(src, dst)
     except ValueError:
         # one of our own error messages - drop the partial .part
-        try:
+        with contextlib.suppress(OSError):
             os.remove(tmp)
-        except OSError:
-            pass
         raise
     except Exception as e:  # noqa: BLE001 - broken archive, any library error
-        try:
+        with contextlib.suppress(OSError):
             os.remove(tmp)
-        except OSError:
-            pass
         raise ValueError(
             f"Cannot decompress {os.path.basename(p)}: {type(e).__name__}: {e}"
         ) from e
@@ -94,10 +91,8 @@ def decompressed_demo(path: str, tag: str | None = None) -> str:
     tmp = target + ".part"
 
     def _drop_part() -> None:
-        try:
+        with contextlib.suppress(OSError):
             os.remove(tmp)
-        except OSError:
-            pass
 
     try:
         _unpack(ext, p, tmp)
@@ -112,10 +107,8 @@ def decompressed_demo(path: str, tag: str | None = None) -> str:
             f"Cannot unpack {os.path.basename(p)}: {type(e).__name__}: {e}"
         ) from e
     if not os.path.exists(tmp) or os.path.getsize(tmp) == 0:
-        try:
+        with contextlib.suppress(OSError):
             os.remove(tmp)
-        except OSError:
-            pass
         raise ValueError(f"Decompressed demo is empty: {os.path.basename(p)}")
     os.replace(tmp, target)  # atomic: no half-written cache on crash
     return target
