@@ -1,3 +1,145 @@
+/* Table preferences live above the scroll container so the popover is never clipped. */
+.aa-table {
+  min-width: 0;
+}
+.aa-table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 6px;
+}
+.table-settings-popover > summary {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.table-settings-popover > summary:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.table-settings-count {
+  margin-left: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.table-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(76vh, 620px);
+  overflow: auto;
+}
+.table-settings-heading {
+  display: grid;
+  gap: 9px;
+}
+.table-settings-heading > strong {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.table-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.table-settings-actions button,
+.table-settings-footer button,
+.table-column-order button {
+  min-height: 27px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.table-settings-actions button:hover,
+.table-settings-footer button:hover,
+.table-column-order button:not(:disabled):hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.table-column-list {
+  display: grid;
+  gap: 4px;
+}
+.table-column-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 31px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+.table-column-item:hover {
+  background: var(--surface-hover);
+}
+.table-column-item > label {
+  display: flex !important;
+  flex: 1;
+  align-items: center;
+  gap: 8px !important;
+  min-width: 0;
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  cursor: pointer;
+}
+.table-column-item > label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table-column-item input[type='checkbox'] {
+  flex: none;
+  width: 14px;
+  min-height: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.table-column-item label small {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.table-column-order {
+  display: flex;
+  gap: 4px;
+}
+.table-column-order button {
+  width: 26px;
+  min-height: 25px;
+  padding: 0;
+  font-size: 13px;
+}
+.table-column-order button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.table-settings-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.table-settings-footer span {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
 /* The universal grid (components/DataTable.tsx), driven by ui/tables.toml. */
 .aa-wrap {
   overflow: auto;
@@ -33,29 +175,72 @@
   cursor: pointer;
   user-select: none;
 }
-.aa-t th:hover, .aa-t th[aria-sort] { color: var(--text-primary); }
-.aa-t th:focus-visible, .aa-t tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.aa-t th .arrow { display: inline-block; width: 1em; margin-left: 0.25rem; color: var(--accent); visibility: hidden; }
-.aa-t th[aria-sort] .arrow { visibility: visible; }
-.aa-t td { padding: 0; white-space: nowrap; }
-.aa-t tbody tr:not(:last-child) td { border-bottom: 1px solid var(--border-subtle); }
-.aa-t .cell { display: flex; align-items: center; position: relative; min-height: 2.5rem; padding: 0.55rem 0.85rem; }
-.aa-t th.bar, .aa-t td.bar { min-width: 4.5rem; }
-.aa-t .val { position: relative; z-index: 1; }
+.aa-t th:hover,
+.aa-t th[aria-sort] {
+  color: var(--text-primary);
+}
+.aa-t th:focus-visible,
+.aa-t tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.aa-t th .arrow {
+  display: inline-block;
+  width: 1em;
+  margin-left: 0.25rem;
+  color: var(--accent);
+  visibility: hidden;
+}
+.aa-t th[aria-sort] .arrow {
+  visibility: visible;
+}
+.aa-t td {
+  padding: 0;
+  white-space: nowrap;
+}
+.aa-t tbody tr:not(:last-child) td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.aa-t .cell {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.85rem;
+}
+.aa-t th.bar,
+.aa-t td.bar {
+  min-width: 4.5rem;
+}
+.aa-t .val {
+  position: relative;
+  z-index: 1;
+}
 /* a text cell never stretches its column past this (a nickname of very wide
    glyphs would push every other column off the table); the full text is the
    tooltip (table.js) */
-.aa-t .cell > .val { min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+.aa-t .cell > .val {
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .aa-t .bar-fill {
   position: absolute;
-  left: 0; top: 0; bottom: 0;
+  left: 0;
+  top: 0;
+  bottom: 0;
   border-radius: 0 2px 2px 0;
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 8%, transparent), color-mix(in srgb, var(--tone) 24%, transparent));
 }
 /* a numeric value tinted by its tier (good / bad) */
-.aa-t .val.tc { color: var(--tone); font-weight: 650; }
+.aa-t .val.tc {
+  color: var(--tone);
+  font-weight: 650;
+}
 .aa-t .badge {
-  position: relative; z-index: 1;
+  position: relative;
+  z-index: 1;
   display: inline-block;
   padding: 3px 9px;
   border-radius: var(--radius-sm);
@@ -76,51 +261,159 @@
   -webkit-mask: var(--ico) center / contain no-repeat;
   mask: var(--ico) center / contain no-repeat;
 }
-.aa-t .cell:has(> .nm) { align-items: center; gap: 0.6rem; }
+.aa-t .cell:has(> .nm) {
+  align-items: center;
+  gap: 0.6rem;
+}
 /* one icon box for every row, so the names line up */
-.aa-t .cell:has(> .nm) .ic { flex: none; width: 4.2em; -webkit-mask-position: left center; mask-position: left center; }
-.aa-t .ic + .nm { color: var(--text-secondary); }
-.aa-t tbody tr.sel .ic + .nm, .aa-t tbody tr:hover .ic + .nm { color: var(--text-primary); }
+.aa-t .cell:has(> .nm) .ic {
+  flex: none;
+  width: 4.2em;
+  -webkit-mask-position: left center;
+  mask-position: left center;
+}
+.aa-t .ic + .nm {
+  color: var(--text-secondary);
+}
+.aa-t tbody tr.sel .ic + .nm,
+.aa-t tbody tr:hover .ic + .nm {
+  color: var(--text-primary);
+}
 /* the kill / death mark inside a result badge, in the badge's own colour */
-.aa-t .badge:has(> .mk) { display: inline-flex; align-items: center; gap: 0.35rem; }
-.aa-t .badge .mk { display: inline-flex; width: 0.95em; height: 0.95em; flex: none; }
-.aa-t .badge .mk svg { width: 100%; height: 100%; }
-.aa-t .badge .mk.ic { background-color: currentColor; }
-.aa-t tbody tr:hover td { background: var(--surface-hover); }
-.aa-t tbody tr.clk { cursor: pointer; }
-.aa-t tbody tr.sel td { background: var(--surface-selected); }
-.aa-t tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.aa-t tbody tr.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); background-image: linear-gradient(90deg, color-mix(in srgb, var(--stripe) 12%, transparent), transparent 70%); }
-.aa-t tbody tr.sel.stripe td:first-child { box-shadow: inset 3px 0 0 var(--stripe); }
-.aa-t th.stick, .aa-t td.stick { position: sticky; left: 0; z-index: 2; background: var(--surface-1); }
+.aa-t .badge:has(> .mk) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.aa-t .badge .mk {
+  display: inline-flex;
+  width: 0.95em;
+  height: 0.95em;
+  flex: none;
+}
+.aa-t .badge .mk svg {
+  width: 100%;
+  height: 100%;
+}
+.aa-t .badge .mk.ic {
+  background-color: currentColor;
+}
+.aa-t tbody tr:hover td {
+  background: var(--surface-hover);
+}
+.aa-t tbody tr.clk {
+  cursor: pointer;
+}
+.aa-t tbody tr.sel td {
+  background: var(--surface-selected);
+}
+.aa-t tbody tr.sel td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.aa-t tbody tr.stripe td:first-child {
+  box-shadow: inset 3px 0 0 var(--stripe);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--stripe) 12%, transparent), transparent 70%);
+}
+.aa-t tbody tr.sel.stripe td:first-child {
+  box-shadow: inset 3px 0 0 var(--stripe);
+}
+.aa-t th.stick,
+.aa-t td.stick {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface-1);
+}
 /* .fixed: tables that stack (one sort per page) share their column widths */
-.aa-t.fixed { table-layout: fixed; }
-.aa-t.fixed th.stick { width: 12rem; }
-.aa-t.fixed .cell > .val { max-width: none; }
+.aa-t.fixed {
+  table-layout: fixed;
+}
+.aa-t.fixed th.stick {
+  width: 12rem;
+}
+.aa-t.fixed .cell > .val {
+  max-width: none;
+}
 /* .tint: the first cell takes the stripe colour too (which team a row is on, when
    both teams share one table); hover and selection still win */
-.aa-t.tint tbody tr.stripe td:first-child { background: color-mix(in srgb, var(--stripe) 9%, var(--surface-1)); }
-.aa-t.tint tbody tr.stripe:hover td:first-child { background: color-mix(in srgb, var(--stripe) 14%, var(--surface-hover)); }
-.aa-t.tint tbody tr.stripe.sel td:first-child { background: color-mix(in srgb, var(--stripe) 22%, var(--surface-selected)); }
-.aa-t th.stick { z-index: 3; background: var(--surface-2); }
-.aa-t tbody tr:hover td.stick { background-color: var(--surface-hover); }
-.aa-t tbody tr.sel td.stick { background: var(--surface-selected); }
-.aa-empty { padding: 18px; color: var(--text-muted); }
-.tone-accent { --tone: var(--accent); }
-.tone-opponent { --tone: var(--opponent); }
-.tone-positive { --tone: var(--positive); }
-.tone-negative { --tone: var(--negative); }
-.tone-info { --tone: var(--info); }
-.tone-warning { --tone: var(--warning); }
-.tone-context { --tone: var(--context); }
-.stripe-accent { --stripe: var(--accent); }
-.stripe-opponent { --stripe: var(--opponent); }
-.stripe-positive { --stripe: var(--positive); }
-.stripe-negative { --stripe: var(--negative); }
-.stripe-info { --stripe: var(--info); }
-.stripe-warning { --stripe: var(--warning); }
-.stripe-context { --stripe: var(--context); }
-.aa-t th.act, .aa-t td.act { width: 1%; cursor: default; }
-.aa-t td.act .cell { gap: 6px; padding: 0.3rem 0.6rem; }
-.aa-t a { color: inherit; text-decoration: none; }
-.aa-t a:hover { text-decoration: underline; }
+.aa-t.tint tbody tr.stripe td:first-child {
+  background: color-mix(in srgb, var(--stripe) 9%, var(--surface-1));
+}
+.aa-t.tint tbody tr.stripe:hover td:first-child {
+  background: color-mix(in srgb, var(--stripe) 14%, var(--surface-hover));
+}
+.aa-t.tint tbody tr.stripe.sel td:first-child {
+  background: color-mix(in srgb, var(--stripe) 22%, var(--surface-selected));
+}
+.aa-t th.stick {
+  z-index: 3;
+  background: var(--surface-2);
+}
+.aa-t tbody tr:hover td.stick {
+  background-color: var(--surface-hover);
+}
+.aa-t tbody tr.sel td.stick {
+  background: var(--surface-selected);
+}
+.aa-empty {
+  padding: 18px;
+  color: var(--text-muted);
+}
+.tone-accent {
+  --tone: var(--accent);
+}
+.tone-opponent {
+  --tone: var(--opponent);
+}
+.tone-positive {
+  --tone: var(--positive);
+}
+.tone-negative {
+  --tone: var(--negative);
+}
+.tone-info {
+  --tone: var(--info);
+}
+.tone-warning {
+  --tone: var(--warning);
+}
+.tone-context {
+  --tone: var(--context);
+}
+.stripe-accent {
+  --stripe: var(--accent);
+}
+.stripe-opponent {
+  --stripe: var(--opponent);
+}
+.stripe-positive {
+  --stripe: var(--positive);
+}
+.stripe-negative {
+  --stripe: var(--negative);
+}
+.stripe-info {
+  --stripe: var(--info);
+}
+.stripe-warning {
+  --stripe: var(--warning);
+}
+.stripe-context {
+  --stripe: var(--context);
+}
+.aa-t th.act,
+.aa-t td.act {
+  width: 1%;
+  cursor: default;
+}
+.aa-t td.act .cell {
+  gap: 6px;
+  padding: 0.3rem 0.6rem;
+}
+.aa-t a {
+  color: inherit;
+  text-decoration: none;
+}
+.aa-t a:hover {
+  text-decoration: underline;
+}

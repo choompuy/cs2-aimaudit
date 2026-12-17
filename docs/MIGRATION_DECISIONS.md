@@ -8,7 +8,7 @@
 - **Frontend:** React 19 + TypeScript strict + Vite, plain CSS on the generated
   theme tokens (no CSS framework), Recharts for charts. Versions are exact in
   `web/package.json`; CI installs with `npm ci`.
-- **Backend:** FastAPI 0.167.0, Uvicorn 0.56.0, orjson 3.13.0 and Pydantic 2.14.4
+- **Backend:** FastAPI 0.167.0, Uvicorn 0.56.0 and Pydantic 2.14.4
   are pinned in `requirements.txt`. The Streamlit UI and Plotly were removed
   once the React client covered every page.
 - **Versioning:** no single application-version constant exists in the current

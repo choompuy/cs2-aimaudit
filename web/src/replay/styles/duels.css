@@ -1,0 +1,202 @@
+/* ---------- right: duel cards ---------------------------------------------- */
+.rr-right {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.rr-noduels {
+  font-size: var(--rr-md);
+  color: var(--text-secondary);
+  padding: 0.1rem 0.2rem;
+}
+.rr-card {
+  display: block;
+  flex: none;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  padding: 0.35rem 0.55rem 0.4rem;
+  cursor: pointer;
+  color: var(--rr-ink);
+}
+.rr-card:hover {
+  background: var(--surface-3);
+}
+/* a duel that has not happened yet */
+.rr-card.up .rr-ch,
+.rr-card.up .rr-csub {
+  opacity: 0.5;
+}
+.rr-card.up:hover .rr-ch,
+.rr-card.up:hover .rr-csub {
+  opacity: 0.85;
+}
+.rr-card.cur,
+.rr-card.cur:hover {
+  outline: 1px solid color-mix(in srgb, var(--rr-ink) 60%, transparent);
+  outline-offset: -1px;
+  background: var(--surface-3);
+}
+.rr-card.cur .rr-ch,
+.rr-card.cur .rr-csub {
+  opacity: 1;
+}
+.rr-ch {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.35rem;
+  font-size: var(--rr-md);
+}
+.rr-kn,
+.rr-vn {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* a very wide name must not squeeze the other duelist to "A…" */
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-semibold);
+}
+.rr-cmeta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 60%;
+  overflow: hidden;
+}
+.rr-cmeta > span:not(.rr-ico) {
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+}
+.rr-csub {
+  display: flex;
+  gap: 0.7rem;
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+  font-variant-numeric: tabular-nums;
+}
+.rr-ctm2 {
+  min-width: 2rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--rr-ink);
+}
+
+/* ---------- duel panel: live aim numbers + chart + keys of BOTH duelists ---------- */
+.rr-duelp {
+  margin-top: 0.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  padding: 0.7rem 0.9rem 0.8rem;
+}
+.rr-duelp.hid {
+  display: none;
+}
+.rr-dph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  padding-bottom: 0.5rem;
+  font-size: var(--rr-md);
+  color: var(--text-secondary);
+}
+.rr-dpt {
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--rr-ink);
+}
+.rr-dpw {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+.rr-dpc {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem 1.6rem;
+}
+.rr.narrow .rr-dpc {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rr-dcol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.rr-dnm {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+}
+.rr-dnm b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-semibold);
+}
+.rr-drole {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--rr-md);
+}
+.rr-dst {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.rr-dcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rr-dl {
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+}
+.rr-dv {
+  min-width: 4.2rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+.rr-dfs {
+  min-height: 1.1rem;
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+}
+.rr-dcv {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-md);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.rr-dleg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.2rem;
+  padding-top: 0.6rem;
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+}
+.rr-dleg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.rr-legdash {
+  width: 1rem;
+  height: 0;
+  border-top: 2px dashed var(--text-secondary);
+  background: none !important;
+  display: inline-block;
+  flex: none;
+}

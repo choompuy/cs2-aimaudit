@@ -1,8 +1,7 @@
 """Steam / Valve Matchmaking provider.
 
-1. boiler-writter (github.com/akiver/boiler-writter, MIT) asks the RUNNING Steam client for the match list. No password; installed only by a button, from a pinned release with a pinned SHA-256, into data/tools/.
-2. A share code (CSGO-…), decoded and fed to the same helper.
-3. The CS2 replays folder (inbox.py)."""
+1. boiler-writter (github.com/akiver/boiler-writter, MIT) asks the RUNNING Steam client for the recent match list. No password; installed only by a button, from a pinned release with a pinned SHA-256, into data/tools/.
+2. The CS2 replays folder (inbox.py) provides demos that are already on disk."""
 
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ from sources.model import (
     HelperError,
     MatchRecord,
     ProviderError,
-    ShareCodeError,
     SteamConfig,
 )
 
@@ -75,43 +73,8 @@ def _map_from_game_type(game_type: int, players: int) -> str | None:
     return name
 
 
-# ------------------------------------------------------------- share codes
+# ------------------------------------------------------------------ replay URLs
 _REPLAY_URL = re.compile(r"replay(\d+)\.valve\.net/730/([0-9_]+)\.dem")
-_SHARE_DICT = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789"
-_SHARE_RE = re.compile(r"^CSGO(-?["
-                       + re.escape(_SHARE_DICT) + r"]{5}){5}$")
-
-
-def encode_share_code(match_id: int, reservation_id: int, tv_port: int) -> str:
-    blob = (
-        int(match_id).to_bytes(8, "little")
-        + int(reservation_id).to_bytes(8, "little")
-        + (int(tv_port) & 0xFFFF).to_bytes(2, "little")
-    )
-    n = int.from_bytes(blob, "big")
-    chars = []
-    for _ in range(25):
-        n, rem = divmod(n, len(_SHARE_DICT))
-        chars.append(_SHARE_DICT[rem])
-    s = "".join(chars)
-    return f"CSGO-{s[0:5]}-{s[5:10]}-{s[10:15]}-{s[15:20]}-{s[20:25]}"
-
-
-def decode_share_code(code: str) -> tuple[int, int, int]:
-    """'CSGO-…' -> (match_id, reservation_id, tv_port)."""
-    s = (code or "").strip()
-    if not _SHARE_RE.match(s):
-        raise ShareCodeError(f"bad share code {code!r}")
-    digits = s[len("CSGO") :].replace("-", "")
-    n = 0
-    for ch in reversed(digits):
-        n = n * len(_SHARE_DICT) + _SHARE_DICT.index(ch)
-    blob = n.to_bytes(18, "big")
-    return (
-        int.from_bytes(blob[0:8], "little"),
-        int.from_bytes(blob[8:16], "little"),
-        int.from_bytes(blob[16:18], "little"),
-    )
 
 
 # ------------------------------------------------------------------ helper
@@ -266,15 +229,6 @@ class SteamProvider:
         data, steamid = self._fetch_matchlist()
         return self._records(steam_gc.parse_matchlist(data), steamid)[:n]
 
-    def match_by_share_code(self, code: str) -> MatchRecord:
-        match_id, outcome_id, token_id = decode_share_code(code)
-        data, steamid = self._fetch_matchlist([match_id, outcome_id, token_id])
-        matches = steam_gc.parse_matchlist(data)
-        if not matches:
-            raise ProviderError("no matches", key="src_err_helper_none")
-        rec = self._records(matches, steamid)[0]
-        return rec
-
     # ----------------------------------------------------------- records
     def _records(self, matches: list[steam_gc.GcMatch], steamid: str | None) -> list[MatchRecord]:
         my_account = None
@@ -315,8 +269,6 @@ class SteamProvider:
         if last is not None:
             extra["duration_s"] = last.match_duration
             extra["team_scores"] = list(last.team_scores[:2])
-        if m.tv_port:
-            extra["share_code"] = encode_share_code(m.match_id, last.reservationid if last else 0, m.tv_port)
         return MatchRecord(
             provider="steam",
             match_id=str(m.match_id),

@@ -33,17 +33,7 @@ if not defined PY (
     py -3.13 -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 13) else 1)" >nul 2>nul
     if not errorlevel 1 set "PY=py -3.13"
 )
-if not defined PY goto :no_node
-echo.
-echo   The web client is not built and Node.js was not found.
-echo   Install Node.js 24 LTS from https://nodejs.org/ or run this in a
-echo   terminal:  winget install OpenJS.NodeJS.LTS
-echo   then start start.bat again.
-echo.
-pause
-exit /b 1
-
-:no_python
+if not defined PY goto :no_python
 
 rem A .venv left by an older AimAudit may run another Python (not 3.13)
 rem or be broken: recreate it with the current Python instead of dying in pip.

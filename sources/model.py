@@ -121,10 +121,6 @@ class DownloadCancelled(ProviderError):
     key = "src_err_cancelled"
 
 
-class ShareCodeError(ProviderError):
-    key = "src_err_sharecode"
-
-
 class HelperError(ProviderError):
     """boiler-writter failed; exit codes map to specific i18n keys."""
 

@@ -54,7 +54,7 @@ browser never parses demos and the server never renders HTML.
 | `sources/model.py` | The match-import model: `MatchRecord`, `DemoState`, the Steam config and the localized `ProviderError` family. |
 | `sources/http.py` | Shared urllib transport: timeouts, 429/Retry-After and 5xx retries, streaming downloads to `.part`, https-only, `AIMAUDIT_OFFLINE`. |
 | `sources/steam_gc.py` | Dependency-free protobuf wire reader for `CMsgGCCStrike15_v2_MatchList` (field numbers from SteamDatabase/Protobufs). |
-| `sources/steam.py` | boiler-writter runner + hash-pinned install, the share-code codec, Valve demo downloads. |
+| `sources/steam.py` | boiler-writter runner + hash-pinned install, recent match lookup and Valve demo downloads. |
 | `sources/inbox.py` | The CS2 replays folder (Watch -> Your Matches) as a match source (registry + libraryfolders.vdf). |
 | `sources/__init__.py` | Facade: `list_matches`, `fetch_demo`, `import_local` - the only calls the Matches page makes into the package - plus the `matches.json` cache glue (`read_cache` / `write_cache` / `cache_time`). |
 | `i18n.py` | Thin loader: `STR`/`LANGS`/`make_t` built from the `i18n/<lang>.toml` files; fails fast on a missing `en.toml`, a non-flat file or a file/LANGS mismatch. |

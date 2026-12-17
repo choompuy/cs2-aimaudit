@@ -5,18 +5,13 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
 
 import sources
 import store
 from server.services.library import invalidate_library
-from sources.model import DemoState, ShareCodeError, SteamConfig
+from sources.model import DemoState, SteamConfig
 
 router = APIRouter(prefix="/api/import")
-
-
-class ShareCodeRequest(BaseModel):
-    code: str = Field(min_length=5, max_length=64)
 
 
 def _config() -> SteamConfig:
@@ -46,7 +41,6 @@ def import_status():
         "helper_version": HELPER_VERSION,
         "replays_dirs": cs2_replays_dirs(cfg.replays_dir),
         "steam_id64_configured": bool(cfg.steam_id64),
-        "share_code_import_available": helper_installed() and os.path.isfile(helper_path()),
     }
 
 
@@ -84,32 +78,6 @@ def refresh_matches(request: Request):
         return {"count": len(records), "records": [record.to_dict() for record in records]}
 
     return _submit(request, "refresh_matches", work)
-
-
-@router.post("/share-code")
-def import_share_code(payload: ShareCodeRequest, request: Request):
-    from sources.http import HttpTransport
-    from sources.steam import SteamProvider, decode_share_code
-
-    try:
-        decode_share_code(payload.code)
-    except ShareCodeError as exc:
-        raise HTTPException(status_code=422, detail="Invalid Steam share code") from exc
-    cfg = _config()
-
-    def work(progress, cancel):
-        if cancel():
-            return None
-        record = SteamProvider(cfg, transport=HttpTransport()).match_by_share_code(payload.code)
-        records = sources.read_cache("steam")
-        records = [item for item in records if item.match_id != record.match_id]
-        records.append(record)
-        sources.write_cache("steam", records)
-        invalidate_library()
-        progress(1, 1)
-        return {"match_id": record.match_id, "map": record.map_name, "played_at": record.played_at.isoformat() if record.played_at else None}
-
-    return _submit(request, "share_code", work)
 
 
 @router.post("/download/{match_id}")

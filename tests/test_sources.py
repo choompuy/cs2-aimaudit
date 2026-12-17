@@ -1,6 +1,6 @@
 """
 Unit tests for the sources/ package (match import): the HTTP transport,
-the Steam provider, protobuf parsing, share codes, downloads and privacy.
+the Steam provider, protobuf parsing, downloads and privacy.
 No real network and no real Steam: urllib and the helper process are faked,
 every check runs against fixtures built in-memory.
 """
@@ -557,7 +557,6 @@ def test_steam_records():
         assert r1.demo == sm.DemoState.READY, "fresh match with url -> ready"
         assert r1.map_name == "de_mirage", "map carried"
         assert r6.map_name == "de_inferno", "map from the reservation game_type"
-        assert r1.extra.get("share_code", "").startswith("CSGO-"), "share code in extra"
         assert len(runner.calls) == 1 and runner.calls[0][0][1].endswith("matches.info"), "runner got [exe, out]"
 
         # my account unknown -> result/score None but the list still shows
@@ -595,59 +594,6 @@ def test_steam_helper_errors():
             prov4.list_matches(5)
         e = exc_info.value
         assert e.key == "src_err_helper_comm", "timeout -> friendly error"
-
-
-def test_steam_sharecode():
-    from sources import steam as ssteam
-
-    # reference: ValvePython/csgo sharecode.py, verbatim semantics
-    dictionary = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789"
-
-    def _vp_decode(code):
-        import re as _re
-
-        if not _re.match(r"^(CSGO)?(-?[%s]{5}){5}$" % dictionary, code):
-            raise ValueError("Invalid share code")
-        c = _re.sub("CSGO-|-", "", code)[::-1]
-        a = 0
-        for ch in c:
-            a = a * len(dictionary) + dictionary.index(ch)
-        r = 0
-        for n in range(0, 144, 8):
-            r = (r << 8) + ((a >> n) & 0xFF)
-        return {"matchid": r & (2**64 - 1), "outcomeid": (r >> 64) & (2**64 - 1), "token": (r >> 128) & 0xFFFF}
-
-    rng = iter(__import__("random").Random(20261114).getrandbits(64) for _ in iter(int, 1))
-    ok_roundtrip = True
-    ok_reference = True
-    for i in range(200):
-        mid, oid, tv = next(rng), next(rng), next(rng) & 0xFFFF
-        code = ssteam.encode_share_code(mid, oid, tv)
-        back = ssteam.decode_share_code(code)
-        if back != (mid, oid, tv):
-            ok_roundtrip = False
-            break
-        if _vp_decode(code) != {"matchid": mid, "outcomeid": oid, "token": tv}:
-            ok_reference = False
-            break
-    assert ok_roundtrip, "share code round-trip (200 random)"
-    assert ok_reference, "share code matches the ValvePython reference"
-
-    for bad in ("", "CSGO-aaaaa-aaaaa-aaaaa-aaaaa-aaaa", "CSGO-bMGEk-GdDzw-bTO2R-hbGti-bdOe", "XXXX-bMGEk-GdDzw-bTO2R-hbGti-bdOeO"):
-        with pytest.raises(sm.ShareCodeError):
-            ssteam.decode_share_code(bad)
-
-    # match_by_share_code feeds the decoded ids to the helper
-    with _DataDir():
-        _fake_install_helper()
-        accounts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        data = _enc_matchlist([_enc_match(987654321, 1730000000, accounts, match_result=1, team_scores=(13, 9))])
-        code = ssteam.encode_share_code(987654321, 101, 27020)
-        prov, runner, _ = _steam_provider(file_bytes=data)
-        rec = prov.match_by_share_code(code)
-        assert rec.match_id == "987654321", "share code match decoded"
-        args = runner.calls[0][0][2:]
-        assert args == ["987654321", "101", "27020"], "helper got matchId outcomeId tokenId"
 
 
 def test_steam_helper_install():

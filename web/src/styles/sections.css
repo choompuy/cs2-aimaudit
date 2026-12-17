@@ -1,0 +1,64 @@
+/* ------------------------------------------------------------------ sections */
+.content-section,
+.score-section,
+.insight-section {
+  margin-top: 34px;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.section-heading h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.section-heading span,
+.table-toolbar span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.state-panel,
+.empty-state {
+  padding: 16px 18px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.state-panel {
+  margin-bottom: 16px;
+}
+.state-error {
+  border-color: color-mix(in srgb, var(--negative) 50%, transparent);
+  color: var(--negative);
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.table-toolbar strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.table-muted {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.table-hint {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.success-text {
+  color: var(--positive);
+  font-size: 12px;
+}
+.error-text {
+  color: var(--negative);
+  font-size: 12px;
+}

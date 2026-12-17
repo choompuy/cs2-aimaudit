@@ -9,7 +9,6 @@ numpy==2.5.4
 # local API that serves the React client (web/dist)
 fastapi==0.167.0
 uvicorn[standard]==0.56.0
-orjson==3.13.0
 pydantic==2.14.4
 # radar images: tone-mapped once, then cached (ui/radar.py)
 pillow==13.0.0

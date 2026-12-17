@@ -8,7 +8,7 @@ import sys
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import ORJSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -50,7 +50,6 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app = FastAPI(
         title="CS2 AimAudit API",
         version="0.1.0",
-        default_response_class=ORJSONResponse,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
@@ -80,7 +79,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def web_index_page():
         if not web_index.is_file():
-            return ORJSONResponse({"message": "React build not found; run the web build first."}, status_code=503)
+            return JSONResponse({"message": "React build not found; run the web build first."}, status_code=503)
         return FileResponse(web_index)
 
     @app.get("/{full_path:path}", include_in_schema=False)
@@ -92,7 +91,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc: StarletteHTTPException):
-        return ORJSONResponse(
+        return JSONResponse(
             {"code": f"http_{exc.status_code}", "message": str(exc.detail)},
             status_code=exc.status_code,
             headers=exc.headers,
@@ -100,7 +99,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, exc: RequestValidationError):
-        return ORJSONResponse(
+        return JSONResponse(
             {"code": "validation_error", "message": "Request validation failed", "details": exc.errors()},
             status_code=422,
         )

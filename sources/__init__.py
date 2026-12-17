@@ -20,7 +20,6 @@ from sources.model import (
     OfflineError,
     ProviderError,
     RateLimitError,
-    ShareCodeError,
     SteamConfig,
 )
 
@@ -36,7 +35,6 @@ __all__ = [
     "OfflineError",
     "ProviderError",
     "RateLimitError",
-    "ShareCodeError",
     "SteamConfig",
     "http",
     "model",

@@ -341,7 +341,7 @@ def test_library_delete_returns_404_for_unknown_demo(monkeypatch):
     assert response.status_code == 404
 
 
-def test_import_status_and_share_code_validation(monkeypatch):
+def test_import_status_without_share_code(monkeypatch):
     import sources.steam as steam
     import sources.inbox as inbox
 
@@ -350,10 +350,10 @@ def test_import_status_and_share_code_validation(monkeypatch):
     with client() as c:
         headers = {"X-AimAudit-Token": "test-token"}
         status = c.get("/api/import/status", headers=headers)
-        invalid = c.post("/api/import/share-code", headers=headers, json={"code": "bad-code"})
+        removed_endpoint = c.post("/api/import/share-code", headers=headers, json={"code": "bad-code"})
     assert status.status_code == 200
     assert status.json()["helper_installed"] is False
-    assert invalid.status_code == 422
+    assert removed_endpoint.status_code in (404, 405)
 
 
 def test_job_endpoint_returns_not_found_for_unknown_job():

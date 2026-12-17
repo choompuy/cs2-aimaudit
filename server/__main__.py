@@ -30,7 +30,13 @@ def main(argv: list[str] | None = None) -> None:
                 webbrowser.open(f"http://127.0.0.1:{args.port}/")
 
         threading.Thread(target=_open_when_ready, daemon=True).start()
-    server.run()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        # Ctrl+C is a normal way to stop this local server. Uvicorn's asyncio
+        # runner may re-raise it after cancelling the serving task; do not
+        # print that expected shutdown as an application traceback.
+        return
 
 
 if __name__ == "__main__":

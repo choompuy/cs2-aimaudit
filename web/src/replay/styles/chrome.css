@@ -1,0 +1,61 @@
+/* 2D replay chrome. Canvas colours arrive through the payload (theme
+   tokens); everything here reads CSS variables from theme/ only.
+   --rr-ct / --rr-t are published by the JS from the payload colours.
+
+   ONE RULE OF COLOUR: a saturated colour means a TEAM (blue CT, orange T).
+   The state of the interface (selected, pressed, the playhead) is a soft white
+   on dark, never the accent; outlines are 1px; red and green keep their usual meaning (low HP,
+   money). Text is never smaller than 12px. */
+:host {
+  display: block;
+}
+/* full screen (the host goes there, a round switch stays in it): the map takes
+   everything the controls leave, the duel panel is a scroll below */
+.rr-host:fullscreen,
+.rr-host[popover] {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  width: 100%;
+  height: 100%;
+  padding: 0.5rem 0.75rem;
+  overflow-y: auto;
+  background: var(--bg-app);
+}
+.rr-host:fullscreen .rr-help,
+.rr-host[popover] .rr-help {
+  display: none;
+}
+.rr {
+  font-family: inherit;
+  --rr-sm: 0.75rem;
+  --rr-md: 0.8125rem;
+  /* softer than the app's own: many small bright things on one dark screen */
+  --rr-ink: color-mix(in srgb, var(--text-primary) 92%, var(--bg-app));
+  --rr-pos: color-mix(in srgb, var(--positive) 88%, var(--text-secondary));
+  --rr-neg: color-mix(in srgb, var(--negative) 95%, var(--text-secondary));
+  --rr-on: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--rr-ink);
+}
+.rr svg {
+  display: block;
+}
+.rr button {
+  font-family: inherit;
+}
+
+/* the radar is the whole stage: the player and duel panels float OVER the
+   canvas (transparent chrome - the cards keep their own surface) and each
+   can be hidden from the transport buttons */
+.rr-grid {
+  display: block;
+}
+.rr .rr-grid.nolf .rr-left,
+.rr .rr-grid.nord .rr-right {
+  display: none;
+}

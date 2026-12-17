@@ -1,0 +1,494 @@
+/* Period interpretation: a short readout above the detailed breakdowns. */
+.reading-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 12px 0 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface-1) 42%);
+}
+.reading-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 20px;
+  font-weight: 800;
+}
+.reading-card strong {
+  font-size: 14px;
+}
+.reading-card p {
+  margin: 4px 0 6px;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+.reading-card small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Dashboard narrative pairs the takeaway with the three retained skill scores. */
+.dashboard-story {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
+  gap: 14px;
+  align-items: stretch;
+  margin-top: 14px;
+}
+.dashboard-story .reading-card {
+  height: 100%;
+  margin: 0;
+  align-items: flex-start;
+}
+.dashboard-story .score-section {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+}
+.dashboard-story .score-section .section-heading {
+  margin-bottom: 14px;
+}
+.dashboard-story .score-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dashboard-story .score-card {
+  min-height: 108px;
+  padding: 13px 14px;
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+}
+.insight-section {
+  padding-top: 4px;
+}
+@media (max-width: 1000px) {
+  .dashboard-story {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-story .reading-card {
+    min-height: 130px;
+  }
+}
+
+/* Dashboard skill profile */
+.dashboard-profile-card {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.85fr) minmax(250px, 1fr) minmax(270px, 1.15fr);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  margin-top: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(90% 80% at 100% 0%, var(--accent-soft), transparent 70%), var(--card-bg);
+}
+.dashboard-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.dashboard-section-head h2 {
+  margin: 4px 0;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.dashboard-section-head p {
+  max-width: 540px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dashboard-section-head select {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.eyebrow {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.dashboard-profile-card .score-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dashboard-profile-card .score-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.dashboard-profile-card .score-card > span {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.score-ring {
+  --score: 0;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--score-color, var(--accent)) calc(var(--score) * 1%), var(--surface-3) 0);
+  position: relative;
+}
+.score-ring::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--surface-1);
+}
+.score-ring strong {
+  position: relative;
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.reading-callout {
+  padding: 12px 14px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent-soft);
+}
+.reading-callout strong {
+  font-size: 12px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.reading-callout p {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.weapon-icon {
+  display: block;
+  width: min(34px, calc(28px * var(--weapon-ar)));
+  height: 24px;
+  background: currentColor;
+  -webkit-mask: var(--weapon-icon) center/contain no-repeat;
+  mask: var(--weapon-icon) center/contain no-repeat;
+}
+.weapon-icon-fallback {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+@media (max-width: 1040px) {
+  .dashboard-profile-card {
+    grid-template-columns: 1fr 1.2fr;
+  }
+  .dashboard-profile-card .dashboard-section-head {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 680px) {
+  .dashboard-profile-card {
+    display: flex;
+    flex-direction: column;
+    padding: 15px;
+  }
+  .dashboard-section-head {
+    flex-direction: column;
+  }
+  .dashboard-section-head select {
+    width: 100%;
+  }
+}
+
+/* Dashboard-only filter controls and denser secondary score summaries. */
+.dashboard-controls .period-switch {
+  gap: 1px;
+  padding: 3px;
+}
+.dashboard-controls .period-switch button {
+  white-space: nowrap;
+  padding-inline: 9px;
+  font-size: 12px;
+}
+.dashboard-filter-panel {
+  grid-template-columns: repeat(2, minmax(170px, 1fr));
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(78vh, 620px);
+  overflow: auto;
+  align-items: start;
+}
+.dashboard-filter-panel .weapon-filter {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.weapon-filter legend {
+  padding: 0 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.weapon-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+.weapon-option {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background 0.12s;
+}
+.weapon-option:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.weapon-option.selected {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.weapon-glyph {
+  width: 30px;
+  height: 22px;
+  fill: currentColor;
+}
+.weapon-glyph.pistol {
+  width: 25px;
+}
+.weapon-glyph.sniper {
+  width: 34px;
+}
+.weapon-glyph.utility {
+  width: 24px;
+}
+.dashboard-story .score-card {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 0;
+  padding: 10px 12px;
+}
+.dashboard-story .score-card > span {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.dashboard-story .score-card > strong {
+  font-size: 22px;
+}
+.dashboard-story .score-track {
+  height: 4px;
+}
+.insight-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.insight-section > .focus-card {
+  min-height: 110px;
+}
+.insight-section > .focus-card p {
+  font-size: 16px;
+}
+@media (max-width: 1100px) {
+  .insight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .dashboard-filter-panel {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-filter-panel .weapon-filter {
+    grid-column: auto;
+  }
+  .insight-grid {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-controls .period-switch {
+    flex-wrap: wrap;
+  }
+}
+.focus-feature {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  min-height: 146px;
+  margin: 12px 0 14px;
+  padding: 20px 22px;
+  background: radial-gradient(60% 130% at 0% 50%, var(--accent-soft), transparent 75%), var(--surface-1);
+}
+.focus-symbol {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.focus-symbol svg {
+  width: 35px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.focus-copy span {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.focus-copy p {
+  margin: 6px 0;
+  color: var(--text-primary);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.focus-copy small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.focus-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--radius-md);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.focus-cta:hover {
+  background: var(--accent-soft);
+}
+.insight-section > .section-heading {
+  align-items: end;
+}
+.insight-section > .section-heading p {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.insight-card {
+  position: relative;
+  min-height: 150px;
+  padding: 15px 16px 13px 18px;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+.insight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--secondary);
+}
+.insight-card.low::before {
+  background: var(--surface-3);
+}
+.insight-topline,
+.insight-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.insight-index {
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.insight-category {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.insight-card p {
+  margin: 10px 0 auto;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.insight-footer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.insight-footer small {
+  min-width: 0;
+  font-size: 12px;
+}
+.insight-footer small b {
+  color: var(--text-primary);
+}
+.insight-footer a {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .focus-feature {
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 12px;
+    padding: 15px;
+  }
+  .focus-symbol {
+    width: 50px;
+    height: 50px;
+  }
+  .focus-symbol svg {
+    width: 28px;
+  }
+  .focus-copy p {
+    font-size: 15px;
+  }
+  .focus-cta {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .insight-card {
+    min-height: 0;
+  }
+}

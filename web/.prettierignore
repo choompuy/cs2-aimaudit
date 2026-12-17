@@ -1,0 +1,5 @@
+# Generated output and dependencies
+node_modules/
+dist/
+coverage/
+package-lock.json

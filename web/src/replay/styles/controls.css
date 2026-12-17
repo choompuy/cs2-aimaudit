@@ -1,0 +1,165 @@
+/* ---------- center: radar + controls + timeline + rounds ---------------- */
+.rr-main {
+  min-width: 0;
+}
+.rr-wrap {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.rr canvas {
+  display: block;
+  width: 100%;
+  cursor: grab;
+}
+.rr-wrap.dragging canvas {
+  cursor: grabbing;
+}
+/*
+ * An icon in the DOM: the SVG data URI is the alpha MASK of a box painted
+ * with --icol (default: the text colour). The file's own fill never
+ * matters - grenades / the bomb / the defuse kit carry no white fill and
+ * would stay black if we relied on it.
+ */
+.rr-ico {
+  display: inline-block;
+  vertical-align: text-bottom;
+  width: calc(var(--h, 12px) * var(--ar, 1));
+  height: var(--h, 12px);
+  background-color: var(--icol, var(--rr-ink));
+  -webkit-mask: var(--ico) center / contain no-repeat;
+  mask: var(--ico) center / contain no-repeat;
+  flex: none;
+}
+/* the weapon / utility text fallback when an icon is missing */
+.rr-wtxt {
+  color: var(--text-secondary);
+  font-size: var(--rr-sm);
+  white-space: nowrap;
+}
+
+/* ---------- controls: groups of buttons, 36px targets --------------------- */
+.rr-ctl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0 0.35rem;
+  font-size: var(--rr-md);
+}
+.rr-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.rr-grp.vw {
+  margin-left: auto;
+  gap: 0.35rem;
+}
+/* takes what is left, so the groups around it keep their place */
+.rr-grp.dl {
+  flex: 1 1 18rem;
+}
+.rr-glab {
+  min-width: 4.6rem;
+  text-align: center;
+  color: var(--rr-ink);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rr-sbtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--rr-md);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  cursor: pointer;
+}
+.rr-sbtn.ic {
+  padding: 0;
+}
+.rr-sbtn svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.rr-sbtn:hover {
+  color: var(--rr-ink);
+  background: var(--surface-3);
+}
+.rr-sbtn.on {
+  color: var(--rr-ink);
+  background: var(--rr-on);
+}
+.rr-sbtn.play {
+  min-width: 3.25rem;
+  background: color-mix(in srgb, var(--text-primary) 18%, var(--surface-2));
+  color: var(--rr-ink);
+}
+.rr-sbtn.play:hover {
+  background: color-mix(in srgb, var(--text-primary) 26%, var(--surface-2));
+  color: var(--text-primary);
+}
+.rr-sbtn.play svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.rr-sbtn.exit:hover {
+  color: var(--rr-neg);
+}
+.rr-sbtn:disabled {
+  cursor: default;
+  opacity: 0.35;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+.rr-sbtn:focus-visible,
+.rr-card:focus-visible,
+.rr-rd:focus-visible,
+.rr-track:focus-visible,
+.rr-help summary:focus-visible {
+  outline: 1px solid var(--rr-ink);
+  outline-offset: 1px;
+}
+/* the time and the names of the selected duel keep their space whether a duel
+   is picked or not (the JS hides them with visibility): nothing moves */
+.rr-time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 6.4rem;
+  padding-left: 0.6rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.rr-time b {
+  min-width: 2.6rem;
+  font-size: 1.25rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--rr-ink);
+}
+.rr-time span::before {
+  content: '/ ';
+}
+.rr-lock {
+  flex: 1 1 6rem;
+  min-width: 0;
+  padding-left: 0.4rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
