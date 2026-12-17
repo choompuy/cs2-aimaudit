@@ -7,7 +7,7 @@ interface Props {
   ariaLabel: string
 }
 
-const PERIODS = [5, 10, 30] as const
+const PERIODS = [10, 20, 30] as const
 
 export function MatchWindow({ period, lastN, onSelect, matchLabel, allLabel, ariaLabel }: Props) {
   return (

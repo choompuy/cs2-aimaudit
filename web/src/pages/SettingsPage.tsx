@@ -94,7 +94,7 @@ export function SettingsPage() {
               <span>{t('stored_locally', 'Stored locally')}</span>
             </div>
             <div className="settings-form">
-              {query.data.local_accounts.length > 0 && (
+              {(query.data.local_accounts.length > 0 || steamId) && (
                 <label>
                   {t('steam_account_pick', 'Account on this PC')}
                   <select value={steamId} onChange={(event) => setSteamId(event.target.value)}>
@@ -105,27 +105,22 @@ export function SettingsPage() {
                         {item.steam_id64 === query.data.active_steam_id64 ? ' ●' : ''}
                       </option>
                     ))}
+                    {steamId && !query.data.local_accounts.some((item) => item.steam_id64 === steamId) && (
+                      <option value={steamId}>{t('steam_account_custom', 'Custom SteamID64')}</option>
+                    )}
                   </select>
                 </label>
               )}
-              <label>
-                {t('steam_id64_label', 'SteamID64')}
-                <input
-                  inputMode="numeric"
-                  maxLength={17}
-                  value={steamId}
-                  onChange={(event) => setSteamId(event.target.value.replace(/\D/g, ''))}
-                  placeholder="7656119…"
-                />
-              </label>
-              <label>
-                {t('replays_folder', 'CS2 replays folder')}
-                <input
-                  value={replaysDir}
-                  onChange={(event) => setReplaysDir(event.target.value)}
-                  placeholder={t('replays_folder_hint', 'Leave empty to use the Steam default folder')}
-                />
-              </label>
+              {((importStatus.data && importStatus.data.replays_dirs.length === 0) || importStatus.isError) && (
+                <label>
+                  {t('replays_folder', 'CS2 replays folder')}
+                  <input
+                    value={replaysDir}
+                    onChange={(event) => setReplaysDir(event.target.value)}
+                    placeholder={t('replays_folder_hint', 'Leave empty to use the Steam default folder')}
+                  />
+                </label>
+              )}
               {account && (
                 <label>
                   {t('download_to', 'Download demos of this account to')}

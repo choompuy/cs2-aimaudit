@@ -301,6 +301,8 @@ export interface SimpleColumn<R> {
   /** what sorts first */
   best?: 'high' | 'low'
   sticky?: boolean
+  /** part of the default visible set; false keeps the column opt-in via settings */
+  basic?: boolean
   /** Rating / metric grade from the editable benchmark bands. */
   grade?: GradeThresholds
 }
@@ -329,7 +331,7 @@ export function simplePayload<R extends Record<string, unknown>>(
         n: false,
         mk: false,
         mw: 0,
-        bs: true,
+        bs: c.basic ?? true,
         g: c.grade ?? null,
       }
     }),

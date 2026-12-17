@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, type DashboardBundle } from '../lib/api'
+import { dashboardFilterKey } from '../lib/params'
 import { useTranslations } from '../lib/i18n'
 import { PageHeader } from '../components/PageHeader'
 import { DashboardControls } from '../components/DashboardControls'
@@ -33,7 +34,7 @@ const metrics: Array<{ id: MetricId; key: string; fallback: string; digits: numb
 
 export function DashboardPage() {
   const [params] = useSearchParams()
-  const filterKey = params.toString() || 'period=all'
+  const filterKey = dashboardFilterKey(params)
   const { t, language } = useTranslations()
   const query = useQuery({
     queryKey: ['dashboard', 'bundle', filterKey, language],

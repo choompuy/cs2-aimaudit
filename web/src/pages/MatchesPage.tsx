@@ -7,6 +7,7 @@ import type { Translate } from '../lib/i18n'
 import { PageHeader } from '../components/PageHeader'
 import { JobProgress, type JobData } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
+import { prettyMap } from '../lib/cells'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
@@ -90,8 +91,7 @@ export function MatchesPage() {
       )}
       {importStatus.data && !importStatus.data.steam_id64_configured && (
         <div className="filter-note">
-          {t('steam_id_not_configured', 'SteamID64 is not configured. Set it in Settings to identify your player.')}{' '}
-          <Link to="/settings">{t('settings', 'Settings')}</Link>.
+          {t('steam_id_not_configured', 'No Steam account detected. Open a match and pick yourself to identify your player.')}
         </div>
       )}
       {jobId && <JobProgress jobId={jobId} onFinished={finishJob} />}
@@ -170,17 +170,18 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
   const dateFmt = new Intl.DateTimeFormat(language, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   const rows = matches.map((match) => ({
     ...match,
-    map: match.map ?? t('unknown_map', 'Unknown map'),
+    map: match.map ? prettyMap(match.map) : t('unknown_map', 'Unknown map'),
     // newest first on the first click: the sort value is the negative timestamp
     date: match.played_at ? -Date.parse(match.played_at) : null,
     score_text: match.score ? `${match.score[0]} : ${match.score[1]}` : '—',
-    kda: match.line ? `${match.line.kills ?? 0} / ${match.line.deaths ?? 0} / ${match.line.assists ?? 0}` : '—',
+    kills: match.line?.kills ?? null,
+    deaths: match.line?.deaths ?? null,
+    assists: match.line?.assists ?? null,
     kd: match.line?.kd ?? null,
     adr: match.line?.adr ?? null,
     hs: match.line?.hs_pct ?? null,
     kast: match.line?.kast ?? null,
     rating: match.line?.rating ?? null,
-    status: match.has_stats ? t('analysis_ready', 'Ready') : demoStateLabel(match.demo_state, t),
   }))
   const tier = (good: number, bad: number) => (v: unknown) => (typeof v !== 'number' ? null : v >= good ? 'positive' : v < bad ? 'negative' : null)
   return simplePayload(
@@ -194,7 +195,27 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
         best: 'low',
       },
       { key: 'score_text', label: t('match_score', 'Score'), kind: 'badge', tone: (_v, row) => RESULT_TONE[row.result ?? ''] ?? null },
-      { key: 'kda', label: 'K / D / A', kind: 'text' },
+      {
+        key: 'kills',
+        label: t('col_kills', 'Kills'),
+        kind: 'num',
+        basic: false,
+        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
+      },
+      {
+        key: 'deaths',
+        label: t('col_deaths', 'Deaths'),
+        kind: 'num',
+        basic: false,
+        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
+      },
+      {
+        key: 'assists',
+        label: t('col_assists', 'Assists'),
+        kind: 'num',
+        basic: false,
+        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
+      },
       {
         key: 'rating',
         label: t('col_rating', 'Rating'),
@@ -206,7 +227,6 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
       { key: 'adr', label: 'ADR', format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'), tone: tier(85, 65) },
       { key: 'kast', label: 'KAST', format: (v) => (typeof v === 'number' ? `${Math.round(v)}%` : '—') },
       { key: 'hs', label: 'HS%', format: (v) => (typeof v === 'number' ? `${Math.round(v)}%` : '—') },
-      { key: 'status', label: t('match_analysis', 'Analysis'), kind: 'text' },
     ],
     {
       empty: t('empty_library', 'No matches in the local library yet.'),
@@ -216,10 +236,4 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
   )
 }
 
-function demoStateLabel(state: string, t: (key: string, fallback: string) => string): string {
-  if (state === 'downloaded') return t('demo_downloaded', 'Not analyzed yet')
-  if (state === 'ready') return t('demo_ready', 'Demo available')
-  if (state === 'manual') return t('demo_manual', 'Local demo found')
-  if (state === 'expired') return t('demo_expired', 'Download expired')
-  return t('demo_missing', 'Demo unavailable')
-}
+

@@ -48,7 +48,7 @@ SAME_IN_RU = {
     "dash_res_u", "dash_sid_label", "first_none", "k_BACK",
     "k_FORWARD", "k_LEFT", "k_RIGHT", "kind_faceit", "none_val", "m_k2", "m_k3", "m_k4",
     "rr_pt_hp", "rr_pt_money", "rr_u_s", "weapon_none",
-    "dc_dyaw", "dc_dpitch", "dc_part_kast", "side_ct", "side_t", "steam_id64_label",
+    "dc_dyaw", "dc_dpitch", "dc_part_kast", "side_ct", "side_t",
 }
 
 

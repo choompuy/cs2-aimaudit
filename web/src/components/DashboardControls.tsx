@@ -17,8 +17,8 @@ interface Props {
 export function DashboardControls({ players = {}, maps = [], weapons = [], weaponIcons = {}, selectedPlayer = '', classes = [] }: Props) {
   const { params, commit, set, setMany, count } = useFilterParams()
   const { t } = useTranslations()
-  const period = params.get('period') ?? 'all'
-  const lastN = Number(params.get('last_n'))
+  const period = params.get('period') ?? 'last_n'
+  const lastN = Number(params.get('last_n') ?? 10)
   const active = count(FILTER_KEYS)
   const setPeriod = (value: number | 'all') =>
     commit((next) => {
@@ -35,7 +35,7 @@ export function DashboardControls({ players = {}, maps = [], weapons = [], weapo
   useEffect(() => {
     if (period === '7d' || period === '30d' || period === '90d' || period === 'dates') {
       commit((next) => {
-        next.set('period', 'all')
+        next.delete('period')
         next.delete('last_n')
         next.delete('date_from')
         next.delete('date_to')
@@ -46,18 +46,20 @@ export function DashboardControls({ players = {}, maps = [], weapons = [], weapo
 
   return (
     <div className="dashboard-controls">
-      <select
-        aria-label={t('col_player', 'Player')}
-        value={params.get('player') || selectedPlayer || Object.keys(players)[0] || ''}
-        onChange={(event) => set('player', event.target.value)}
-      >
-        {selectedPlayer && !players[selectedPlayer] && <option value={selectedPlayer}>{selectedPlayer}</option>}
-        {Object.entries(players).map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
+      {Object.keys(players).length > 1 && (
+        <select
+          aria-label={t('col_player', 'Player')}
+          value={params.get('player') || selectedPlayer || Object.keys(players)[0] || ''}
+          onChange={(event) => set('player', event.target.value)}
+        >
+          {selectedPlayer && !players[selectedPlayer] && <option value={selectedPlayer}>{selectedPlayer}</option>}
+          {Object.entries(players).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
       <MatchWindow
         period={period}
         lastN={lastN}

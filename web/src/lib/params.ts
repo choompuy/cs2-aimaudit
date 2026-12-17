@@ -29,3 +29,15 @@ export function useFilterParams() {
 
 /** The selected options of a <select multiple>. */
 export const selectedValues = (select: HTMLSelectElement) => Array.from(select.selectedOptions, (option) => option.value)
+
+/** Dashboard query string: defaults to the last 10 matches when no period is set. */
+export function dashboardFilterKey(params: URLSearchParams): string {
+  const next = new URLSearchParams(params)
+  if (!next.has('period')) {
+    next.set('period', 'last_n')
+    next.set('last_n', '10')
+  } else if (next.get('period') === 'last_n' && !next.has('last_n')) {
+    next.set('last_n', '10')
+  }
+  return next.toString()
+}

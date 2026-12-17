@@ -32,6 +32,7 @@ def _submit(request: Request, kind: str, work) -> dict:
 
 @router.get("/status")
 def import_status():
+    from sources.accounts import active_steam_id64
     from sources.steam import HELPER_VERSION, helper_installed, helper_path
     from sources.inbox import cs2_replays_dirs
 
@@ -40,7 +41,7 @@ def import_status():
         "helper_installed": helper_installed() and os.path.isfile(helper_path()),
         "helper_version": HELPER_VERSION,
         "replays_dirs": cs2_replays_dirs(cfg.replays_dir),
-        "steam_id64_configured": bool(cfg.steam_id64),
+        "steam_id64_configured": bool(cfg.steam_id64) or bool(active_steam_id64()),
     }
 
 

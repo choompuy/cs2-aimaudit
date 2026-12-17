@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { enumLabel, finite, fmtMetric, metricLabel, prettyMap } from '../lib/cells'
 import { fmtDeg, fmtMoney, fmtPct, fmtRatio, fmtSeconds } from '../lib/fmt'
 import { useTranslations, type Translate } from '../lib/i18n'
+import { dashboardFilterKey } from '../lib/params'
 import { PageHeader } from '../components/PageHeader'
 import { DashboardControls } from '../components/DashboardControls'
 import { PendingStats } from '../components/PendingStats'
@@ -49,8 +50,8 @@ type ModuleId = keyof typeof config
 export function DashboardModulePage({ module }: { module: ModuleId }) {
   const [params] = useSearchParams()
   const { t, language } = useTranslations()
-  const filterKey = params.toString() || 'period=all'
-  const period = params.get('period') ?? 'all'
+  const filterKey = dashboardFilterKey(params)
+  const period = params.get('period') ?? 'last_n'
   const query = useQuery({
     queryKey: ['dashboard', 'bundle', filterKey, language],
     queryFn: () => api<ModuleBundle>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
@@ -59,7 +60,7 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   const title = t(`nav_${module === 'aim' ? 'shooting' : module}`, current.title)
   const bundle = query.data
   const summary = bundle?.summary
-  const lastN = Number(params.get('last_n'))
+  const lastN = Number(params.get('last_n') ?? 10)
   const periodLabel =
     period === 'all'
       ? t('dash_all_matches', 'All matches')
