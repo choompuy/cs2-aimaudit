@@ -508,12 +508,6 @@
   padding: 0;
   border: 0;
 }
-.trend-description {
-  min-height: 3.2em;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
 .aim-trend-card {
   min-height: 164px;
   gap: 10px;
@@ -529,9 +523,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 16px;
-}
-.panel-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .panel {
   display: grid;
@@ -561,13 +552,6 @@
   color: var(--text-muted);
   font-size: 12px;
   text-align: right;
-}
-.panel-score {
-  color: var(--accent);
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
 }
 .panel-empty {
   padding: 18px 0;
@@ -963,7 +947,4 @@
 .nade-chip b {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-}
-.match-page .stat-tiles + .panel-grid {
-  margin-top: 12px;
 }

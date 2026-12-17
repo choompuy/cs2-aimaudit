@@ -15,6 +15,22 @@ const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) =>
 const MODULES = ['aim', 'duels', 'utility', 'impact', 'maps', 'progress'] as const
 import './styles/index.css'
 
+function BootCard({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="boot-screen">
+      <div className="boot-card">
+        <div className="brand">
+          <span className="brand-mark">A</span>
+          <span>
+            aim<span className="brand-muted">audit</span>
+          </span>
+        </div>
+        {children}
+      </div>
+    </main>
+  )
+}
+
 function Bootstrap() {
   const [ready, setReady] = React.useState(false)
   const [failure, setFailure] = React.useState<string | null>(null)
@@ -33,33 +49,17 @@ function Bootstrap() {
   }, [])
   if (failure)
     return (
-      <main className="boot-screen">
-        <div className="boot-card">
-          <div className="brand">
-            <span className="brand-mark">A</span>
-            <span>
-              aim<span className="brand-muted">audit</span>
-            </span>
-          </div>
-          <h1>Local API unavailable</h1>
-          <p>{failure}</p>
-          <p>Start the FastAPI development server on 127.0.0.1:8765, then reload this page.</p>
-        </div>
-      </main>
+      <BootCard>
+        <h1>Local API unavailable</h1>
+        <p>{failure}</p>
+        <p>Start the FastAPI development server on 127.0.0.1:8765, then reload this page.</p>
+      </BootCard>
     )
   if (!ready)
     return (
-      <main className="boot-screen">
-        <div className="boot-card">
-          <div className="brand">
-            <span className="brand-mark">A</span>
-            <span>
-              aim<span className="brand-muted">audit</span>
-            </span>
-          </div>
-          <p>Connecting to local analysis service…</p>
-        </div>
-      </main>
+      <BootCard>
+        <p>Connecting to local analysis service…</p>
+      </BootCard>
     )
   return (
     <QueryClientProvider client={queryClient}>

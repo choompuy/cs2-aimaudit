@@ -87,7 +87,7 @@ function compare(a: TableRow, b: TableRow, ci: number, dir: number): number {
 }
 
 /** Header click cycle: best first, reversed, back to the server order. */
-export function nextSort(current: SortState, col: TableColumn): SortState {
+function nextSort(current: SortState, col: TableColumn): SortState {
   const first = col.f === 'asc' ? 1 : -1
   if (current.key !== col.k) return { key: col.k, dir: first }
   if (current.dir === first) return { key: col.k, dir: -first as 1 | -1 }

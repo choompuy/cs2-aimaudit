@@ -1,83 +1,8 @@
 /* Period interpretation: a short readout above the detailed breakdowns. */
-.reading-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin: 12px 0 18px;
-  padding: 16px 18px;
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-md);
-  background: linear-gradient(110deg, var(--accent-soft), var(--surface-1) 42%);
-}
-.reading-mark {
-  display: grid;
-  place-items: center;
-  flex: 0 0 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--text-inverse);
-  font-size: 20px;
-  font-weight: 800;
-}
-.reading-card strong {
-  font-size: 14px;
-}
-.reading-card p {
-  margin: 4px 0 6px;
-  color: var(--text-primary);
-  line-height: 1.5;
-}
-.reading-card small {
-  color: var(--text-muted);
-  font-size: 12px;
-}
 
 /* Dashboard narrative pairs the takeaway with the three retained skill scores. */
-.dashboard-story {
-  display: grid;
-  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
-  gap: 14px;
-  align-items: stretch;
-  margin-top: 14px;
-}
-.dashboard-story .reading-card {
-  height: 100%;
-  margin: 0;
-  align-items: flex-start;
-}
-.dashboard-story .score-section {
-  min-width: 0;
-  margin: 0;
-  padding: 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--card-bg);
-}
-.dashboard-story .score-section .section-heading {
-  margin-bottom: 14px;
-}
-.dashboard-story .score-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.dashboard-story .score-card {
-  min-height: 108px;
-  padding: 13px 14px;
-  background: var(--surface-2);
-  border-radius: var(--radius-md);
-}
 .insight-section {
   padding-top: 4px;
-}
-@media (max-width: 1000px) {
-  .dashboard-story {
-    grid-template-columns: 1fr;
-  }
-  .dashboard-story .reading-card {
-    min-height: 130px;
-  }
 }
 
 /* Dashboard skill profile */
@@ -282,37 +207,6 @@
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-.weapon-glyph {
-  width: 30px;
-  height: 22px;
-  fill: currentColor;
-}
-.weapon-glyph.pistol {
-  width: 25px;
-}
-.weapon-glyph.sniper {
-  width: 34px;
-}
-.weapon-glyph.utility {
-  width: 24px;
-}
-.dashboard-story .score-card {
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 6px 10px;
-  min-height: 0;
-  padding: 10px 12px;
-}
-.dashboard-story .score-card > span {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
-.dashboard-story .score-card > strong {
-  font-size: 22px;
-}
-.dashboard-story .score-track {
-  height: 4px;
 }
 .insight-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -1,3 +1,5 @@
+import { SideFilter } from './SideFilter'
+import { prettyMap } from '../lib/cells'
 import type { CSSProperties } from 'react'
 import { useEffect } from 'react'
 import { useTranslations } from '../lib/i18n'
@@ -6,15 +8,17 @@ import { MatchWindow } from './MatchWindow'
 
 const FILTER_KEYS = ['side', 'maps', 'weapons', 'classes', 'duel_type', 'distance_min', 'distance_max']
 interface Props {
-  players?: Record<string, string>
-  maps?: string[]
-  weapons?: string[]
-  weaponIcons?: Record<string, [string, number, number]>
-  selectedPlayer?: string
-  classes?: string[]
+  bundle?: {
+    player?: string | null
+    players?: Record<string, string>
+    filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
+  }
 }
 
-export function DashboardControls({ players = {}, maps = [], weapons = [], weaponIcons = {}, selectedPlayer = '', classes = [] }: Props) {
+export function DashboardControls({ bundle }: Props) {
+  const players = bundle?.players ?? {}
+  const selectedPlayer = bundle?.player ?? ''
+  const { maps = [], weapons = [], weapon_icons: weaponIcons = {}, classes = [] } = bundle?.filter_options ?? {}
   const { params, commit, set, setMany, count } = useFilterParams()
   const { t } = useTranslations()
   const period = params.get('period') ?? 'last_n'
@@ -74,14 +78,7 @@ export function DashboardControls({ players = {}, maps = [], weapons = [], weapo
           {active ? ` · ${active}` : ''}
         </summary>
         <div className="filter-panel dashboard-filter-panel">
-          <label>
-            {t('flt_side', 'Side')}
-            <select value={params.get('side') ?? 'All'} onChange={(event) => set('side', event.target.value)}>
-              <option value="All">{t('flt_side_both', 'Both sides')}</option>
-              <option value="CT">{t('side_ct', 'CT')}</option>
-              <option value="T">{t('side_t', 'T')}</option>
-            </select>
-          </label>
+          <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
           <label>
             {t('flt_map', 'Map')}
             <select
@@ -97,7 +94,7 @@ export function DashboardControls({ players = {}, maps = [], weapons = [], weapo
             >
               {maps.map((map) => (
                 <option key={map} value={map}>
-                  {map}
+                  {prettyMap(map)}
                 </option>
               ))}
             </select>

@@ -41,7 +41,7 @@ const INT = new Set([
   'util_dmg',
 ])
 
-export function isPct(key: string): boolean {
+function isPct(key: string): boolean {
   return key.includes('pct') || PCT.has(key)
 }
 

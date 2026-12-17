@@ -49,37 +49,6 @@
 .stat-grade-poor {
   color: var(--tier-rating-poor);
 }
-.stat-scale {
-  position: relative;
-  display: flex;
-  height: 6px;
-  overflow: visible;
-  border-radius: 999px;
-  background: var(--surface-3);
-}
-.stat-scale > i:not(.stat-scale-marker) {
-  display: block;
-  height: 100%;
-}
-.stat-scale-poor {
-  background: color-mix(in srgb, var(--tier-rating-poor) 72%, var(--surface-3));
-}
-.stat-scale-normal {
-  background: color-mix(in srgb, var(--tier-rating-normal) 34%, var(--surface-3));
-}
-.stat-scale-good {
-  background: color-mix(in srgb, var(--tier-rating-good) 72%, var(--surface-3));
-}
-.stat-scale-marker {
-  position: absolute;
-  top: 50%;
-  width: 3px;
-  height: 13px;
-  border: 1px solid var(--surface-1);
-  border-radius: 2px;
-  background: var(--text-primary);
-  transform: translate(-50%, -50%);
-}
 .stat-tile-foot {
   color: var(--text-secondary);
   font-size: 12px;
@@ -138,16 +107,6 @@
   .stat-tile-reading > strong {
     font-size: 26px;
   }
-}
-
-.stat-scale-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-muted);
-}
-.stat-scale-labels small {
-  font-size: 12px;
 }
 
 .stat-tile-extra {

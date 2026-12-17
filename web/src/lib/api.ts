@@ -108,10 +108,6 @@ export async function bootstrapApi(): Promise<void> {
   apiToken = payload.token
 }
 
-export function hasApiSession(): boolean {
-  return apiToken !== null
-}
-
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!apiToken) throw new ApiError(401, 'Local API session is not initialized')
   const headers = new Headers(init.headers)

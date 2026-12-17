@@ -86,12 +86,9 @@ button {
 .focus-card,
 .state-panel,
 .empty-state,
-.object-metrics,
 .round-strip,
 .job-status,
-.settings-section,
-.replay-toolbar,
-.module-row {
+.settings-section {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--card-bg);
@@ -99,7 +96,6 @@ button {
 .metric-top > span,
 .score-card > span,
 .trend-card span,
-.object-metrics span,
 .setting-value span,
 .focus-card span,
 .filter-panel label,

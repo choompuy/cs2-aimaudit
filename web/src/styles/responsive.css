@@ -34,17 +34,11 @@
   }
 }
 @media (max-width: 1100px) {
-  .panel-grid-3 {
-    grid-template-columns: 1fr;
-  }
   .trend-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .aim-trend-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .object-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .aim-hero {
     grid-template-columns: 130px minmax(0, 1fr);
@@ -106,8 +100,7 @@
     padding: 24px 22px 48px;
   }
   .metric-grid,
-  .dashboard-metrics,
-  .match-metrics {
+  .dashboard-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .aim-trend-grid {
@@ -116,7 +109,6 @@
   .score-grid {
     grid-template-columns: 1fr;
   }
-  .header-controls,
   .dashboard-controls {
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -200,11 +192,8 @@
     font-size: 24px;
   }
   .trend-grid,
-  .two-col-blocks,
   .insight-grid,
-  .module-grid,
-  .panel-grid,
-  .panel-grid-3 {
+  .panel-grid {
     grid-template-columns: 1fr;
   }
   .aim-hero-stats,

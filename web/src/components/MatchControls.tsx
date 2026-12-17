@@ -1,3 +1,4 @@
+import { SideFilter } from './SideFilter'
 import { useTranslations } from '../lib/i18n'
 import { selectedValues, useFilterParams } from '../lib/params'
 
@@ -26,14 +27,7 @@ export function MatchControls({ rounds, weapons, classes }: { rounds: number; we
         {active ? ` (${active})` : ''}
       </summary>
       <div className="filter-panel match-filter-panel">
-        <label>
-          {t('flt_side', 'Side')}
-          <select value={params.get('side') ?? 'All'} onChange={(event) => set('side', event.target.value)}>
-            <option value="All">{t('flt_side_both', 'Both sides')}</option>
-            <option value="CT">{t('side_ct', 'CT')}</option>
-            <option value="T">{t('side_t', 'T')}</option>
-          </select>
-        </label>
+        <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
         <div className="filter-distance">
           <label>
             {t('match_round_from', 'Round from')}

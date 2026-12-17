@@ -1,6 +1,5 @@
+import { useDashboardBundle } from '../lib/dashboard'
 import { useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api } from '../lib/api'
 import { useTranslations } from '../lib/i18n'
 import { dashboardFilterKey } from '../lib/params'
 import { PageHeader } from '../components/PageHeader'
@@ -49,15 +48,7 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   const { t, language } = useTranslations()
   const filterKey = dashboardFilterKey(params)
   const period = params.get('period') ?? 'last_n'
-  const query = useQuery({
-    queryKey: ['dashboard', 'bundle', filterKey, language],
-    // one bundle serves every analytics page; imports and recomputes invalidate it
-    staleTime: 60_000,
-    gcTime: 5 * 60_000,
-    // keep the old numbers on screen while a new filter loads
-    placeholderData: keepPreviousData,
-    queryFn: () => api<ModuleBundle>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
-  })
+  const query = useDashboardBundle<ModuleBundle>(filterKey, language)
   const current = config[module]
   const title = t(`nav_${module === 'aim' ? 'shooting' : module}`, current.title)
   const bundle = query.data
@@ -72,20 +63,7 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
 
   return (
     <>
-      <PageHeader
-        title={title}
-        description={t(`${module}_caption`, current.description)}
-        trailing={
-          <DashboardControls
-            players={bundle?.players}
-            selectedPlayer={bundle?.player ?? ''}
-            maps={bundle?.filter_options?.maps ?? []}
-            weapons={bundle?.filter_options?.weapons ?? []}
-            weaponIcons={bundle?.filter_options?.weapon_icons}
-            classes={bundle?.filter_options?.classes ?? []}
-          />
-        }
-      />
+      <PageHeader title={title} description={t(`${module}_caption`, current.description)} trailing={<DashboardControls bundle={query.data} />} />
       {query.isLoading && <div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {bundle && <PendingStats pending={bundle.counts?.pending ?? 0} filterKey={filterKey} />}

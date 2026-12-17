@@ -32,7 +32,3 @@ export function gradeColor(level: GradeLevel | null): string | undefined {
   if (level == null) return undefined
   return `var(--tier-rating-${level})`
 }
-
-export function gradeLabel(level: GradeLevel | null, labels: Record<GradeLevel, string>): string {
-  return level == null ? '' : labels[level]
-}

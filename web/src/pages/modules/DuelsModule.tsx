@@ -48,18 +48,7 @@ export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: D
       />
       <div className="panel-grid">
         <Panel title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
-          <Meters
-            empty={empty}
-            max={100}
-            items={rows(cond.by_band).map((r) => ({
-              key: String(r.band),
-              label: enumLabel('band', String(r.band), t),
-              value: num(r.wr),
-              text: fmtPct(num(r.wr), 0),
-              sub: `${r.wins ?? 0}/${r.n ?? 0}`,
-              tone: tier(num(r.wr), 55, 45),
-            }))}
-          />
+          <Meters empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
         </Panel>
         <Panel title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
           <Meters empty={empty} items={lossItems(data.loss, t)} />
@@ -101,17 +90,17 @@ export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: D
           <Funnel value={data.funnel} t={t} />
         </Panel>
         <Panel title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
-          <Meters empty={empty} max={100} items={firstItems(cond.by_first, t)} />
+          <Meters empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
         </Panel>
       </div>
     </>
   )
 }
 
-function firstItems(value: unknown, t: Translate): MeterItem[] {
+function winRateItems(value: unknown, field: 'band' | 'case', t: Translate): MeterItem[] {
   return rows(value).map((r) => ({
-    key: String(r.case),
-    label: enumLabel('case', String(r.case), t),
+    key: String(r[field]),
+    label: enumLabel(field, String(r[field]), t),
     value: num(r.wr),
     text: fmtPct(num(r.wr), 0),
     sub: `${r.wins ?? 0}/${r.n ?? 0}`,

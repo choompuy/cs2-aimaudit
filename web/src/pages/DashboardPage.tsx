@@ -1,6 +1,6 @@
+import { useDashboardBundle } from '../lib/dashboard'
 import { Link, useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, type DashboardBundle } from '../lib/api'
+import { type DashboardBundle } from '../lib/api'
 import { dashboardFilterKey } from '../lib/params'
 import { useTranslations } from '../lib/i18n'
 import { PageHeader } from '../components/PageHeader'
@@ -36,15 +36,7 @@ export function DashboardPage() {
   const [params] = useSearchParams()
   const filterKey = dashboardFilterKey(params)
   const { t, language } = useTranslations()
-  const query = useQuery({
-    queryKey: ['dashboard', 'bundle', filterKey, language],
-    // one bundle serves every analytics page; imports and recomputes invalidate it
-    staleTime: 60_000,
-    gcTime: 5 * 60_000,
-    // keep the old numbers on screen while a new filter loads
-    placeholderData: keepPreviousData,
-    queryFn: () => api<DashboardData>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
-  })
+  const query = useDashboardBundle<DashboardData>(filterKey, language)
   const summary = query.data?.summary
 
   return (
@@ -52,16 +44,7 @@ export function DashboardPage() {
       <PageHeader
         title={t('dash_title', 'Dashboard')}
         description={t('dash_caption', 'Match history and performance overview')}
-        trailing={
-          <DashboardControls
-            players={query.data?.players}
-            selectedPlayer={query.data?.player ?? ''}
-            maps={(query.data?.filter_options?.maps ?? []).map(prettyMap)}
-            weapons={query.data?.filter_options?.weapons ?? []}
-            weaponIcons={query.data?.filter_options?.weapon_icons}
-            classes={query.data?.filter_options?.classes ?? []}
-          />
-        }
+        trailing={<DashboardControls bundle={query.data} />}
       />
       {query.isLoading && <div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}

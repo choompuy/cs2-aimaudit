@@ -417,9 +417,6 @@
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
-.match-metrics {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 
 /* skill scores: a big number over a 0-100 track split in quarters */
 .score-grid {
@@ -440,26 +437,6 @@
   letter-spacing: -0.05em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-}
-.score-track {
-  grid-column: 1 / -1;
-  position: relative;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--surface-3);
-}
-.score-track::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), var(--surface-1) calc(25% - 2px) 25%);
-}
-.score-track i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
 }
 
 /* ------------------------------------------------------------------ insights */
@@ -556,21 +533,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.module-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.module-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 13px 15px;
-  text-transform: capitalize;
-}
-.module-status {
-  color: var(--positive);
-  font-size: 12px;
-}
 .trend-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -607,41 +569,6 @@
   place-items: center;
   color: var(--text-muted);
   font-size: 12px;
-}
-.two-col-blocks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-items: start;
-  margin-top: 20px;
-}
-.two-col-blocks > .content-section {
-  min-width: 0;
-  margin-top: 0;
-}
-.object-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  padding: 0;
-  overflow: hidden;
-  background: var(--border-subtle);
-}
-.object-metrics > div {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding: 13px 14px;
-  background: var(--surface-1);
-}
-.object-metrics span {
-  font-size: 12px;
-}
-.object-metrics strong {
-  overflow-wrap: anywhere;
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 .chart-card {
   padding: 16px 18px;
