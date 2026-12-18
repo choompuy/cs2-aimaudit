@@ -42,7 +42,7 @@ _COLS = (
 )
 
 
-def utility_known(demo: "Demo") -> bool:
+def utility_known(demo: Demo) -> bool:
     """The demo was parsed with the utility frames (an older cached parse was not)."""
     return getattr(demo, "nades", None) is not None
 
@@ -97,7 +97,7 @@ def _rounds_of(demo, sid: str, keep) -> int:
     return sum(1 for r in rs if keep(int(r), sid))
 
 
-def utility_table(demo: "Demo", f: "Filters | None" = None) -> pd.DataFrame:
+def utility_table(demo: Demo, f: Filters | None = None) -> pd.DataFrame:
     """One row per player (sid + the _COLS counts; NaN = unknown). Empty when the
  demo carries no utility frames (see utility_known)."""
     if not utility_known(demo):

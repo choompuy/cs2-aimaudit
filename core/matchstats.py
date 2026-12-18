@@ -42,7 +42,7 @@ than the opponent, and needs half of the duel's shots ambiguous (core.duels)."""
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 import numpy as np
 import pandas as pd
@@ -101,7 +101,7 @@ def played_at_of(entry: dict) -> datetime | None:
             pass
     try:
         return datetime.fromtimestamp(
-            os.path.getmtime(store.demo_path(entry)), tz=timezone.utc
+            os.path.getmtime(store.demo_path(entry)), tz=UTC
         )
     except OSError:
         return None
@@ -471,7 +471,7 @@ def _settle_times(demo, shots: pd.DataFrame, me_sid: str) -> list[float]:
 def _duel_rows(
     duels_me: pd.DataFrame,
     opening_keys: set[tuple[int, int]],
-    extras: "_DuelExtras | None" = None,
+    extras: _DuelExtras | None = None,
     me_sid: str = "",
 ) -> list[dict]:
     """One compact JSON row per duel (kills and deaths; gun duels only - build_duels

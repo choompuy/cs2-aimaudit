@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 import store
 import sources.steam_gc as steam_gc
@@ -180,7 +180,7 @@ def _demo_state(played, demo_ref) -> DemoState:
     UNKNOWN."""
     age = None
     if played is not None:
-        age = (datetime.now(timezone.utc) - played).total_seconds() / 86400.0
+        age = (datetime.now(UTC) - played).total_seconds() / 86400.0
     if age is not None and age > DEMO_KEEP_DAYS:
         return DemoState.EXPIRED
     if demo_ref:
@@ -251,7 +251,7 @@ class SteamProvider:
         last = m.last_round()
         first = m.first_round()
         played = (
-            datetime.fromtimestamp(m.matchtime, tz=timezone.utc) if m.matchtime else None
+            datetime.fromtimestamp(m.matchtime, tz=UTC) if m.matchtime else None
         )
         accounts = (last.account_ids if last else []) or []
         players = [a for a in accounts if a]

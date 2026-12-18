@@ -298,7 +298,7 @@ def test_store_files():
         rec = sm.MatchRecord(
             provider="steam",
             match_id="m1",
-            played_at=sm.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc),
+            played_at=sm.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC),
             score=(13, 5),
             result="win",
         )

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from sources.model import DEMO_KEEP_DAYS, DemoState, MatchRecord
 
@@ -81,7 +81,7 @@ def _entry_time(entry: dict) -> datetime | None:
     mtime when known (the entry records it), else when it was added."""
     mt = entry.get("mtime_ns")
     if isinstance(mt, int) and mt > 0:
-        return datetime.fromtimestamp(mt / 1e9, tz=timezone.utc)
+        return datetime.fromtimestamp(mt / 1e9, tz=UTC)
     return _iso(entry.get("added"))
 
 
@@ -114,8 +114,8 @@ def _aged(rec: MatchRecord) -> str:
     """The record's demo state today: a list kept from an earlier refresh says "ready"
     for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS)."""
     if rec.demo == DemoState.READY and rec.played_at is not None:
-        w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=timezone.utc)
-        if datetime.now(timezone.utc) - w > timedelta(days=DEMO_KEEP_DAYS):
+        w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=UTC)
+        if datetime.now(UTC) - w > timedelta(days=DEMO_KEEP_DAYS):
             return DemoState.EXPIRED
     return rec.demo
 
@@ -206,7 +206,7 @@ def build_rows(
         rows.append(_library_row(e, _stats_of(stats_of, e)))
 
     rows.sort(
-        key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc),
+        key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC),
         reverse=True,
     )
     return rows

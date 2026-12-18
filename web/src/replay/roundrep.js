@@ -829,7 +829,6 @@ export default function (component) {
     left.replaceChildren()
     lrows.length = 0
     for (const k in sideHeads) delete sideHeads[k]
-    dens = ''
     const head = el('div', 'rr-lh')
     // collapse button on the left, label on the right
     const colL = el('button', 'rr-eye rr-col', '\u2013')
@@ -879,10 +878,8 @@ export default function (component) {
       // a spectator-style card, no photo. EVERY element below is a slot of a
       // fixed size that exists whether it holds an icon or not, so nothing
       // moves when an icon appears or goes away (see roundrep.css):
-      //   full: name | weapon armor HP
-      //         K/D | grenades+kit bomb
-      //         money speed | flashed / defusing
-      //   cmp : the third line is gone, the money sits after the K/D
+      //   name   | weapon armor HP
+      //   K/D money | grenades+kit bomb
       const row = el('div', 'rr-prow ' + sideCls(p.side))
       const eye = el('button', 'rr-eye')
       eye.type = 'button'
@@ -907,8 +904,7 @@ export default function (component) {
         return { ln: ln, l: l, r: r }
       }
       const L1 = lineOf('rr-pl1'),
-        L2 = lineOf('rr-pl2'),
-        L3 = lineOf('rr-pl3')
+        L2 = lineOf('rr-pl2')
       L1.l.append(nameCell)
       // armor sits right before the HP number
       L1.r.append(wc, ac, hc)
@@ -918,18 +914,12 @@ export default function (component) {
       kdLine.append(kk.w, dk.w)
       const util = el('span', 'rr-putil')
       const bc = el('span', 'rr-pbm', '')
-      L2.l.append(kdLine)
       // utility, then the bomb at the same spot at the right end
       L2.r.append(util, bc)
       const mc = el('span', 'rr-pm', '')
-      const sp = el('span', 'rr-psp')
-      const spv = el('b', 'rr-pspv', '')
-      sp.append(spv)
-      const ind = el('span', 'rr-pind') // defusing: its own slot, never next to the name
-      L3.l.append(mc, sp)
-      L3.r.append(ind)
+      L2.l.append(kdLine, mc)
       const lines = el('div', 'rr-pl')
-      lines.append(L1.ln, L2.ln, L3.ln)
+      lines.append(L1.ln, L2.ln)
       // the HP as the card's background: the team colour fills the card from the left
       // up to hp% (a soft tint, the text stays readable)
       const bar = el('span', 'rr-pbar')
@@ -958,9 +948,7 @@ export default function (component) {
         ac: ac,
         hc: hc,
         mc: mc,
-        ind: ind,
         util: util,
-        spv: spv,
         bc: bc,
         kn: kk.n,
         dn: dk.n,
@@ -971,10 +959,7 @@ export default function (component) {
         bl: false,
         bk: -1,
         bs: '',
-        l2l: L2.l,
-        l3l: L3.l,
         l1r: L1.r,
-        kd: kdLine,
         wk: null,
         ak: null,
         us: null,
@@ -986,29 +971,9 @@ export default function (component) {
         hv: null,
         bw: -1,
         mv: undefined,
-        sv: null,
       })
     })
     applyHidden()
-    applyDensity(pickDensity())
-  }
-  // ---- density: how much of a card fits the height of the map ----
-  // The card heights below are the ones of roundrep.css (rows 1.2 / 1.05 /
-  // .95rem, padding .16rem, gap .12rem); the panel chrome is the header and a
-  // header per team. The stacked layout has no height limit: always "full".
-  let dens = ''
-  function pickDensity() {
-    return 'cmp'
-  }
-  function applyDensity(tier) {
-    if (tier === dens) return
-    dens = tier
-    left.dataset.dens = tier
-    // compact mode: money on the second line after K/D
-    for (const lr of lrows) {
-      lr.l2l.appendChild(lr.mc)
-      lr.l2l.insertBefore(lr.kd, lr.l2l.firstChild)
-    }
   }
   function applyHidden() {
     for (const lr of lrows) {
@@ -1127,7 +1092,6 @@ export default function (component) {
       // (T) or the defuse kit (CT) - so a CT line is never left with a hole
       const inv = alive ? (runAt(p.inv, t) || [0, []])[1] : []
       const kit = alive && valAt(p.kit, t, 0) === 1
-      const defusing = alive && valAt(p.dg, t, 0) === 1
       const us = inv
         .filter((k) => GRENADES.indexOf(k) >= 0)
         .sort()
@@ -1145,10 +1109,9 @@ export default function (component) {
         }
       }
       const carries = inv.indexOf('c4') >= 0 && w !== 'c4' // in hands it is the weapon
-      const is = (carries ? 'c' : kit ? 'k' : '') + (defusing ? 'd' : '')
+      const is = carries ? 'c' : kit ? 'k' : ''
       if (lr.is !== is) {
         lr.is = is
-        lr.ind.replaceChildren()
         lr.bc.replaceChildren()
         // the bomb and the kit in the colour of the other icons: a coloured one
         // vanishes on the team-coloured HP fill
@@ -1158,10 +1121,6 @@ export default function (component) {
         } else if (is.indexOf('k') >= 0) {
           const ic = iconEl('defuse', lab.pt_kit || 'defuse kit', 16)
           if (ic) lr.bc.appendChild(ic)
-        }
-        if (is.indexOf('d') >= 0) {
-          const ic = iconEl('defuse', lab.pt_defusing || 'defusing', 14)
-          if (ic) lr.ind.appendChild(ic)
         }
       }
       // blinded: the wash and the seconds
@@ -1182,13 +1141,6 @@ export default function (component) {
           lr.bs = bs
           lr.fws.textContent = bs
         }
-      }
-      // live speed: just the digits and the unit, no label
-      const v = alive ? speedAt(p, t) : null
-      const sv = v == null ? '' : Math.round(v) + ' ' + (lab.u_s || 'u/s')
-      if (lr.sv !== sv) {
-        lr.sv = sv
-        lr.spv.textContent = sv
       }
       const sm = sums[p.side]
       if (sm) {
@@ -1724,7 +1676,6 @@ export default function (component) {
     const wrapH = wrap.clientHeight || r.height
     lastWH = wrapH
     H = narrow ? Math.max(300, Math.min(Math.round(W * 0.85), wrapH)) : Math.max(300, Math.round(wrapH))
-    applyDensity(pickDensity())
     const k = DPR()
     cvs.width = Math.round(W * k)
     cvs.height = Math.round(H * k)
@@ -1913,23 +1864,6 @@ export default function (component) {
       lvl: p.lvl ? (p.lvl[i0] ? 1 : 0) : 0,
     }
   }
-  // horizontal speed (u/s) from the positions around the playhead: a delta
-  // over +-2 samples (~0.2 s) smooths the one-unit rounding of the positions,
-  // and the shown value snaps to 5 u/s - the number holds still instead of
-  // flickering with every sample. null for a dead player, a teleport or a
-  // sample outside the round
-  function speedAt(p, tick) {
-    const n = p.x.length
-    if (n < 3) return null
-    const i = Math.max(0, Math.min(n - 1, Math.round((tick - d.t0) / d.step)))
-    const a = Math.max(0, i - 2),
-      b = Math.min(n - 1, i + 2)
-    if (b === a || p.x[a] == null || p.x[b] == null || p.y[a] == null || p.y[b] == null) return null
-    if (p.al && !p.al[i]) return null
-    const v = Math.hypot(p.x[b] - p.x[a], p.y[b] - p.y[a]) / (((b - a) * d.step) / d.tr)
-    return v > 600 ? null : Math.round(v / 5) * 5
-  }
-
   // ---------- drawing --------------------------------------------------------------------------------------------------
   // ---------- weapon icons on the canvas --------------------------------------------------
   // The silhouettes are TINTED through the alpha mask, never through the
@@ -2857,8 +2791,8 @@ export default function (component) {
   }
   // The page above the player changes height after it mounted: the loading bar and
   // the previous view's leftovers go away when the run ends, which moves the player
-  // up. Measured with them, the map was short and the player cards dropped to their
-  // one-line density (no kills / deaths, money, utility) for good. The page's own
+  // up. Measured with them, the map was short and the layout was fixed on the wrong
+  // height for good. The page's own
   // size changes are watched; the map height does not depend on what is above
   // or under it changing back, so this cannot loop.
   if (typeof ResizeObserver !== 'undefined') {

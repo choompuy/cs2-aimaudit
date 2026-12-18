@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from datetime import datetime as _datetime, timezone as _timezone
+from datetime import datetime as _datetime, timezone as _timezone, UTC
 from pathlib import Path
 
 import pytest
@@ -381,7 +381,7 @@ def _write_demo_file(fname):
 
 # core/matchlist.py: the merge behind the Matches table (pure data glue -
 # provider records, library entries, cached summaries; no parsing here).
-_T0 = _datetime(2024, 6, 1, 12, 0, tzinfo=_timezone.utc)
+_T0 = _datetime(2024, 6, 1, 12, 0, tzinfo=UTC)
 
 
 def test_match_list(demo):
@@ -416,8 +416,8 @@ def test_match_list(demo):
             e["mtime_ns"] = mtime_ns
         e.update(kw)
         return e
-    _T1 = _datetime(2024, 6, 2, 12, 0, tzinfo=_timezone.utc)
-    _T2 = _datetime(2024, 6, 3, 12, 0, tzinfo=_timezone.utc)
+    _T1 = _datetime(2024, 6, 2, 12, 0, tzinfo=UTC)
+    _T2 = _datetime(2024, 6, 3, 12, 0, tzinfo=UTC)
     # a downloaded steam demo and its provider record merge into ONE row
     rows = build_rows(
         [_rec("m1", _T1), _rec("m2", _T0, result="loss", score=(9, 13))],

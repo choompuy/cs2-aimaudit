@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Collection, Mapping, Sequence
+from typing import Any
+from collections.abc import Collection, Mapping, Sequence
 
 _TONES = ("accent", "opponent", "positive", "negative", "info", "warning", "context")
 

@@ -159,7 +159,7 @@ KILL_POINT_COLS = [
 ]
 
 
-def kill_points(demo: Demo, me: str, f: "Filters | None" = None) -> pd.DataFrame:
+def kill_points(demo: Demo, me: str, f: Filters | None = None) -> pd.DataFrame:
     """Every enemy kill and death of `me` with both positions, cut by the global filter.
     Rows without my position are dropped; an empty frame when the demo has no positions."""
     empty = pd.DataFrame(columns=KILL_POINT_COLS)

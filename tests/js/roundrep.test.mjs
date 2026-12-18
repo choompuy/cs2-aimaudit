@@ -94,10 +94,10 @@ ok("player cards: kills / deaths of the match, live; a dead player's HP is the s
 
 // nothing in a card appears or disappears: every slot is in every card,
 // empty or not
-const SLOTS = [".rr-pw", ".rr-pa", ".rr-php", ".rr-putil", ".rr-pbm", ".rr-pind", ".rr-pm", ".rr-psp", ".rr-pkd", ".rr-pbar i"];
+const SLOTS = [".rr-pw", ".rr-pa", ".rr-php", ".rr-putil", ".rr-pbm", ".rr-pm", ".rr-pkd", ".rr-pbar i"];
 for (const r of $$(".rr-prow")) {
   for (const c of SLOTS) assert.ok(r.querySelector(c), "slot " + c);
-  assert.strictEqual(r.querySelectorAll(".rr-pl1, .rr-pl2, .rr-pl3").length, 3);
+  assert.strictEqual(r.querySelectorAll(".rr-pl1, .rr-pl2").length, 2);
 }
 assert.strictEqual($$(".rr-pg").length, 2);   // one group per team
 ok("fixed slots: every card has all of them");
@@ -110,28 +110,23 @@ const screen = async (wrapW, boxW, vh) => {
   window.dispatchEvent(new window.Event("resize"));
   await new Promise((r) => setTimeout(r, 80));
 };
-const where = (name) => (card(name).querySelector(".rr-pm").closest(".rr-pl3") ? "pl3" : card(name).querySelector(".rr-pm").closest(".rr-pl2") ? "pl2" : "?");
-await screen(1100, 1180, 1000);   // wide and tall: all three lines
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
-assert.ok(!$(".rr").classList.contains("narrow"));
-await screen(1100, 1180, 800);    // a shorter screen: two lines, the money moves up behind the K/D
-assert.strictEqual($(".rr-left").dataset.dens, "cmp");
-assert.strictEqual(where("zeta"), "pl2");
-await screen(1100, 1180, 600);    // a short one: the name line only
-assert.strictEqual($(".rr-left").dataset.dens, "mini");
-await screen(700, 700, 800);      // a smaller player: compact, the panels stay beside the map
+const where = (name) => (card(name).querySelector(".rr-pm").closest(".rr-pl2") ? "pl2" : "?");
+// one card style at every size: name / K/D + money; the height never drops a line
+for (const [wrapW, boxW, vh] of [[1100, 1180, 1000], [1100, 1180, 800], [1100, 1180, 600]]) {
+  await screen(wrapW, boxW, vh);
+  assert.strictEqual($(".rr-left").dataset.dens, undefined);
+  assert.strictEqual(where("zeta"), "pl2");
+}
+await screen(700, 700, 800);      // a smaller player: compact controls, the panels stay beside the map
 assert.ok($(".rr").classList.contains("cmp") && !$(".rr").classList.contains("narrow"));
-await screen(500, 500, 800);      // a phone: the panels stack under the map, a card is whole
+await screen(500, 500, 800);      // a phone: the panels stack under the map
 assert.ok($(".rr").classList.contains("narrow"));
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
+assert.strictEqual(where("zeta"), "pl2");
 await screen(1100, 1180, 1000);
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
+assert.strictEqual(where("zeta"), "pl2");
 assert.deepStrictEqual(kdOf("zeta"), [7, 12]);   // a relayout keeps the live numbers
 await screen(760, 1180, 768);
-ok("density follows the screen: full / cmp / mini by height, compact under 1100px, stacked panels under 600px");
+ok("one card style at every size; compact controls under 1100px, stacked panels under 600px");
 
 // the round clock over the map: the time left, then the bomb, the defuse under it
 {
@@ -221,11 +216,11 @@ assert.strictEqual(eyes.length, rows.length);
 click(eyes[0]); click(eyes[1]);
 assert.strictEqual($$(".rr-prow.off").length, 2);
 save("hidden");
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, 0);
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, rows.length);
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, 0);
 ok("eye hides a player; the top eye shows / hides everyone");
 
@@ -416,11 +411,6 @@ key("[");
 assert.strictEqual(root.__rr.speed, 0.1);
 ok("arrows step one sample, Shift one second, [ ] change the speed");
 
-// the speed value does not flicker: it snaps to 5 u/s (no label, just digits + unit)
-for (const sp of $$(".rr-psp")) {
-  const txt = (sp.querySelector(".rr-pspv") || sp).textContent.trim();
-  if (txt) assert.ok(/^\d+ /.test(txt) && Number(txt.split(" ")[0]) % 5 === 0, "speed snaps to 5: " + txt);
-}
 // the moving threshold lives only inside the duel panel's shot chart now
 click($$(".rr-card")[0]);
 assert.ok($$(".rr-legdash").length > 0, "the threshold line legend in the duel panel");

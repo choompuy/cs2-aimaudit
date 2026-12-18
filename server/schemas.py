@@ -43,7 +43,7 @@ class FilterSpec(BaseModel):
     exclude_multi_target: bool = True
 
     @model_validator(mode="after")
-    def validate_ranges(self) -> "FilterSpec":
+    def validate_ranges(self) -> FilterSpec:
         if self.period == "dates" and (self.date_from is None or self.date_to is None):
             raise ValueError("date_from and date_to are required for period=dates")
         if self.date_from and self.date_to and self.date_from > self.date_to:
@@ -85,7 +85,7 @@ class MatchFilterSpec(BaseModel):
     distance_max: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
-    def validate_ranges(self) -> "MatchFilterSpec":
+    def validate_ranges(self) -> MatchFilterSpec:
         if (self.round_from is None) != (self.round_to is None):
             raise ValueError("round_from and round_to must be supplied together")
         if self.round_from is not None and self.round_from > self.round_to:

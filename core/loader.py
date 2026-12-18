@@ -177,7 +177,7 @@ def _parse_version() -> str:
 PARSE_VERSION = _parse_version()
 
 
-def load_demo_cached(path: str, progress=None) -> tuple["Demo", bool]:
+def load_demo_cached(path: str, progress=None) -> tuple[Demo, bool]:
     """load_demo through the disk cache: (demo, from_cache). Only library demos are cached;
     any problem with the cache means parsing again."""
     cached = store.read_parsed(path, PARSE_VERSION)

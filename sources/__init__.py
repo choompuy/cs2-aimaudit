@@ -3,7 +3,7 @@ explicit actions only; a leaf package (no web framework)."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 import store
 
@@ -57,7 +57,7 @@ def sorted_records(records: list[MatchRecord]) -> list[MatchRecord]:
     """By date, newest first; undated records keep to the end."""
     return sorted(
         records,
-        key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc),
+        key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC),
         reverse=True,
     )
 
@@ -80,7 +80,7 @@ def write_cache(provider: str, records: list[MatchRecord]) -> None:
     cache.setdefault("version", 1)
     cache.setdefault("providers", {})
     cache["providers"][provider] = {
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
         "records": [r.to_dict() for r in sorted_records(records)],
     }
     store.write_matches_cache(cache)

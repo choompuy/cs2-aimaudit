@@ -77,7 +77,7 @@ def _enemy_kill_rows(demo: Demo) -> pd.DataFrame:
     return out.sort_values("tick").reset_index(drop=True)
 
 
-def _round_side_keep(demo: Demo, f: "Filters | None"):
+def _round_side_keep(demo: Demo, f: Filters | None):
     """keep(round_no, sid) -> bool by round range and the side of that round; None when no
     filter applies or the deaths carry no round counter."""
     if f is None or not (f.rounds or f.rounds_set or f.side):

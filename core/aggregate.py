@@ -17,7 +17,7 @@ direction is better - the st.metric deltas and the insight wording read it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, UTC
 
 import numpy as np
 import pandas as pd
@@ -134,9 +134,9 @@ def _fallback_time(entry: dict) -> datetime:
     """No stats date: the entry's file mtime, else when it was added."""
     mt = entry.get("mtime_ns")
     if isinstance(mt, int) and mt > 0:
-        return datetime.fromtimestamp(mt / 1e9, tz=timezone.utc)
+        return datetime.fromtimestamp(mt / 1e9, tz=UTC)
     when = _iso(entry.get("added"))
-    return when or datetime.min.replace(tzinfo=timezone.utc)
+    return when or datetime.min.replace(tzinfo=UTC)
 
 
 def _match_row(entry: dict, stats: dict) -> dict:

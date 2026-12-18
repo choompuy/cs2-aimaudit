@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 import store
 import sources.steam_gc as steam_gc
@@ -136,7 +136,7 @@ def scan_replays(folder: str) -> list[MatchRecord]:
         match_id = str(gc.match_id) if gc else mid or f"replays:{stem}"
         try:
             mtime = os.path.getmtime(path)
-            played = datetime.fromtimestamp((gc and gc.matchtime) or mtime, tz=timezone.utc)
+            played = datetime.fromtimestamp((gc and gc.matchtime) or mtime, tz=UTC)
         except OSError:
             played = None
         rec = MatchRecord(
@@ -153,7 +153,7 @@ def scan_replays(folder: str) -> list[MatchRecord]:
             extra={"file": os.path.basename(path)},
         )
         out[match_id] = rec
-    return sorted(out.values(), key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return sorted(out.values(), key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC), reverse=True)
 
 
 def replays_records(replays_dir: str = "") -> list[MatchRecord]:
@@ -162,4 +162,4 @@ def replays_records(replays_dir: str = "") -> list[MatchRecord]:
     for folder in cs2_replays_dirs(replays_dir):
         for rec in scan_replays(folder):
             seen[rec.match_id] = rec
-    return sorted(seen.values(), key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return sorted(seen.values(), key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC), reverse=True)

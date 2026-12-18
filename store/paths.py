@@ -21,7 +21,7 @@ import os
 import re
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import contextlib
 
 __all__ = [
@@ -149,7 +149,7 @@ def log_note(tag: str, msg: str) -> None:
     """Append one `<utc iso time> <tag>: <msg>` line to data/logs/notes.log."""
     f = os.path.join(logs_dir(), "notes.log")
     try:
-        line = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {tag}: {msg}\n"
+        line = f"{datetime.now(UTC).isoformat(timespec='seconds')} {tag}: {msg}\n"
         try:
             with open(f, encoding="utf-8") as fh:
                 old = fh.readlines()
@@ -238,7 +238,7 @@ def human_size(n: float) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(
+    return datetime.now(UTC).isoformat(
         timespec="microseconds"
     )  # sortable, no ties
 

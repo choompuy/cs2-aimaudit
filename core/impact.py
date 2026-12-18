@@ -105,7 +105,7 @@ def _impact_assists(de: pd.DataFrame, res: dict, keep, names) -> None:
 
 
 def impact_stats(
-    demo: Demo, trade_s: float = TRADE_S, f: "Filters | None" = None
+    demo: Demo, trade_s: float = TRADE_S, f: Filters | None = None
 ) -> pd.DataFrame:
     """Per-player round impact from the enemy-kill deaths: openings (attempts / wins),
     trades, multi-kills k2..k5, assists (NaN without the assister column). Only the

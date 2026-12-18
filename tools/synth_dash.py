@@ -27,7 +27,7 @@ from __future__ import annotations
 import argparse
 import random
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -227,7 +227,7 @@ def _fill_derived(stats: dict, rng: random.Random) -> dict:
 def generate(n: int, seed: int) -> None:
     rng = random.Random(seed)
     demos = Path(store.demos_dir())
-    start = datetime.now(timezone.utc) - timedelta(days=40)
+    start = datetime.now(UTC) - timedelta(days=40)
     for i in range(n):
         when = start + timedelta(days=i * 40 / n, hours=rng.randint(15, 23),
                                 minutes=rng.randint(0, 59))
