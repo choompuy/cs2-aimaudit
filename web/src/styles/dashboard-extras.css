@@ -2,18 +2,18 @@
 
 /* Dashboard narrative pairs the takeaway with the three retained skill scores. */
 .insight-section {
-  padding-top: 4px;
+  padding-top: var(--space-xs);
 }
 
 /* Dashboard skill profile */
 .dashboard-profile-card {
   display: grid;
-  grid-template-columns: minmax(160px, 0.85fr) minmax(250px, 1fr) minmax(270px, 1.15fr);
+  grid-template-columns: minmax(10rem, 0.85fr) minmax(15.625rem, 1fr) minmax(16.875rem, 1.15fr);
   align-items: center;
-  gap: 16px;
+  gap: var(--space-lg);
   min-width: 0;
-  margin-top: 16px;
-  padding: 20px 22px;
+  margin-top: var(--space-lg);
+  padding: var(--space-20) var(--space-22);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: radial-gradient(90% 80% at 100% 0%, var(--accent-soft), transparent 70%), var(--card-bg);
@@ -22,61 +22,61 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 14px;
-  margin-bottom: 8px;
+  gap: var(--space-14);
+  margin-bottom: var(--space-sm);
 }
 .dashboard-section-head h2 {
-  margin: 4px 0;
-  font-size: 17px;
+  margin: var(--space-xs) 0;
+  font-size: 1.0625rem;
   font-weight: 750;
   letter-spacing: -0.025em;
 }
 .dashboard-section-head p {
-  max-width: 540px;
+  max-width: 33.75rem;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   line-height: 1.5;
 }
 .dashboard-section-head select {
   flex: none;
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 2.125rem;
+  padding: 0 var(--space-10);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-2);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .eyebrow {
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 800;
   letter-spacing: 0.12em;
 }
 .dashboard-profile-card .score-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-sm);
 }
 .dashboard-profile-card .score-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 5px;
+  gap: var(--space-sm);
+  padding: var(--space-10) var(--space-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-1);
 }
 .dashboard-profile-card .score-card > span {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   letter-spacing: 0.04em;
 }
 .score-ring {
   --score: 0;
   display: grid;
   place-items: center;
-  width: 62px;
+  width: 3.875rem;
   aspect-ratio: 1;
   border-radius: 50%;
   background: conic-gradient(var(--score-color, var(--accent)) calc(var(--score) * 1%), var(--surface-3) 0);
@@ -85,47 +85,47 @@
 .score-ring::before {
   content: '';
   position: absolute;
-  inset: 5px;
+  inset: var(--space-5);
   border-radius: 50%;
   background: var(--surface-1);
 }
 .score-ring strong {
   position: relative;
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .reading-callout {
-  padding: 12px 14px;
+  padding: var(--space-md) var(--space-14);
   border-left: 2px solid var(--accent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--accent-soft);
 }
 .reading-callout strong {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .reading-callout p {
-  margin-top: 5px;
-  font-size: 12px;
+  margin-top: var(--space-5);
+  font-size: var(--font-size-xs);
   line-height: 1.5;
 }
 .weapon-icon {
   display: block;
-  width: min(34px, calc(28px * var(--weapon-ar)));
-  height: 24px;
+  width: min(2.125rem, calc(1.75rem * var(--weapon-ar)));
+  height: 1.5rem;
   background: currentColor;
   -webkit-mask: var(--weapon-icon) center/contain no-repeat;
   mask: var(--weapon-icon) center/contain no-repeat;
 }
 .weapon-icon-fallback {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 800;
   letter-spacing: -0.04em;
 }
-@media (max-width: 1040px) {
+@media (max-width: 65em) {
   .dashboard-profile-card {
     grid-template-columns: 1fr 1.2fr;
   }
@@ -133,11 +133,11 @@
     grid-column: 1/-1;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 42.5em) {
   .dashboard-profile-card {
     display: flex;
     flex-direction: column;
-    padding: 15px;
+    padding: 0.9375rem;
   }
   .dashboard-section-head {
     flex-direction: column;
@@ -150,17 +150,17 @@
 /* Dashboard-only filter controls and denser secondary score summaries. */
 .dashboard-controls .period-switch {
   gap: 1px;
-  padding: 3px;
+  padding: var(--space-3);
 }
 .dashboard-controls .period-switch button {
   white-space: nowrap;
-  padding-inline: 9px;
-  font-size: 12px;
+  padding-inline: var(--space-9);
+  font-size: var(--font-size-xs);
 }
 .dashboard-filter-panel {
-  grid-template-columns: repeat(2, minmax(170px, 1fr));
-  width: min(520px, calc(100vw - 32px));
-  max-height: min(78vh, 620px);
+  grid-template-columns: repeat(2, minmax(10.625rem, 1fr));
+  width: min(32.5rem, calc(100vw - 2rem));
+  max-height: min(78vh, 38.75rem);
   overflow: auto;
   align-items: start;
 }
@@ -168,28 +168,28 @@
   grid-column: 1/-1;
   min-width: 0;
   margin: 0;
-  padding: 10px;
+  padding: var(--space-10);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
 .weapon-filter legend {
-  padding: 0 5px;
+  padding: 0 var(--space-5);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 .weapon-options {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: var(--space-6);
 }
 .weapon-option {
   display: grid;
   place-items: center;
-  height: 38px;
-  padding: 5px;
+  height: 2.375rem;
+  padding: var(--space-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -212,17 +212,17 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .insight-section > .focus-card {
-  min-height: 110px;
+  min-height: 6.875rem;
 }
 .insight-section > .focus-card p {
-  font-size: 16px;
+  font-size: var(--font-size-lg);
 }
-@media (max-width: 1100px) {
+@media (max-width: 68.75em) {
   .insight-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 42.5em) {
   .dashboard-filter-panel {
     grid-template-columns: 1fr;
   }
@@ -238,26 +238,26 @@
 }
 .focus-feature {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  gap: 18px;
+  grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+  gap: var(--space-18);
   align-items: center;
-  min-height: 146px;
-  margin: 12px 0 14px;
-  padding: 20px 22px;
+  min-height: 9.125rem;
+  margin: var(--space-md) 0 var(--space-14);
+  padding: var(--space-20) var(--space-22);
   background: radial-gradient(60% 130% at 0% 50%, var(--accent-soft), transparent 75%), var(--surface-1);
 }
 .focus-symbol {
   display: grid;
   place-items: center;
-  width: 68px;
-  height: 68px;
+  width: 4.25rem;
+  height: 4.25rem;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 50%;
   background: var(--surface-2);
   color: var(--accent);
 }
 .focus-symbol svg {
-  width: 35px;
+  width: 2.1875rem;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -265,31 +265,31 @@
   stroke-linejoin: round;
 }
 .focus-copy span {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .focus-copy p {
-  margin: 6px 0;
+  margin: var(--space-6) 0;
   color: var(--text-primary);
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.4;
 }
 .focus-copy small {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   line-height: 1.5;
 }
 .focus-cta {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 13px;
+  gap: var(--space-10);
+  padding: var(--space-10) 0.8125rem;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: var(--radius-md);
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
@@ -301,14 +301,14 @@
   align-items: end;
 }
 .insight-section > .section-heading p {
-  margin-top: 4px;
+  margin-top: var(--space-xs);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .insight-card {
   position: relative;
-  min-height: 150px;
-  padding: 15px 16px 13px 18px;
+  min-height: 9.375rem;
+  padding: 0.9375rem var(--space-lg) 0.8125rem var(--space-18);
   box-shadow: none !important;
   overflow: hidden;
 }
@@ -316,7 +316,7 @@
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: 3px;
+  width: 0.1875rem;
   background: var(--secondary);
 }
 .insight-card.low::before {
@@ -327,56 +327,56 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .insight-index {
   color: var(--accent);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .insight-category {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 800;
   letter-spacing: 0.1em;
 }
 .insight-card p {
-  margin: 10px 0 auto;
-  font-size: 13px;
+  margin: var(--space-10) 0 auto;
+  font-size: var(--font-size-sm);
   line-height: 1.55;
 }
 .insight-footer {
-  margin-top: 14px;
-  padding-top: 10px;
+  margin-top: var(--space-14);
+  padding-top: var(--space-10);
   border-top: 1px solid var(--border-subtle);
 }
 .insight-footer small {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .insight-footer small b {
   color: var(--text-primary);
 }
 .insight-footer a {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   white-space: nowrap;
 }
-@media (max-width: 680px) {
+@media (max-width: 42.5em) {
   .focus-feature {
-    grid-template-columns: 54px minmax(0, 1fr);
-    gap: 12px;
-    padding: 15px;
+    grid-template-columns: 3.375rem minmax(0, 1fr);
+    gap: var(--space-md);
+    padding: 0.9375rem;
   }
   .focus-symbol {
-    width: 50px;
-    height: 50px;
+    width: 3.125rem;
+    height: 3.125rem;
   }
   .focus-symbol svg {
-    width: 28px;
+    width: 1.75rem;
   }
   .focus-copy p {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .focus-cta {
     grid-column: 2;

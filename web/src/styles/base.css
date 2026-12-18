@@ -13,8 +13,8 @@
   font-feature-settings: 'cv11', 'ss01';
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --sidebar-w: 236px;
-  --label: 12px;
+  --sidebar-w: 14.75rem;
+  --label: 0.75rem;
   --card-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-1), white 2%), var(--surface-1));
 }
 *,
@@ -36,11 +36,11 @@ canvas {
 }
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 20rem;
   min-height: 100vh;
   background: var(--bg-app);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--font-size-md);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -62,12 +62,12 @@ button {
   outline-offset: 2px;
 }
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 0.625rem;
+  height: 0.625rem;
 }
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--surface-3) padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {

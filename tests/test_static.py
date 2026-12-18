@@ -241,3 +241,24 @@ def test_layering(leaf):
 
 def test_module_size():
     assert not {n: len(s.splitlines()) for n, s in SOURCE.items() if len(s.splitlines()) > 1500}
+
+
+_PX_KEPT = re.compile(r"^(border(?!-radius)|outline|box-shadow|text-shadow|filter|backdrop-filter|stroke)")
+
+
+def test_css_sizes_come_from_rem_and_tokens():
+    """Sizes follow the browser's font size: rem and the --space / --font-size /
+    --radius tokens. px stays only for hairlines (<= 1px), borders, shadows and
+    strokes; media queries are in em."""
+    found = []
+    for path in sorted((WEB / "src").rglob("*.css")):
+        if path.name == "tokens.css":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            declaration = re.match(r"\s*([a-z-]+):\s*(.+);", line)
+            if declaration and not _PX_KEPT.match(declaration[1]):
+                if any(abs(float(px)) > 1 for px in re.findall(r"(?<![\w.])(-?[\d.]+)px", declaration[2])):
+                    found.append(f"{path.name}:{number}: {line.strip()}")
+            if re.match(r"\s*@(media|container)", line) and "px" in line:
+                found.append(f"{path.name}:{number}: {line.strip()}")
+    assert not found, "use rem / tokens instead of px:\n" + "\n".join(found)

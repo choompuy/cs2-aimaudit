@@ -1,33 +1,33 @@
 /* ------------------------------------------------------------------ sections */
 .content-section,
 .insight-section {
-  margin-top: 34px;
+  margin-top: 2.125rem;
 }
 .section-heading {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
 }
 .section-heading h2 {
-  font-size: 16px;
+  font-size: var(--font-size-lg);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 .section-heading span,
 .table-toolbar span {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .state-panel,
 .empty-state {
-  padding: 16px 18px;
+  padding: var(--space-lg) var(--space-18);
   color: var(--text-secondary);
   line-height: 1.6;
 }
 .state-panel {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-lg);
 }
 .state-error {
   border-color: color-mix(in srgb, var(--negative) 50%, transparent);
@@ -37,27 +37,27 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--space-md);
+  margin-bottom: var(--space-10);
 }
 .table-toolbar strong {
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   font-weight: 600;
 }
 .table-muted {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .table-hint {
-  margin-top: 10px;
+  margin-top: var(--space-10);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .success-text {
   color: var(--positive);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .error-text {
   color: var(--negative);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }

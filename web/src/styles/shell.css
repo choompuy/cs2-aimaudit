@@ -9,16 +9,16 @@
   display: flex;
   flex-direction: column;
   width: var(--sidebar-w);
-  padding: 20px 12px 14px;
+  padding: var(--space-20) var(--space-md) var(--space-14);
   background: var(--bg-app);
   border-right: 1px solid var(--border-subtle);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 8px;
-  font-size: 18px;
+  gap: var(--space-10);
+  padding: 0 var(--space-sm);
+  font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: -0.045em;
 }
@@ -30,27 +30,27 @@
   font-weight: 500;
 }
 .nav-caption {
-  margin: 30px 10px 8px;
+  margin: 1.875rem var(--space-10) var(--space-sm);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 .nav-list {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
 }
 .nav-link {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-height: 38px;
-  padding: 0 10px;
+  gap: 0.6875rem;
+  min-height: 2.375rem;
+  padding: 0 var(--space-10);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 500;
   text-decoration: none;
   transition:
@@ -68,11 +68,11 @@
 .nav-link.active::before {
   content: '';
   position: absolute;
-  left: -12px;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
+  left: -0.75rem;
+  top: var(--space-9);
+  bottom: var(--space-9);
+  width: 0.1875rem;
+  border-radius: 0 0.1875rem 0.1875rem 0;
   background: var(--accent);
 }
 .nav-icon {
@@ -85,35 +85,35 @@
 }
 .sidebar-bottom {
   display: grid;
-  gap: 12px;
+  gap: var(--space-md);
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--space-md);
   border-top: 1px solid var(--border-subtle);
 }
 .language-select {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .language-select select {
-  max-width: 118px;
-  padding: 5px 8px;
+  max-width: 7.375rem;
+  padding: var(--space-5) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
   color: var(--text-primary);
 }
 .build-label {
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
 }
 .main-area {
   min-height: 100vh;
-  max-width: calc(var(--sidebar-w) + 1480px);
+  max-width: calc(var(--sidebar-w) + 92.5rem);
   margin-left: var(--sidebar-w);
-  padding: 30px 40px 0;
+  padding: 1.875rem 2.5rem 0;
 }

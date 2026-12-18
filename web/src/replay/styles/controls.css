@@ -26,8 +26,8 @@
 .rr-ico {
   display: inline-block;
   vertical-align: text-bottom;
-  width: calc(var(--h, 12px) * var(--ar, 1));
-  height: var(--h, 12px);
+  width: calc(var(--h, 0.75rem) * var(--ar, 1));
+  height: var(--h, 0.75rem);
   background-color: var(--icol, var(--rr-ink));
   -webkit-mask: var(--ico) center / contain no-repeat;
   mask: var(--ico) center / contain no-repeat;
@@ -44,7 +44,7 @@
 .rr-ctl {
   display: flex;
   align-items: center;
-  gap: 0.5rem 1.25rem;
+  gap: var(--space-sm) var(--space-20);
   flex-wrap: wrap;
   padding: 0.6rem 0 0.35rem;
   flex-shrink: 0;
@@ -148,7 +148,7 @@
 }
 .rr-time b {
   min-width: 2.6rem;
-  font-size: 1.25rem;
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   color: var(--rr-ink);
 }
