@@ -3,7 +3,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from server.api.filters import _filter_spec
 from server.schemas import FilterSpec
@@ -15,8 +15,24 @@ DashboardTab = Literal["overview", "aim", "duels", "movement", "utility", "impac
 
 
 @router.get("/bundle")
-def dashboard_bundle(spec: FilterSpec = Depends(_filter_spec), lang: str = "en"):
-    return localize_dashboard_bundle(build_dashboard_bundle(spec), lang)
+def dashboard_bundle(
+    spec: FilterSpec = Depends(_filter_spec),
+    lang: str = "en",
+    trends: str | None = Query(default=None, max_length=300),
+    matches: bool = True,
+):
+    """`trends`: the metric ids whose per-match series the page draws (absent = all,
+    empty = none); `matches`: the per-match table. The page asks for what it shows."""
+    bundle = localize_dashboard_bundle(build_dashboard_bundle(spec), lang)
+    if trends is None and matches:
+        return bundle
+    bundle = dict(bundle)
+    if trends is not None and isinstance(bundle.get("trends"), dict):
+        wanted = {item for item in trends.split(",") if item}
+        bundle["trends"] = {key: rows for key, rows in bundle["trends"].items() if key in wanted}
+    if not matches:
+        bundle.pop("matches", None)
+    return bundle
 
 
 @router.post("/recompute")

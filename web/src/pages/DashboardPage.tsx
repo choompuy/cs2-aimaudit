@@ -36,7 +36,7 @@ export function DashboardPage() {
   const [params] = useSearchParams()
   const filterKey = dashboardFilterKey(params)
   const { t, language } = useTranslations()
-  const query = useDashboardBundle<DashboardData>(filterKey, language)
+  const query = useDashboardBundle<DashboardData>(filterKey, language, 'overview')
   const summary = query.data?.summary
 
   return (

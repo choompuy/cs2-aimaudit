@@ -212,10 +212,7 @@ def classified_share(view) -> float:
     lost = d[d["res"] == "death"]
     if not len(lost):
         return np.nan
-    real = sum(
-        1 for _, r in lost.iterrows() if cause_of(r) != "lowconf"
-    )
-    return real / len(lost)
+    return float((_causes(lost) != "lowconf").sum()) / len(lost)
 
 
 def _flag(row, key: str) -> bool:
@@ -227,6 +224,29 @@ def _flag(row, key: str) -> bool:
         return bool(v)
     except TypeError:
         return False
+
+
+def _causes(lost: pd.DataFrame) -> np.ndarray:
+    """cause_of for every lost duel at once - the same rules in the same order."""
+
+    def flag(key: str) -> np.ndarray:
+        if key not in lost.columns:
+            return np.zeros(len(lost), dtype=bool)
+        return lost[key].fillna(False).astype(bool).to_numpy()
+
+    def number(key: str) -> pd.Series:
+        if key not in lost.columns:
+            return pd.Series(np.nan, index=lost.index)
+        return pd.to_numeric(lost[key], errors="coerce")
+
+    opp = (lost["first"] == "opp").to_numpy() if "first" in lost.columns else np.zeros(len(lost), dtype=bool)
+    bad_aim = (number("err") > ERR_BAD_DEG).to_numpy()
+    moving = flag("rk") | (number("spd") > CS_SPEED).to_numpy()
+    return np.select(
+        [flag("lc"), flag("fl") | flag("sl"), opp, bad_aim, moving],
+        ["lowconf", "blinded", "opponent_first", "bad_aim", "moving"],
+        default="spray",
+    )
 
 
 def cause_of(row) -> str:
@@ -264,8 +284,7 @@ def loss_causes(view, by: str = "") -> pd.DataFrame:
     lost = d[d["res"] == "death"]
     if not len(lost):
         return pd.DataFrame(columns=cols)
-    causes = [cause_of(r) for _, r in lost.iterrows()]
-    frame = pd.DataFrame({"cause": causes})
+    frame = pd.DataFrame({"cause": _causes(lost)})
     if by in ("map", "s", "w") and by in lost.columns:
         frame[by] = lost[by].to_numpy()
         g = frame.groupby([by, "cause"]).size().reset_index(name="n")

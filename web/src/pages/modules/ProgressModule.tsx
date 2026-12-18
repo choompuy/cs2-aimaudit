@@ -1,3 +1,4 @@
+import { PAGE_TRENDS } from '../../lib/dashboard'
 import { fmtMetric, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
@@ -68,7 +69,7 @@ export function ProgressModule({
         </Panel>
       </div>
       <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
-      <TrendSection values={summary?.cur} trends={trends} metrics={['rating', 'kd', 'adr', 'kast', 'win_rate']} />
+      <TrendSection values={summary?.cur} trends={trends} metrics={PAGE_TRENDS.progress} />
       <div className="panel-grid">
         <Panel title={t('progress_multikills', 'Multikills')} aside={`${mRounds} ${t('dc_rounds_n', 'rounds')}`}>
           <Columns

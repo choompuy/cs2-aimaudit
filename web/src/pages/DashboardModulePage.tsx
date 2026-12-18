@@ -48,7 +48,7 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   const { t, language } = useTranslations()
   const filterKey = dashboardFilterKey(params)
   const period = params.get('period') ?? 'last_n'
-  const query = useDashboardBundle<ModuleBundle>(filterKey, language)
+  const query = useDashboardBundle<ModuleBundle>(filterKey, language, module)
   const current = config[module]
   const title = t(`nav_${module === 'aim' ? 'shooting' : module}`, current.title)
   const bundle = query.data

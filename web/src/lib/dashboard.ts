@@ -1,11 +1,22 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
-/** The bundle every analytics page reads; they share one cache entry per filter set. */
-export function useDashboardBundle<T>(filterKey: string, language: string) {
+const SUMMARY_TRENDS = ['rating', 'kd', 'adr', 'kast', 'win_rate']
+
+/** The per-match series each page draws: it asks the server for these and nothing more. */
+export const PAGE_TRENDS: Record<string, string[]> = {
+  overview: SUMMARY_TRENDS,
+  aim: ['aim_err', 'first_acc', 'accuracy', 'onhead', 'cs_pct'],
+  progress: SUMMARY_TRENDS,
+}
+
+/** The bundle behind the analytics pages: the same cached computation on the server, a slice per page. */
+export function useDashboardBundle<T>(filterKey: string, language: string, page: string) {
+  const trends = (PAGE_TRENDS[page] ?? []).join(',')
+  const matches = page === 'progress'
   return useQuery({
-    queryKey: ['dashboard', 'bundle', filterKey, language],
-    queryFn: () => api<T>(`/api/dashboard/bundle?${filterKey}&lang=${language}`),
+    queryKey: ['dashboard', 'bundle', filterKey, language, trends, matches],
+    queryFn: () => api<T>(`/api/dashboard/bundle?${filterKey}&lang=${language}&trends=${trends}&matches=${matches}`),
     // imports and recomputes invalidate it
     staleTime: 60_000,
     gcTime: 5 * 60_000,

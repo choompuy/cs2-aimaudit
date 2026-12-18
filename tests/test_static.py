@@ -61,8 +61,8 @@ def test_ru_is_translated():
 def test_web_keys_have_one_fallback():
     """A key used with two different English fallbacks shows two texts for one string."""
     seen: dict[str, set[str]] = {}
-    for key, text in re.findall(r'(?<![A-Za-z_0-9.])t\("([a-z_0-9]+)",\s*"([^"]*)"', WEB_CODE):
-        seen.setdefault(key, set()).add(text.lower())
+    for key, double, single in re.findall(r"""(?<![A-Za-z_0-9.])t\(["']([a-z_0-9]+)["'],\s*(?:"([^"]*)"|'([^']*)')""", WEB_CODE):
+        seen.setdefault(key, set()).add((double or single).lower())
     assert not {k: v for k, v in seen.items() if len(v) > 1}
 
 
@@ -91,9 +91,9 @@ def test_formatting(lang):
 
 
 def test_navigation_labels():
-    nav = re.findall(r'key: "(nav_[a-z_]+)"', (WEB / "components" / "AppShell.tsx").read_text(encoding="utf-8"))
+    nav = re.findall(r"""key: ["'](nav_[a-z_]+)["']""", (WEB / "components" / "AppShell.tsx").read_text(encoding="utf-8"))
     tabs = re.search(r"const tabs = \[([^\]]+)\]", (WEB / "pages" / "MatchPage.tsx").read_text(encoding="utf-8"))
-    keys = nav + [f"tab_{t}" for t in re.findall(r'"([a-z]+)"', tabs.group(1))]
+    keys = nav + [f"tab_{t}" for t in re.findall(r"""["']([a-z]+)["']""", tabs.group(1))]
     assert nav and tabs and not {k for k in keys if k not in EN or k not in RU}
 
 

@@ -1,3 +1,4 @@
+import { PAGE_TRENDS } from '../../lib/dashboard'
 import { enumLabel, finite } from '../../lib/cells'
 import { fmtDeg, fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
@@ -80,7 +81,7 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
         </Panel>
         <Panel
           className="aim-hit-placement"
-          title={t('aim_hit_placement', 'Where shots connect')}
+          title={t('aim_hit_placement', 'Hit placement')}
           aside={t('aim_hit_panel_aside', 'Hits · damage · share')}
         >
           <HitDistribution groups={hitgroups} t={t} />
@@ -195,7 +196,7 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
           values={summary.cur}
           className="trend-grid aim-trend-grid"
           trends={trends}
-          metrics={['aim_err', 'first_acc', 'accuracy', 'onhead', 'cs_pct']}
+          metrics={PAGE_TRENDS.aim}
           deltas={obj(summary.delta)}
           sparkline
           descriptions={{
@@ -277,9 +278,9 @@ function AimHero({
       </div>
       <div className="aim-hero-stats">
         <AimMetric label={t('col_first_acc', 'First-shot accuracy')} value={fmtPct(firstAcc, 1)} sample={`${duels} ${t('duel_count', 'duels')}`} />
-        <AimMetric label={t('median_error', 'Median aim error')} value={fmtDeg(aimErr, 2)} />
+        <AimMetric label={t('median_error', 'Median error')} value={fmtDeg(aimErr, 2)} />
         <AimMetric label={t('aim_hit_accuracy', 'Overall accuracy')} value={fmtPct(accuracy, 1)} />
-        <AimMetric label={t('aim_head_share', 'Head hit share')} value={fmtPct(headShare, 1)} />
+        <AimMetric label={t('aim_head_share', 'Head share of hits')} value={fmtPct(headShare, 1)} />
       </div>
     </section>
   )
@@ -335,12 +336,12 @@ function AimBias({ bias, t }: { bias: DataRow; t: Translate }) {
       <svg
         viewBox="0 0 440 172"
         role="img"
-        aria-label={`${t('dc_bias_yaw', 'Yaw bias')}: ${fmtDeg(yaw, 2)}, ${t('dc_bias_pitch', 'Pitch bias')}: ${fmtDeg(pitch, 2)}`}
+        aria-label={`${t('dc_bias_yaw', 'dYaw bias (median)')}: ${fmtDeg(yaw, 2)}, ${t('dc_bias_pitch', 'dPitch bias (median)')}: ${fmtDeg(pitch, 2)}`}
       >
         <rect x="20" y="12" width="400" height="146" rx="8" className="aim-bias-field" />
         <path d="M220 22v126M30 86h380" className="aim-bias-axis" />
         <circle cx="220" cy="86" r="5" className="aim-bias-center" />
-        <g aria-label={t('aim_bias_all_points', 'All measured first-shot corrections')} className="aim-bias-cloud">
+        <g aria-label={t('aim_bias_all_points', 'Every first shot')} className="aim-bias-cloud">
           {samples.map((point, index) => {
             const at = locate(point.dy, point.dp)
             return <circle key={index} cx={at.x} cy={at.y} r="2.2" />
@@ -376,12 +377,12 @@ function AimBias({ bias, t }: { bias: DataRow; t: Translate }) {
         </div>
         <div className="aim-bias-readings">
           <AimMetric
-            label={t('dc_bias_yaw', 'Median yaw correction')}
+            label={t('dc_bias_yaw', 'dYaw bias (median)')}
             value={fmtDeg(yaw, 2)}
             sample={yaw >= 0 ? t('dc_left', 'Left') : t('dc_right', 'Right')}
           />
           <AimMetric
-            label={t('dc_bias_pitch', 'Median pitch correction')}
+            label={t('dc_bias_pitch', 'dPitch bias (median)')}
             value={fmtDeg(pitch, 2)}
             sample={pitch >= 0 ? t('dc_up', 'Up') : t('dc_down', 'Down')}
           />

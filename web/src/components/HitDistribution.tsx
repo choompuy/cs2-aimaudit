@@ -77,7 +77,7 @@ export function HitDistribution({ groups, t }: Props) {
         </div>
       </div>
       <div className="hitdist-content">
-        <svg className="hitdist-body" viewBox="16 2 128 342" role="img" aria-label={t('aim_hit_placement', 'Hit placement by body region')}>
+        <svg className="hitdist-body" viewBox="16 2 128 342" role="img" aria-label={t('aim_hit_placement', 'Hit placement')}>
           {BODY.map(([zone, path]) => {
             const region = byZone.get(zone)
             return (
