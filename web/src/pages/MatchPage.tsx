@@ -167,22 +167,6 @@ function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) {
         <h1>{prettyMap(bundle.match.map)}</h1>
         <p>{meta}</p>
       </div>
-      {hero?.top.length ? (
-        <ol className="match-podium">
-          {hero.top.map((p, i) => (
-            <li key={p.sid} className={`${p.me ? 'me ' : ''}${p.team === hero.team ? 'ally' : 'enemy'}`}>
-              <span className="podium-rank">{i + 1}</span>
-              <div className="podium-name">
-                <strong title={p.name}>{p.name}</strong>
-                <small>
-                  {p.kills ?? 0} / {p.deaths ?? 0} · ADR {p.adr == null ? '—' : Math.round(p.adr)}
-                </small>
-              </div>
-              <span className="podium-rating">{p.rating == null ? '—' : fmtRatio(p.rating, 2)}</span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
     </header>
   )
 }

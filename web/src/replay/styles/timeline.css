@@ -1,6 +1,7 @@
 /* ---------- timeline ------------------------------------------------------ */
 .rr-tl {
   padding: 0 0 0.1rem;
+  flex-shrink: 0;
 }
 /* one row above the timeline: the round clock, the bomb events and the end of the
    round */
@@ -118,6 +119,7 @@
   overflow-x: auto;
   padding: 0.4rem 2px 0.3rem;
   scrollbar-width: thin;
+  flex-shrink: 0;
 }
 .rr-rd {
   flex: 1 0 2.25rem;

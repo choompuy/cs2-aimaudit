@@ -23,9 +23,7 @@
 
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 1280px) {
-  .dashboard-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  .dashboard-metrics,
   .aim-trend-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -97,12 +95,10 @@
     --sidebar-w: 200px;
   }
   .main-area {
-    padding: 24px 22px 48px;
+    padding: 24px 22px 0;
   }
   .metric-grid,
-  .dashboard-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .dashboard-metrics,
   .aim-trend-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -123,9 +119,7 @@
   }
 }
 @media (max-width: 760px) {
-  .matches-actions {
-    flex-wrap: wrap;
-  }
+  .matches-actions,
   .match-tabs-row {
     flex-wrap: wrap;
   }
@@ -161,7 +155,7 @@
   }
   .main-area {
     margin-left: 0;
-    padding: 20px 14px 40px;
+    padding: 20px 14px 0;
   }
   .page-header-trailing,
   .dashboard-controls {

@@ -4,7 +4,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  padding: 0 0.4rem 0.35rem;
+  padding: 0.4rem;
   overflow-y: auto;
   scrollbar-width: thin;
   z-index: 6;
@@ -50,36 +50,38 @@
 .rr.narrow .rr-tab {
   display: none !important;
 }
-/* the slim edge tabs that bring a collapsed panel back */
+/* the stacked panels live inside the map frame: it scrolls instead of clipping them */
+.rr.narrow .rr-wrap {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+/* the expand buttons at the top edges to bring back hidden panels */
 .rr-tab {
-  display: none;
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 7;
-  width: 1.4rem;
-  height: 4rem;
+  top: 0.4rem;
+  z-index: 8;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   border: 0;
-  border-radius: 0 0.35rem 0.35rem 0;
-  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-secondary);
   font-size: var(--rr-md);
   cursor: pointer;
+  display: none;
 }
 .rr-tab-l {
-  left: 0;
+  left: 0.4rem;
 }
 .rr-tab-r {
-  right: 0;
-  border-radius: 0.35rem 0 0 0.35rem;
+  right: 0.4rem;
 }
 .rr-tab:hover {
   color: var(--rr-ink);
+  background: var(--rr-on);
 }
-.rr-grid.nolf .rr-tab-l {
-  display: block;
-}
+.rr-grid.nolf .rr-tab-l,
 .rr-grid.nord .rr-tab-r {
   display: block;
 }
@@ -92,8 +94,6 @@
   align-items: center;
   gap: 0.3rem;
   box-sizing: border-box;
-  height: 2rem;
-  padding: 0.35rem 0.15rem 0.25rem;
   background: transparent;
   font-size: var(--rr-md);
   font-weight: var(--font-weight-semibold);
@@ -101,6 +101,18 @@
 }
 .rr-lt {
   flex: 1 1 auto;
+  text-align: right;
+}
+.rr-rh .rr-lt {
+  text-align: left;
+}
+.rr-col-left {
+  margin-left: 0;
+  margin-right: auto;
+}
+.rr-col-right {
+  margin-left: auto;
+  margin-right: 0;
 }
 
 /* players: one group per team, sorted by nickname inside it */
@@ -115,7 +127,7 @@
   gap: 0.35rem;
   box-sizing: border-box;
   height: 1.5rem;
-  padding: 0.3rem 0.4rem 0.1rem 0.15rem;
+  padding-block: 0.25rem 0.15rem;
   font-size: var(--rr-md);
   line-height: 1.1rem;
   font-weight: var(--font-weight-bold);
@@ -140,12 +152,8 @@
    nothing, a number changing its digits moves nothing). The heights are
    mirrored by pickDensity() in roundrep.js: 1.2 + 1.05 + .95rem of rows,
    .16rem of padding, .12rem between cards.
-     full  [eye] name ............ weapon armor HP
-                 K/D ............. grenades, then the bomb (T) or the kit (CT)
-                 money speed ..... flashed / defusing
-     cmp   (the card is too tall for the map) the third line is gone, the money
-           sits after the K/D
-     mini  the name line only
+     cmp   [eye] name ............ weapon armor HP
+                 K/D money ........ grenades, then the bomb (T) or the kit (CT)
    A hover gets the white outline of the duel cards (and rings the player on
    the map); a dead player's card is
    dimmed and the HP becomes the skull. */
@@ -242,9 +250,6 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-}
-.rr-left[data-dens='mini'] .rr-pfc .rr-ico {
-  display: none;
 }
 .rr-prow.blind > .rr-eye {
   opacity: 0;
@@ -466,35 +471,13 @@
   color: var(--rr-ink);
   font-weight: var(--font-weight-semibold);
 }
-/* how much of a card fits the height of the map (the JS sets data-dens) */
-.rr-left[data-dens='cmp'] .rr-pl3,
-.rr-left[data-dens='mini'] .rr-pl3,
-.rr-left[data-dens='mini'] .rr-pl2 {
+/* compact mode: always hide the third line, money sits after K/D */
+.rr-pl3 {
   display: none;
 }
-.rr-left[data-dens='cmp'] .rr-pl2 .rr-pm {
+.rr-pl2 .rr-pm {
   width: auto;
   min-width: 5.5ch;
-}
-/* the one-line card: the K/D sits in the first line, before the weapon (roundrep.js) */
-/* ... as plain "kills/deaths" (no marks) and a narrower weapon, so the name keeps
-   about the room it had */
-.rr-left[data-dens='mini'] .rr-pkd {
-  gap: 0;
-  margin-right: 0.3rem;
-}
-.rr-left[data-dens='mini'] .rr-pk > :not(b) {
-  display: none;
-}
-.rr-left[data-dens='mini'] .rr-pk b {
-  min-width: 1ch;
-}
-.rr-left[data-dens='mini'] .rr-pk + .rr-pk::before {
-  content: '/';
-  color: var(--text-secondary);
-}
-.rr-left[data-dens='mini'] .rr-pw {
-  width: 3rem;
 }
 .rr-prow.dead {
   background: color-mix(in srgb, var(--surface-2) 70%, transparent);

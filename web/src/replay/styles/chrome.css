@@ -9,10 +9,14 @@
 :host {
   display: block;
 }
-/* full screen (the host goes there, a round switch stays in it): the map takes
-   everything the controls leave, the duel panel is a scroll below */
-.rr-host:fullscreen,
-.rr-host[popover] {
+.replay-canvas-root {
+  display: block;
+  width: 100%;
+  height: 100vh;
+  min-height: 600px;
+}
+.rr:fullscreen,
+.rr[popover] {
   box-sizing: border-box;
   position: fixed;
   inset: 0;
@@ -27,12 +31,15 @@
   overflow-y: auto;
   background: var(--bg-app);
 }
-.rr-host:fullscreen .rr-help,
-.rr-host[popover] .rr-help {
+.rr:fullscreen .rr-help,
+.rr[popover] .rr-help {
   display: none;
 }
 .rr {
   font-family: inherit;
+  width: 100%;
+  height: 100%;
+  min-height: 600px;
   --rr-sm: 0.75rem;
   --rr-md: 0.8125rem;
   /* softer than the app's own: many small bright things on one dark screen */
@@ -53,7 +60,10 @@
    canvas (transparent chrome - the cards keep their own surface) and each
    can be hidden from the transport buttons */
 .rr-grid {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 600px;
 }
 .rr .rr-grid.nolf .rr-left,
 .rr .rr-grid.nord .rr-right {

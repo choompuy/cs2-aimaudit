@@ -115,5 +115,5 @@
   min-height: 100vh;
   max-width: calc(var(--sidebar-w) + 1480px);
   margin-left: var(--sidebar-w);
-  padding: 30px 40px 64px;
+  padding: 30px 40px 0;
 }

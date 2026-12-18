@@ -7,6 +7,45 @@
 // replaced, this function runs again) lives on root.__rr: which players are
 // hidden from the map, the players panel, the speed and the zoom / pan.
 import { btn, el, mixHex, rgba } from './helpers.js'
+import {
+  fmtT,
+  WHY_GLYPH,
+  BOMB_GLYPH,
+  WHY_ICON,
+  BOMB_ICON,
+  GRENADES,
+  SPEEDS,
+  sideCls,
+  spdTxt,
+  money,
+  runAt,
+  valAt,
+  armorKey,
+  countKeys,
+  svg,
+  group,
+  SVG_O,
+  svgSpan,
+  setEye,
+  KEY_GROUP,
+  KEY_ALWAYS,
+  ERR_MAX,
+  DPR,
+  CMP_W,
+  NARROW_W,
+  weaponAt,
+  ICON_PAD,
+  roundRect,
+  NADE_IC,
+  NADE_R,
+  NADE_TRAIL_S,
+  nadeIconH,
+  PLATE_H,
+  mark,
+  C4_S,
+  PLANT_S,
+  secTxt,
+} from './constants.js'
 
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component
@@ -39,23 +78,9 @@ export default function (component) {
   }
   S.cleanup = cleanup
 
-  const fmtT = (sec) => {
-    // before the freeze ends the clock is negative; a whole second shows once it is full
-    if (sec < 0) return '-' + fmtT(Math.ceil(-sec))
-    sec = Math.floor(sec + 1e-6)
-    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
-  }
   const lab = d.lab || {}
   const C = d.col || {}
   const P = d.players || []
-  // glyphs of how a round ended / what the bomb did - the FALLBACK when the
-  // icon of a badge is missing; every use also carries a title / text label
-  const WHY_GLYPH = { bomb: '\u{1F4A5}', defuse: '\u2702', elim: '\u2620', time: '\u23F1', surrender: '\u2691', hostage: '\u2691', draw: '\u2691' }
-  const BOMB_GLYPH = { plant: '\u{1F4A3}', defuse: '\u2702', boom: '\u{1F4A5}' }
-  // the icons of the same things (ui/icons.py): silhouettes in the CS2
-  // kill-feed style, delivered in d.icons (the whole set)
-  const WHY_ICON = { bomb: 'bomb_explode', defuse: 'defuse', elim: 'skull', time: 'hourglass' }
-  const BOMB_ICON = { plant: 'bomb', defuse: 'defuse', boom: 'bomb_explode' }
   // how the round ended, as a reason key: the demo's own when it has a
   // mark, else read it off the bomb story (explosion / defuse) or the wipe -
   // never a bare flag where the fight or the bomb already says what happened
@@ -84,7 +109,6 @@ export default function (component) {
     return Math.round(Math.min(cap || box, box * Math.min(1, Math.pow(ar, -0.25))) * knife)
   }
   const THR = typeof d.thr === 'number' ? d.thr : null
-  const GRENADES = ['hegrenade', 'flashbang', 'smokegrenade', 'molotov', 'incgrenade', 'decoy']
   // the bomb carrier's bomb on the map: white, the yellow one is lost on the radar
   const BOMB_WHITE = C.bomb || C.text
   // the ink of the map: the text colour, a little towards the background (pure
@@ -110,14 +134,8 @@ export default function (component) {
     }
     return s
   }
-  let host = root.querySelector('.rr-host')
-  if (!host) {
-    host = el('div', 'rr-host')
-    root.appendChild(host)
-  }
-  host.replaceChildren()
   const box = el('div', 'rr')
-  host.appendChild(box)
+  root.replaceChildren(box)
   // team colours as custom properties for the DOM
   for (const [ck, v] of [
     ['ct', C.ct],
@@ -128,19 +146,16 @@ export default function (component) {
   const FF = (root.isConnected && window.getComputedStyle ? window.getComputedStyle(box).fontFamily : '') || 'system-ui, sans-serif'
 
   const grid = el('div', 'rr-grid')
-  const left = el('div', 'rr-left')
-  const main = el('div', 'rr-main')
-  const right = el('div', 'rr-right')
-  grid.append(main)
-  box.appendChild(grid)
   const wrap = el('div', 'rr-wrap')
   const cvs = document.createElement('canvas')
-  // the player / duel panels float OVER the map: transparent chrome, the
-  // cards keep their own surface
-  wrap.append(cvs, left, right)
-  // slim edge tabs bring a hidden panel back (the transport buttons do too)
-  const ptab = el('button', 'rr-tab rr-tab-l', '\u203A')
-  const dtab = el('button', 'rr-tab rr-tab-r', '\u2039')
+  const left = el('div', 'rr-left')
+  const right = el('div', 'rr-right')
+  const ctl = el('div', 'rr-ctl')
+  const tl = el('div', 'rr-tl')
+  const roundsEl = el('div', 'rr-rounds')
+  // expand buttons at the top edges to bring back hidden panels
+  const ptab = el('button', 'rr-tab rr-tab-l', '\u002B')
+  const dtab = el('button', 'rr-tab rr-tab-r', '\u002B')
   ptab.type = 'button'
   dtab.type = 'button'
   ptab.title = lab.players_show || 'show'
@@ -150,25 +165,27 @@ export default function (component) {
   ptab.addEventListener('click', () => {
     S.panel = true
     applyPanel()
+    togglePanelButton(left.querySelector('.rr-col-left'), true, true)
+    togglePanelButton(ptab, true, true)
     layout()
     draw()
   })
   dtab.addEventListener('click', () => {
     S.dpanel = true
     applyPanel()
+    togglePanelButton(right.querySelector('.rr-col-right'), true, false)
+    togglePanelButton(dtab, true, false)
     layout()
     draw()
   })
-  wrap.append(ptab, dtab)
-  const ctl = el('div', 'rr-ctl')
-  const tl = el('div', 'rr-tl')
-  const roundsEl = el('div', 'rr-rounds')
-  main.append(wrap, ctl, tl, roundsEl)
+  // the player / duel panels float OVER the map: transparent chrome, the
+  // cards keep their own surface
+  wrap.append(cvs, left, right, ptab, dtab)
+  grid.append(wrap, ctl, tl, roundsEl)
+  box.appendChild(grid)
   const duelWrap = el('div', 'rr-duelp hid')
   box.appendChild(duelWrap)
 
-  // ---------- state ---------------------------------------------------------
-  const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4]
   let playing = false
   let speed = SPEEDS.indexOf(S.speed) >= 0 ? S.speed : 1
   let sel = typeof d.sel === 'number' ? d.sel : -1
@@ -186,30 +203,8 @@ export default function (component) {
   }
   const clampT = (x) => Math.min(Math.max(x, winStart()), winEnd())
   const sideCol = (side) => (side === 'CT' ? C.ct : side === 'T' ? C.t : C.text2)
-  const sideCls = (side) => (side === 'CT' ? 'ct' : side === 'T' ? 't' : '')
   const visible = (p) => !!p && !S.hidden[p.sid]
-  const spdTxt = (s) => s + 'x'
-  const money = (v) => '$' + Math.round(v).toLocaleString('en-US').replace(/,/g, '\u2009')
 
-  // ---------- slowly changing state of a player: [[tick, ...value]] runs ----------------------
-  function runAt(runs, tick) {
-    if (!runs || !runs.length) return null
-    let r = runs[0]
-    for (const x of runs) {
-      if (x[0] <= tick) r = x
-      else break
-    }
-    return r
-  }
-  const valAt = (runs, tick, dflt) => {
-    const r = runAt(runs, tick)
-    return r ? r[1] : dflt
-  }
-  function armorKey(a, h) {
-    if (h) return a > 50 ? 'armor_helmet' : 'armor_half_helmet'
-    if (a <= 0) return 'armor_none'
-    return a > 50 ? 'armor_full' : 'armor_half'
-  }
   // The flash_duration of a demo is the WHOLE length of the blindness, put there at the
   // flash and held (it goes to 0 only after the fade): what is left is counted
   // from the tick it changed. blinds[player] = [[start tick, seconds]]
@@ -235,21 +230,7 @@ export default function (component) {
     const left = r[1] - (tick - r[0]) / d.tr
     return left > 0.05 ? { left: left, k: left / r[1] } : null
   }
-  const countKeys = (keys) => {
-    const c = {}
-    for (const k of keys) c[k] = (c[k] || 0) + 1
-    return c
-  }
 
-  // ---------- controls --------------------------------------------------------------------
-  // Lucide icons (ISC License, see THIRD_PARTY_LICENSES.md): static markup,
-  // no data inside, so the innerHTML of a button is safe by construction
-  const svg = (body, fill) =>
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="' +
-    (fill || 'none') +
-    '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    body +
-    '</svg>'
   const ICO = {
     play: svg('<path d="M6 3l14 9-14 9z"/>', 'currentColor'),
     pause: svg('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>', 'currentColor'),
@@ -428,12 +409,16 @@ export default function (component) {
   const plBtn = sbtn('', lab.players || 'players', lab.players_hide || 'hide', () => {
     S.panel = !S.panel
     applyPanel()
+    togglePanelButton(left.querySelector('.rr-col-left'), S.panel, true)
+    togglePanelButton(ptab, S.panel, true)
     layout()
     draw()
   })
   const dpBtn = sbtn('', lab.duels || 'duels', lab.duels_hide || 'hide', () => {
     S.dpanel = !S.dpanel
     applyPanel()
+    togglePanelButton(right.querySelector('.rr-col-right'), S.dpanel, false)
+    togglePanelButton(dtab, S.dpanel, false)
     layout()
     draw()
   })
@@ -451,21 +436,21 @@ export default function (component) {
   // When the browser refuses (or has no such mode) the host fills the WINDOW
   // instead, as a popover: the top layer is above everything of the page.
   const isScreen = () => {
-    const rn = host.getRootNode()
+    const rn = box.getRootNode()
     const e = (rn && rn.fullscreenElement) || document.fullscreenElement
-    return !!e && e === host
+    return !!e && e === box
   }
-  const isFill = () => host.hasAttribute('popover')
+  const isFill = () => box.hasAttribute('popover')
   const isFull = () => isScreen() || isFill()
   function fillWindow() {
-    if (!host.showPopover || isFill()) return
-    host.setAttribute('popover', 'auto') // Escape closes it
-    host.showPopover()
+    if (!box.showPopover || isFill()) return
+    box.setAttribute('popover', 'auto') // Escape closes it
+    box.showPopover()
     onFull()
   }
   function toggleFull() {
     if (isFill()) {
-      host.hidePopover()
+      box.hidePopover()
       return
     }
     if (isScreen()) {
@@ -474,7 +459,7 @@ export default function (component) {
     }
     let pr = null
     try {
-      pr = host.requestFullscreen ? host.requestFullscreen() : null
+      pr = box.requestFullscreen ? box.requestFullscreen() : null
     } catch (err) {
       /* refused */
     }
@@ -482,14 +467,14 @@ export default function (component) {
     else if (!pr) fillWindow()
   }
   const onPop = (e) => {
-    if (e.target !== host || e.newState !== 'closed') return
-    host.removeAttribute('popover') // a closed popover is not displayed at all
+    if (e.target !== box || e.newState !== 'closed') return
+    box.removeAttribute('popover') // a closed popover is not displayed at all
     onFull()
   }
-  host.addEventListener('toggle', onPop)
-  disposers.push(() => host.removeEventListener('toggle', onPop))
+  box.addEventListener('toggle', onPop)
+  disposers.push(() => box.removeEventListener('toggle', onPop))
   const fullBtn = sbtn('full', 'full', lab.full || 'full screen', () => toggleFull())
-  if (!host.requestFullscreen && !host.showPopover) fullBtn.style.display = 'none'
+  if (!box.requestFullscreen && !box.showPopover) fullBtn.style.display = 'none'
   const onFull = () => {
     const on = isFull()
     fullBtn.innerHTML = on ? ICO.unfull : ICO.full
@@ -505,11 +490,6 @@ export default function (component) {
     timeEnd = el('span')
   timeLab.append(timeNow, timeEnd)
   const lockChip = el('span', 'rr-lock', lab.locked || '')
-  const group = (cls, ...kids) => {
-    const g = el('div', 'rr-grp ' + cls)
-    g.append(...kids)
-    return g
-  }
   const dLab = el('span', 'rr-glab'),
     rLab = el('span', 'rr-glab', (lab.round || 'R') + ' ' + d.round)
   ctl.append(
@@ -763,9 +743,12 @@ export default function (component) {
     colR.addEventListener('click', () => {
       S.dpanel = false
       applyPanel()
+      togglePanelButton(colR, false, false)
+      togglePanelButton(dtab, false, false)
       layout()
       draw()
     })
+    colR.classList.add('rr-col-right')
     rh.appendChild(colR)
     right.appendChild(rh)
     if (!d.duels.length) {
@@ -825,34 +808,13 @@ export default function (component) {
     })
   }
 
-  // ---------- left: players, one list sorted by nickname, an eye each -----------------------------
-  // Lucide (ISC License, see THIRD_PARTY_LICENSES.md) - static markup, no
-  // data inside, so the innerHTML here is safe by construction
-  const EYE_ON =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
-  const EYE_OFF =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>'
-  // Lucide again (ISC): the kills / deaths marks of the card, static markup
-  const SVG_O =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   const ICO_KILLS = SVG_O + '<circle cx="12" cy="12" r="9"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></svg>'
   const ICO_SKULL =
     SVG_O +
     '<path d="m12.5 17-.5-1-.5 1h1z"/><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg>'
-  const svgSpan = (markup, cls) => {
-    const i = el('span', cls)
-    i.innerHTML = markup
-    return i
-  }
   const lrows = []
   const sideHeads = {} // side -> the count span of its group header
   let masterEye = null
-  function setEye(b, on, title) {
-    b.innerHTML = on ? EYE_ON : EYE_OFF // static markup, no data inside
-    b.title = title
-    b.setAttribute('aria-label', title)
-    b.setAttribute('aria-pressed', on ? 'true' : 'false')
-  }
   // one count of the K/D line: [mark] number; iconKey swaps the drawn mark
   // for the icon set's silhouette (the deaths skull is the game's own)
   function kdCell(markup, cls, title, iconKey) {
@@ -869,6 +831,21 @@ export default function (component) {
     for (const k in sideHeads) delete sideHeads[k]
     dens = ''
     const head = el('div', 'rr-lh')
+    // collapse button on the left, label on the right
+    const colL = el('button', 'rr-eye rr-col', '\u2013')
+    colL.type = 'button'
+    colL.title = lab.players_hide || 'hide'
+    colL.setAttribute('aria-label', colL.title)
+    colL.addEventListener('click', () => {
+      S.panel = false
+      applyPanel()
+      togglePanelButton(colL, false, true)
+      togglePanelButton(ptab, false, true)
+      layout()
+      draw()
+    })
+    colL.classList.add('rr-col-left')
+    head.appendChild(colL)
     head.appendChild(el('span', 'rr-lt', lab.players || 'players'))
     masterEye = el('button', 'rr-eye')
     masterEye.type = 'button'
@@ -882,18 +859,6 @@ export default function (component) {
       draw()
     })
     head.appendChild(masterEye)
-    // the panel's own collapse button (the transport toggle brings it back)
-    const colL = el('button', 'rr-eye rr-col', '\u2013')
-    colL.type = 'button'
-    colL.title = lab.players_hide || 'hide'
-    colL.setAttribute('aria-label', colL.title)
-    colL.addEventListener('click', () => {
-      S.panel = false
-      applyPanel()
-      layout()
-      draw()
-    })
-    head.appendChild(colL)
     left.appendChild(head)
     let lastSide = null,
       grp = null
@@ -918,7 +883,6 @@ export default function (component) {
       //         K/D | grenades+kit bomb
       //         money speed | flashed / defusing
       //   cmp : the third line is gone, the money sits after the K/D
-      //   mini: the name line only
       const row = el('div', 'rr-prow ' + sideCls(p.side))
       const eye = el('button', 'rr-eye')
       eye.type = 'button'
@@ -1034,26 +998,16 @@ export default function (component) {
   // header per team. The stacked layout has no height limit: always "full".
   let dens = ''
   function pickDensity() {
-    if (box.classList.contains('narrow')) return 'full'
-    const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
-    const groups = Math.max(1, Object.keys(sideHeads).length)
-    const per = (H - (2.0 + 1.5 * groups + 0.35) * rem) / Math.max(1, P.length)
-    if (per >= 3.48 * rem) return 'full'
-    if (per >= 2.53 * rem) return 'cmp'
-    return 'mini'
+    return 'cmp'
   }
   function applyDensity(tier) {
     if (tier === dens) return
     dens = tier
     left.dataset.dens = tier
-    // the money lives on the third line; without that line it moves up behind the K/D.
-    // The one-line card (a short map, ten players) keeps the K/D: it moves up into
-    // the first line, before the weapon (the second line, with it, is hidden).
+    // compact mode: money on the second line after K/D
     for (const lr of lrows) {
-      if (tier === 'full') lr.l3l.insertBefore(lr.mc, lr.l3l.firstChild)
-      else lr.l2l.appendChild(lr.mc)
-      if (tier === 'mini') lr.l1r.insertBefore(lr.kd, lr.l1r.firstChild)
-      else lr.l2l.insertBefore(lr.kd, lr.l2l.firstChild)
+      lr.l2l.appendChild(lr.mc)
+      lr.l2l.insertBefore(lr.kd, lr.l2l.firstChild)
     }
   }
   function applyHidden() {
@@ -1285,13 +1239,24 @@ export default function (component) {
     dpBtn.setAttribute('aria-label', dpBtn.title)
   }
 
-  // ---------- key lanes: what each duelist held, on the chart's time axis -------------------------------
-  // One lane per key under the speed chart, so a counter-strafe (A let go, D
-  // tapped) or a spray reads against the speed line and the first shot.
-  // Groups: movement, body, mouse; WASD and Fire always shown (the two
-  // columns keep the same lanes, so they line up side by side).
-  const KEY_GROUP = { FORWARD: 0, LEFT: 0, BACK: 0, RIGHT: 0, WALK: 1, DUCK: 1, JUMP: 1, RIGHTCLICK: 2, FIRE: 2, RELOAD: 2 }
-  const KEY_ALWAYS = { FORWARD: 1, LEFT: 1, BACK: 1, RIGHT: 1, FIRE: 1 }
+  function togglePanelButton(colEl, panelState, isLeft) {
+    if (!colEl) return
+    if (colEl.classList.contains('rr-tab')) {
+      // edge tab button: show when panel is hidden, hide when panel is visible
+      colEl.style.display = panelState ? 'none' : ''
+    } else if (colEl.classList.contains('rr-col-left') || colEl.classList.contains('rr-col-right')) {
+      // header collapse button: show when panel is visible, hide when panel is hidden
+      if (panelState) {
+        colEl.textContent = '\u2013' // minus sign
+        colEl.title = isLeft ? lab.players_hide || 'hide' : lab.duels_hide || 'hide'
+        colEl.setAttribute('aria-label', colEl.title)
+        colEl.style.display = ''
+      } else {
+        colEl.style.display = 'none'
+      }
+    }
+  }
+
   const LANE_H = 11,
     LANE_GAP = 5,
     LANE_TOP = 10
@@ -1331,7 +1296,6 @@ export default function (component) {
     const j = sampleIdx(tick) - tel.i0
     return j >= 0 && j < arr.length ? arr[j] : null
   }
-  const fmt1 = (v) => (v == null ? '\u2014' : String(v))
   function buildDuelPanel() {
     duelWrap.replaceChildren()
     dp = null
@@ -1482,7 +1446,6 @@ export default function (component) {
       c.cx.setTransform(k, 0, 0, k, 0, 0)
     }
   }
-  const ERR_MAX = 30
   function drawDuelPanel() {
     if (!dp) return
     const z = duelAt(dp.sel)
@@ -1633,8 +1596,6 @@ export default function (component) {
     cx.textBaseline = 'alphabetic'
   }
 
-  // ---------- radar geometry + zoom / pan --------------------------------------------------------------------
-  const DPR = () => Math.max(1, window.devicePixelRatio || 1)
   const ctx = cvs.getContext('2d')
   const imgs = []
   const twoPanels = !!(d.radar && d.radar.lo)
@@ -1721,19 +1682,20 @@ export default function (component) {
     lastW = 0,
     lastBW = 0,
     lastVH = 0,
+    lastWH = 0,
     lastAbove = -1,
     lastUnder = -1
-  // below this width of the whole player everything but the panels gets smaller
-  // (fonts, the controls, the timeline, the round chips) and the panels narrower:
-  // they stay beside the map; only a phone-sized player stacks them under it
-  const CMP_W = 1100
-  const NARROW_W = 600
 
   // how far the player starts from the top of the page (not of the viewport: a
   // scrolled page must not give a taller map)
   function aboveOf() {
     const top = box.getBoundingClientRect().top + (window.scrollY || 0)
     return Math.max(0, Math.min(400, top))
+  }
+
+  function containerHeight() {
+    const rect = root.getBoundingClientRect()
+    return Math.max(600, rect.height)
   }
 
   function layout() {
@@ -1745,25 +1707,23 @@ export default function (component) {
     box.classList.toggle('narrow', bw > 0 && bw < NARROW_W)
     box.classList.toggle('cmp', bw > 0 && bw < CMP_W)
     const r = wrap.getBoundingClientRect()
-    W = Math.max(240, r.width)
+    W = Math.max(240, wrap.clientWidth || r.width)
     lastW = W
-    // the map as high as the screen allows: what is left of the viewport after
-    // the page header above the player and the rest of the player (controls,
-    // timeline, rounds) under the map - play / round / duel stay on screen
-    // without scrolling; never under 360 and never over 900
-    const vh = window.innerHeight || 900
+    // the map fills the wrap: the flex column leaves it everything the
+    // controls and the rounds row do not take. On a phone the panels stack
+    // under the map inside the same (scrolling) frame, so the map keeps a
+    // content height there instead of filling the wrap.
+    const vh = containerHeight()
     lastVH = vh
     const narrow = box.classList.contains('narrow')
     const under = ctl.offsetHeight + tl.offsetHeight + roundsEl.offsetHeight || 200
     const above = aboveOf()
     lastAbove = above
     lastUnder = under
-    const cap = Math.max(360, Math.min(900, vh - under - above - 40))
-    const cmp = box.classList.contains('cmp')
-    H = Math.max(300, Math.min(cap, Math.round(W * (narrow ? 0.85 : cmp ? 0.75 : 0.62))))
-    // full screen: everything the controls leave
     clearClock()
-    if (isFull()) H = Math.max(300, vh - ctl.offsetHeight - tl.offsetHeight - roundsEl.offsetHeight - 24)
+    const wrapH = wrap.clientHeight || r.height
+    lastWH = wrapH
+    H = narrow ? Math.max(300, Math.min(Math.round(W * 0.85), wrapH)) : Math.max(300, Math.round(wrapH))
     applyDensity(pickDensity())
     const k = DPR()
     cvs.width = Math.round(W * k)
@@ -1953,15 +1913,6 @@ export default function (component) {
       lvl: p.lvl ? (p.lvl[i0] ? 1 : 0) : 0,
     }
   }
-  function weaponAt(p, tick) {
-    if (!p.w || !p.w.length) return ''
-    let w = p.w[0][1]
-    for (const ch of p.w) {
-      if (ch[0] <= tick) w = ch[1]
-      else break
-    }
-    return w || ''
-  }
   // horizontal speed (u/s) from the positions around the playhead: a delta
   // over +-2 samples (~0.2 s) smooths the one-unit rounding of the positions,
   // and the shown value snaps to 5 u/s - the number holds still instead of
@@ -1999,7 +1950,6 @@ export default function (component) {
     })
     return iconImgs[key]
   }
-  const ICON_PAD = 4
   function tintedIcon(key, color, h) {
     if (!IC[key] || !color) return null
     const k = DPR()
@@ -2116,33 +2066,16 @@ export default function (component) {
     ctx.fillText(text, x, y)
   }
 
-  // a rounded rect path (the name plate of a player on the map)
-  function roundRect(c, x, y, w, h, r) {
-    c.beginPath()
-    c.moveTo(x + r, y)
-    c.arcTo(x + w, y, x + w, y + h, r)
-    c.arcTo(x + w, y + h, x, y + h, r)
-    c.arcTo(x, y + h, x, y, r)
-    c.arcTo(x, y, x + w, y, r)
-    c.closePath()
-  }
-
   // ---------- grenades: the flights, then what they did where they landed --------
   // Every grenade is in the colour of its thrower's side (as his tracers), with the
   // kill-feed icon of the kind on it: a smoke or a fire shows its icon in the
   // middle of the area for as long as it lasts, a flying grenade is its icon.
   const ND = d.nades || { fly: [], fx: [] }
   const nadeCol = (pi) => sideCol(sideOf(pi))
-  // the icon of a kind; the fire of a CT is an incendiary
-  const NADE_IC = { flash: 'flashbang', smoke: 'smokegrenade', he: 'hegrenade', molotov: 'molotov', decoy: 'decoy' }
   const nadeIcon = (kind, pi) => {
     if (kind === 'fire' || kind === 'molotov') return sideOf(pi) === 'CT' && IC.incgrenade ? 'incgrenade' : 'molotov'
     return NADE_IC[kind]
   }
-  // world units: the smoke cloud, the area a fire covers (it spreads unevenly: a
-  // disc is the usual picture), how far an HE reaches and a flash's pop
-  const NADE_R = { smoke: 144, fire: 120, he: 220, flash: 90, decoy: 28 }
-  const NADE_TRAIL_S = 0.8 // the line behind a flying grenade
   // a grenade of a hidden player (the eye) is hidden with him
   const nadeShown = (pi) => pi < 0 || visible(P[pi])
   const pxLen = (lvl, x, y, r) => Math.abs(toPx(lvl, x + r, y)[0] - toPx(lvl, x, y)[0])
@@ -2150,8 +2083,6 @@ export default function (component) {
     ctx.beginPath()
     ctx.arc(q[0], q[1], Math.max(1, r), 0, 2 * Math.PI)
   }
-  // the icon on the map: big enough to read, never wider than the area it marks
-  const nadeIconH = (R) => Math.round(Math.max(16, Math.min(26, 1.1 * R)))
   function nadeMark(kind, pi, q, h, col) {
     // the icon, or a dot when the icon set is missing
     if (drawIcon(nadeIcon(kind, pi), q[0], q[1], col, h)) return
@@ -2491,7 +2422,6 @@ export default function (component) {
   }
   // the markers of the current frame, for the hover (hoverAt)
   let marks = []
-  const PLATE_H = 17
   // a name plate is at most PLATE_W wide: a longer name (in the plate's font,
   // set by the caller) is cut with an ellipsis; per name, measured once
   const PLATE_W = 130,
@@ -2573,13 +2503,6 @@ export default function (component) {
 
   // ---------- legend + howto ------------------------------------------------------------------------------------------------
   const leg = el('div', 'rr-legend')
-  const mark = (cls, col, text) => {
-    const s = el('span')
-    const i = el('i', cls)
-    i.style.background = col
-    s.append(i, ' ' + text)
-    return s
-  }
   // a grenade in the legend: its icon (the colour is the thrower's side)
   const nadeLeg = (k) => {
     const s = el('span')
@@ -2664,8 +2587,6 @@ export default function (component) {
   // defuses, his time left under it (the kit icon when he has one: 5 s, else 10 s;
   // red when it ends after the explosion); then how the round ended.
   const RT = typeof d.rt === 'number' && d.rt > 0 ? d.rt : null
-  const C4_S = 40 // mp_c4timer: the same in every official mode
-  const PLANT_S = 3.2 // arming the bomb, when the demo does not show it ended
   const bev = (kind) => (d.bomb || []).filter((b) => b[1] === kind)
   const plantT = bev('plant').length ? bev('plant')[0][0] : null
   const planter = plantT != null ? bev('plant')[0][2] : -1
@@ -2695,7 +2616,6 @@ export default function (component) {
   hudDef.append(hudDefIco, hudDefTxt, hudDefT, hudDefBar)
   hud.append(hudMain, hudBar, hudDef)
   wrap.appendChild(hud)
-  const secTxt = (x) => (x < 10 ? Math.max(0, x).toFixed(1) : fmtT(x))
   let hudIcoKey = null,
     hudDefIcoKey = null
   const setIco = (slot, key, cur, color) => {
@@ -2906,6 +2826,10 @@ export default function (component) {
 
   // ---------- init ------------------------------------------------------------------------------------------------------------------------
   applyPanel()
+  togglePanelButton(left.querySelector('.rr-col-left'), S.panel, true)
+  togglePanelButton(right.querySelector('.rr-col-right'), S.dpanel, false)
+  togglePanelButton(ptab, S.panel, true)
+  togglePanelButton(dtab, S.dpanel, false)
   buildRounds()
   layout()
   buildLeft()
@@ -2915,13 +2839,15 @@ export default function (component) {
   if (isFull()) onFull()
   const slide = requestAnimationFrame(() => requestAnimationFrame(() => left.classList.add('slide')))
   disposers.push(() => cancelAnimationFrame(slide))
-  // re-layout only on a real width change: the canvas height itself depends
-  // on W, and reacting to our own height edits would loop the observer
+  // re-layout only on a real size change of the player or the map frame: the
+  // canvas height is the wrap's own, and setting it does not resize the wrap,
+  // so reacting to our own edits cannot loop the observer
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {
       const bw = box.getBoundingClientRect().width,
-        w = wrap.getBoundingClientRect().width
-      if (Math.abs(bw - lastBW) < 1 && Math.abs(w - lastW) < 1) return
+        cw = wrap.clientWidth,
+        ch = wrap.clientHeight
+      if (Math.abs(bw - lastBW) < 1 && Math.abs(cw - lastW) < 1 && Math.abs(ch - lastWH) < 1) return
       layout()
       draw()
     })
@@ -2971,5 +2897,6 @@ export default function (component) {
     window.removeEventListener('resize', onWinResize)
     if (rzRaf != null) cancelAnimationFrame(rzRaf)
   })
+  disposers.push(() => box.remove())
   return cleanup
 }
