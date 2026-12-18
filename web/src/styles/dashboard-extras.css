@@ -27,7 +27,7 @@
 }
 .dashboard-section-head h2 {
   margin: var(--space-xs) 0;
-  font-size: 1.0625rem;
+  font-size: var(--font-size-lg);
   font-weight: 750;
   letter-spacing: -0.025em;
 }
@@ -91,7 +91,7 @@
 }
 .score-ring strong {
   position: relative;
-  font-size: 1.1875rem;
+  font-size: var(--font-size-xl);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -273,7 +273,7 @@
 .focus-copy p {
   margin: var(--space-6) 0;
   color: var(--text-primary);
-  font-size: 1.0625rem;
+  font-size: var(--font-size-lg);
   line-height: 1.4;
 }
 .focus-copy small {
@@ -331,7 +331,7 @@
 }
 .insight-index {
   color: var(--accent);
-  font-size: 1.0625rem;
+  font-size: var(--font-size-lg);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -343,7 +343,7 @@
 }
 .insight-card p {
   margin: var(--space-10) 0 auto;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   line-height: 1.55;
 }
 .insight-footer {
@@ -376,7 +376,7 @@
     width: 1.75rem;
   }
   .focus-copy p {
-    font-size: 0.9375rem;
+    font-size: var(--font-size-md);
   }
   .focus-cta {
     grid-column: 2;

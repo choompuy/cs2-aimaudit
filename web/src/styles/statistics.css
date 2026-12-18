@@ -28,7 +28,7 @@
   flex-wrap: wrap;
 }
 .stat-tile-reading > strong {
-  font-size: 1.875rem;
+  font-size: var(--font-size-2xl);
   line-height: 1.05;
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -105,7 +105,7 @@
     padding: 0.8125rem;
   }
   .stat-tile-reading > strong {
-    font-size: 1.625rem;
+    font-size: var(--font-size-2xl);
   }
 }
 
@@ -157,13 +157,13 @@
   font-weight: 650;
 }
 .score-breakdown-head > strong {
-  font-size: 1.5625rem;
+  font-size: var(--font-size-2xl);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .score-breakdown-head > strong small {
   color: var(--text-muted);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
   font-weight: 500;
 }
 .score-breakdown-rows {
@@ -187,7 +187,7 @@
 .score-breakdown-label small,
 .score-breakdown-meta {
   color: var(--text-muted);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 .score-breakdown-track {
@@ -244,12 +244,12 @@
   font-size: var(--font-size-xs);
 }
 .rating-distribution header > strong {
-  font-size: 1.375rem;
+  font-size: var(--font-size-xl);
   white-space: nowrap;
 }
 .rating-distribution header > strong small {
   color: var(--text-muted);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
   font-weight: 500;
 }
 .rating-distribution-grid {
@@ -276,13 +276,13 @@
   white-space: nowrap;
 }
 .rating-distribution-item strong {
-  font-size: 1.1875rem;
+  font-size: var(--font-size-xl);
   font-variant-numeric: tabular-nums;
 }
 .rating-distribution-item small {
   grid-column: 1 / -1;
   color: var(--text-muted);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
 }
 .rating-distribution-item.rating-excellent strong {
   color: var(--gold);
@@ -305,14 +305,14 @@
 .map-card-sample {
   margin-top: -0.5rem;
   color: var(--text-muted);
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
 }
 .map-card-main .rating-badge {
   align-items: center;
   gap: var(--space-7);
 }
 .map-card-main .rating-badge > strong {
-  font-size: 1.875rem;
+  font-size: var(--font-size-2xl);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1;

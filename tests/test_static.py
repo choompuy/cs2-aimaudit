@@ -262,3 +262,16 @@ def test_css_sizes_come_from_rem_and_tokens():
             if re.match(r"\s*@(media|container)", line) and "px" in line:
                 found.append(f"{path.name}:{number}: {line.strip()}")
     assert not found, "use rem / tokens instead of px:\n" + "\n".join(found)
+
+
+def test_css_font_sizes_use_the_type_scale():
+    allowed = re.compile(r"^(inherit|var\(--(font-size-(xs|md|lg|xl|2xl)|label|rr-sm|rr-md)\)|clamp\(var\(--font-size-\w+\), [\d.]+vw, var\(--font-size-\w+\)\))$")
+    found = []
+    for path in sorted((WEB / "src").rglob("*.css")):
+        if path.name == "tokens.css":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            declaration = re.match(r"\s*font-size:\s*(.+);", line)
+            if declaration and not allowed.match(declaration[1]):
+                found.append(f"{path.name}:{number}: {line.strip()}")
+    assert not found, "font sizes come from --font-size-xs/md/lg/xl/2xl:\n" + "\n".join(found)

@@ -106,7 +106,7 @@
   color: var(--text-secondary);
 }
 .rr-dpt {
-  font-size: 0.9375rem;
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   color: var(--rr-ink);
 }
@@ -133,7 +133,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  font-size: 0.9375rem;
+  font-size: var(--font-size-md);
 }
 .rr-dnm b {
   overflow: hidden;
@@ -163,7 +163,7 @@
 .rr-dv {
   min-width: 4.2rem;
   font-variant-numeric: tabular-nums;
-  font-size: 1.125rem;
+  font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }

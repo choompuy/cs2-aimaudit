@@ -148,7 +148,7 @@
   .nav-link {
     flex: 0 0 auto;
     min-height: 2.125rem;
-    font-size: 0.78125rem;
+    font-size: var(--font-size-xs);
   }
   .nav-link.active::before {
     display: none;
@@ -176,14 +176,14 @@
     margin-left: auto;
   }
   .page-header h1 {
-    font-size: 1.4375rem;
+    font-size: var(--font-size-xl);
   }
   .metric-card {
     min-height: 5.875rem;
     padding: 0.8125rem;
   }
   .metric-card strong {
-    font-size: 1.5rem;
+    font-size: var(--font-size-xl);
   }
   .trend-grid,
   .insight-grid,
@@ -209,7 +209,7 @@
   }
   .match-result,
   .match-score {
-    font-size: 1.625rem;
+    font-size: var(--font-size-2xl);
   }
   .metric-dialog-backdrop {
     display: block;

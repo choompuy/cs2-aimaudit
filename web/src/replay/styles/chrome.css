@@ -40,8 +40,8 @@
   width: 100%;
   height: 100%;
   min-height: 37.5rem;
-  --rr-sm: 0.75rem;
-  --rr-md: 0.8125rem;
+  --rr-sm: var(--font-size-xs);
+  --rr-md: var(--font-size-xs);
   /* softer than the app's own: many small bright things on one dark screen */
   --rr-ink: color-mix(in srgb, var(--text-primary) 92%, var(--bg-app));
   --rr-pos: color-mix(in srgb, var(--positive) 88%, var(--text-secondary));

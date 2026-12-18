@@ -370,7 +370,7 @@
 .rr-php {
   width: 2.2rem;
   height: 1.2rem;
-  font-size: 1.125rem;
+  font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   line-height: 1;
   font-variant-numeric: tabular-nums;

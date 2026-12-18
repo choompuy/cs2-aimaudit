@@ -120,9 +120,8 @@ md = "none"
 [semantic.font]
 family-ui = "Inter"
 family-stack = "Inter, system-ui, sans-serif"
-size-2xs = "0.6875rem"
+# the type scale: 12 / 14 / 16 / 20 / 28 px at the default 16px root
 size-xs = "0.75rem"
-size-sm = "0.8125rem"
 size-md = "0.875rem"
 size-lg = "1rem"
 size-xl = "1.25rem"

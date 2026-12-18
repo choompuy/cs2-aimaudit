@@ -168,6 +168,6 @@
 }
 .rr-rg {
   font-style: normal;
-  font-size: 0.8rem;
+  font-size: var(--font-size-xs);
   line-height: 1;
 }

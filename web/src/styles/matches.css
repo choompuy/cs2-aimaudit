@@ -76,7 +76,7 @@
 }
 .match-back a {
   color: var(--text-secondary);
-  font-size: 0.78125rem;
+  font-size: var(--font-size-xs);
   text-decoration: none;
 }
 .match-back a:hover {
@@ -135,7 +135,7 @@
 }
 .match-result {
   color: var(--result);
-  font-size: 2.25rem;
+  font-size: var(--font-size-2xl);
   font-weight: 850;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -145,7 +145,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-xs);
-  font-size: 2.25rem;
+  font-size: var(--font-size-2xl);
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -160,14 +160,14 @@
 }
 .match-hero h1 {
   margin-top: var(--space-14);
-  font-size: 1.375rem;
+  font-size: var(--font-size-xl);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
 .match-hero p {
   margin-top: var(--space-xs);
   color: var(--text-secondary);
-  font-size: 0.78125rem;
+  font-size: var(--font-size-xs);
 }
 .match-podium {
   display: grid;
@@ -214,7 +214,7 @@
 }
 .podium-name strong {
   overflow: hidden;
-  font-size: 0.84375rem;
+  font-size: var(--font-size-md);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,7 +255,7 @@
   padding: 0.8125rem var(--space-14);
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: 600;
   text-decoration: none;
   text-transform: capitalize;
@@ -295,13 +295,13 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-md);
-  font-size: 0.9375rem;
+  font-size: var(--font-size-md);
   font-weight: 700;
 }
 .team-head h3 strong {
   min-width: 2.125rem;
   color: var(--negative);
-  font-size: 1.625rem;
+  font-size: var(--font-size-2xl);
   font-weight: 850;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -335,7 +335,7 @@
   align-items: center;
   gap: var(--space-sm);
   color: var(--text-secondary);
-  font-size: 0.78125rem;
+  font-size: var(--font-size-xs);
   cursor: pointer;
 }
 .map-toggle input {
@@ -465,7 +465,7 @@
 }
 .settings-form input {
   width: 100%;
-  font-size: 0.84375rem;
+  font-size: var(--font-size-md);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -497,7 +497,7 @@
 .setting-value strong {
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: 0.9375rem;
+  font-size: var(--font-size-md);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -514,6 +514,6 @@
 }
 .settings-note {
   color: var(--text-secondary);
-  font-size: 0.78125rem;
+  font-size: var(--font-size-xs);
   line-height: 1.6;
 }

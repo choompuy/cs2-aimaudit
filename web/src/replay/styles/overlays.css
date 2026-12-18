@@ -193,8 +193,8 @@
    The panels keep their cards and stay beside the map, only narrower; everything
    else gets smaller: the fonts, the controls, the timeline and the round chips. */
 .rr.cmp {
-  --rr-sm: 0.6875rem;
-  --rr-md: 0.75rem;
+  --rr-sm: var(--font-size-xs);
+  --rr-md: var(--font-size-xs);
 }
 .rr.cmp:not(.narrow) .rr-left {
   width: clamp(15rem, 32%, 18.75rem);
@@ -239,7 +239,7 @@
 }
 .rr.cmp .rr-time b {
   min-width: 2.1rem;
-  font-size: 1.05rem;
+  font-size: var(--font-size-lg);
 }
 .rr.cmp .rr-bm {
   height: 1rem;
@@ -283,6 +283,6 @@
   height: 0.7rem;
 }
 .rr.cmp .rr-hud-m .rr-hud-t {
-  font-size: 1.05rem;
+  font-size: var(--font-size-lg);
   line-height: 1.2rem;
 }
