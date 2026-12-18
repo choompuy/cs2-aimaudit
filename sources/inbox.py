@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 
 import store
 import sources.steam_gc as steam_gc
@@ -54,8 +54,7 @@ def _library_folders(vdf_path: str) -> list[str]:
             text = fh.read()
     except OSError:
         return []
-    libs = [m.replace("\\\\", "\\") for m in re.findall(r'"path"\s+"([^"]+)"', text)]
-    return libs
+    return [m.replace("\\\\", "\\") for m in re.findall(r'"path"\s+"([^"]+)"', text)]
 
 
 def cs2_replays_dirs(override: str = "") -> list[str]:

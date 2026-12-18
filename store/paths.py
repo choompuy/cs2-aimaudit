@@ -21,7 +21,7 @@ import os
 import re
 import sys
 import tempfile
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 import contextlib
 
 __all__ = [

@@ -90,9 +90,7 @@ def _round_side_keep(demo: Demo, f: Filters | None):
             return False
         if f.rounds_set and rd not in f.rounds_set:
             return False
-        if f.side is not None and demo.side_at(rd, sid) != f.side:
-            return False
-        return True
+        return not (f.side is not None and demo.side_at(rd, sid) != f.side)
 
     return keep
 

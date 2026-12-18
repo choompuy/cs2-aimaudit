@@ -82,10 +82,7 @@ def _alive_blinds(demo, bl: pd.DataFrame) -> pd.DataFrame:
 
     def alive(row) -> bool:
         lo = ws.get(int(row.round), (None, None))[0]
-        for t in died.get(row.victim, ()):
-            if (lo is None or t >= lo) and t < row.tick:
-                return False
-        return True
+        return all(not ((lo is None or t >= lo) and t < row.tick) for t in died.get(row.victim, ()))
 
     return bl[[alive(r) for r in bl.itertuples(index=False)]]
 

@@ -137,7 +137,7 @@ def impact_stats(
         _impact_multikills(de, res, keep)
         _impact_trades(demo, de, res, keep, trade_s)
         _impact_assists(de, res, keep, names)
-        for sid, s in res.items():
+        for s in res.values():
             if s["open_attempts"]:
                 s["open_rate"] = round(s["open_wins"] / s["open_attempts"] * 100, 1)
             if s["deaths"]:

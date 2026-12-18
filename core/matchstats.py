@@ -42,7 +42,7 @@ than the opponent, and needs half of the duel's shots ambiguous (core.duels)."""
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 
 import numpy as np
 import pandas as pd

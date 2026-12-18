@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 
 import store
 import sources.steam_gc as steam_gc
@@ -132,7 +132,7 @@ def default_runner(cmd: list[str], timeout: float):
     """subprocess.run with no console window popping up on Windows."""
     flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
     return subprocess.run(
-        cmd, capture_output=True, text=True, timeout=timeout, creationflags=flags
+        cmd, capture_output=True, text=True, timeout=timeout, creationflags=flags, check=False
     )
 
 

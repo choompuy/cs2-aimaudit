@@ -17,7 +17,7 @@ direction is better - the st.metric deltas and the insight wording read it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone, UTC
+from datetime import date, datetime, UTC
 
 import numpy as np
 import pandas as pd
@@ -255,7 +255,7 @@ def _duel_frame(rows: list[tuple]) -> pd.DataFrame:
     than one per match glued together."""
     if not rows:
         return pd.DataFrame()
-    demo_ids, maps, whens, duels = zip(*rows)
+    demo_ids, maps, whens, duels = zip(*rows, strict=True)
     cols = {"demo_id": demo_ids, "map": maps, "played_at": whens}
     for k in _DUEL_KEYS:
         cols[k] = [d.get(k) for d in duels]
@@ -749,7 +749,7 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
     roll = src["value"].rolling(w, min_periods=1).mean()
     lo = src["value"].rolling(w, min_periods=1).min()
     hi = src["value"].rolling(w, min_periods=1).max()
-    out = pd.DataFrame(
+    return pd.DataFrame(
         {
             "i": range(1, len(src) + 1),
             "value": src["value"],
@@ -763,7 +763,6 @@ def trend(view: View, metric: str, window: int = 5) -> pd.DataFrame:
             "demo_id": src["demo_id"],
         }
     )
-    return out
 
 
 # ------------------------------------------------------------- breakdowns

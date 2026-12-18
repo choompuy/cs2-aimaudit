@@ -70,10 +70,8 @@ def read_parsed(path: str, code_ver: str):
         log_note("cache", f"dropped unreadable parsed cache: {type(e).__name__}")
         _unlink_freed(f)
         return None
-    try:
+    with contextlib.suppress(OSError):
         os.utime(f)  # most recently used survives the pruning
-    except OSError:
-        pass
     return obj
 
 
