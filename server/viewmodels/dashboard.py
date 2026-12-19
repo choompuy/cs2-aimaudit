@@ -24,27 +24,35 @@ _bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=600)
 _frames_cache: TTLCache = TTLCache(maxsize=4, ttl=600)
 
 
-def _clean(value: Any) -> Any:
-    """Convert pandas/numpy values into strict JSON values (NaN/Inf -> null)."""
-    if value is None or value is pd.NA:
-        return None
+_NOT_A_CONTAINER = object()
+
+
+def _clean_container(value: Any) -> Any:
     if isinstance(value, dict):
         return {str(k): _clean(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_clean(v) for v in value]
+    if isinstance(value, (list, tuple, set, pd.Series)):
+        return [_clean(v) for v in (value.tolist() if isinstance(value, pd.Series) else value)]
     if isinstance(value, np.ndarray):
         return [_clean(v) for v in value.tolist()]
     if isinstance(value, pd.DataFrame):
         return [_clean(row) for row in value.to_dict(orient="records")]
-    if isinstance(value, pd.Series):
-        return [_clean(v) for v in value.tolist()]
-    if isinstance(value, (pd.Timestamp,)):
+    return _NOT_A_CONTAINER
+
+
+def _clean(value: Any) -> Any:
+    """Convert pandas/numpy values into strict JSON values (NaN/Inf -> null)."""
+    if value is None or value is pd.NA:
+        return None
+    clean = _clean_container(value)
+    if clean is not _NOT_A_CONTAINER:
+        return clean
+    if isinstance(value, pd.Timestamp):
         return value.isoformat() if not pd.isna(value) else None
     if isinstance(value, np.generic):
         value = value.item()
     if isinstance(value, float) and not np.isfinite(value):
         return None
-    if isinstance(value, (date,)):
+    if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, (str, int, float, bool)):
         return value

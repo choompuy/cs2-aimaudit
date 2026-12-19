@@ -14,35 +14,42 @@ def _metric_decimals(metric: dict) -> int:
     return int(match.group(1)) if match else 0
 
 
+def _side_label(value, translate) -> str:
+    return translate("side_ct") if value == "CT" else translate("side_t") if value == "T" else str(value)
+
+
+def _metric_value_text(value, metric: dict) -> str:
+    return metric["fmt"].format(float(value)) + metric["unit"] if value is not None else "—"
+
+
+# key -> how the value reads in a sentence; `m` is the row's metric spec (or None)
+_PLAIN_FORMATS = {
+    "map": lambda v, t, m: map_display(v) or str(v),
+    "band": lambda v, t, m: t(f"flt_dist_{v}"),
+    "weapon": lambda v, t, m: weapon_name(v),
+    "side": lambda v, t, m: _side_label(v, t),
+    "dir": lambda v, t, m: t(f"dc_{v}"),
+    "kd": lambda v, t, m: fmt_ratio(v),
+    "rate": lambda v, t, m: fmt_pct(v, 1),
+    "n": lambda v, t, m: fmt_int(v),
+    "n_prev": lambda v, t, m: fmt_int(v),
+}
+# only meaningful next to a known metric
+_METRIC_FORMATS = {
+    "metric": lambda v, t, m: t(m["label"]),
+    "cur": lambda v, t, m: _metric_value_text(v, m),
+    "prev": lambda v, t, m: _metric_value_text(v, m),
+    "delta": lambda v, t, m: fmt_signed(v, _metric_decimals(m), m["unit"]),
+}
+
+
 def _format_kwargs(translate, values: dict) -> dict:
     metric_id = values.get("metric")
     metric = aggregate.METRICS.get(metric_id) if metric_id else None
     out = {}
     for key, value in values.items():
-        if key == "metric" and metric:
-            out[key] = translate(metric["label"])
-        elif key == "map":
-            out[key] = map_display(value) or str(value)
-        elif key == "band":
-            out[key] = translate(f"flt_dist_{value}")
-        elif key == "weapon":
-            out[key] = weapon_name(value)
-        elif key == "side":
-            out[key] = translate("side_ct") if value == "CT" else translate("side_t") if value == "T" else str(value)
-        elif key == "dir":
-            out[key] = translate(f"dc_{value}")
-        elif key == "kd":
-            out[key] = fmt_ratio(value)
-        elif key in {"cur", "prev"} and metric:
-            out[key] = metric["fmt"].format(float(value)) + metric["unit"] if value is not None else "—"
-        elif key == "delta" and metric:
-            out[key] = fmt_signed(value, _metric_decimals(metric), metric["unit"])
-        elif key == "rate":
-            out[key] = fmt_pct(value, 1)
-        elif key in {"n", "n_prev"}:
-            out[key] = fmt_int(value)
-        else:
-            out[key] = value
+        fmt = (_METRIC_FORMATS.get(key) if metric else None) or _PLAIN_FORMATS.get(key)
+        out[key] = fmt(value, translate, metric) if fmt else value
     return out
 
 

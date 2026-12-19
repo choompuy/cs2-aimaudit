@@ -244,75 +244,70 @@ def _metric_tone_errs(mid: str, m: dict, kind: str, errs: list[str]) -> None:
                 errs.append(f"{where}: tones[{val!r}] unknown tone {tone!r}")
 
 
-def _validate_metric(mid: str, m: dict, errs: list[str], en: set) -> None:
-    """Rules a single [metric.*] entry must hold (appends to errs)."""
+def _metric_head_errs(mid: str, m: dict, en: set, errs: list[str]) -> str:
+    """Attrs, label / help keys and kind; returns the kind the rest is checked against."""
     where = f"[metric.{mid}]"
-    for attr in m:
-        if attr not in _ATTRS:
-            errs.append(f"{where}: unknown attr {attr!r}")
-
-    def i18n_ok(k):
-        return k in en
-
+    errs += [f"{where}: unknown attr {attr!r}" for attr in m if attr not in _ATTRS]
     label = m.get("label", f"col_{mid}")
-    if not i18n_ok(label):
+    if label not in en:
         errs.append(f"{where}: label key {label!r} missing in en")
-    if m.get("help") and not i18n_ok(m["help"]):
+    if m.get("help") and m["help"] not in en:
         errs.append(f"{where}: help key {m['help']!r} missing in en")
     kind = m.get("kind", "num")
     if kind not in _KINDS:
         errs.append(f"{where}: kind must be one of {_KINDS}")
-        kind = "num"
-    _metric_display_errs(mid, m, kind, errs)
-    _metric_tone_errs(mid, m, kind, errs)
+        return "num"
+    return kind
+
+
+def _metric_flag_errs(mid: str, m: dict, kind: str, errs: list[str]) -> None:
+    """sticky / named / marks / title_by: types and the kinds they belong to."""
+    where = f"[metric.{mid}]"
     if not isinstance(m.get("sticky", False), bool):
         errs.append(f"{where}: sticky must be a boolean")
-    if not isinstance(m.get("named", False), bool):
-        errs.append(f"{where}: named must be a boolean")
-    elif m.get("named") and kind != "icon":
-        errs.append(f"{where}: named is for kind=icon only")
-    if not isinstance(m.get("marks", False), bool):
-        errs.append(f"{where}: marks must be a boolean")
-    elif m.get("marks") and kind != "badge":
-        errs.append(f"{where}: marks is for kind=badge only")
+    for flag, only in (("named", "icon"), ("marks", "badge")):
+        if not isinstance(m.get(flag, False), bool):
+            errs.append(f"{where}: {flag} must be a boolean")
+        elif m.get(flag) and kind != only:
+            errs.append(f"{where}: {flag} is for kind={only} only")
     if kind == "icon":
         # an icon cell needs its text fallback in every table that shows it
-        tb = _norm(m.get("title_by"), "none")
-        if tb is None:
+        if _norm(m.get("title_by"), "none") is None:
             errs.append(f"{where}: kind=icon needs title_by (the tooltip column)")
     elif m.get("title_by") is not None and _norm(m.get("title_by"), "none") is not None:
         errs.append(f"{where}: title_by is ignored for kind={kind}")
 
 
+def _validate_metric(mid: str, m: dict, errs: list[str], en: set) -> None:
+    """Rules a single [metric.*] entry must hold (appends to errs)."""
+    kind = _metric_head_errs(mid, m, en, errs)
+    _metric_display_errs(mid, m, kind, errs)
+    _metric_tone_errs(mid, m, kind, errs)
+    _metric_flag_errs(mid, m, kind, errs)
+
+
+def _duplicates(where: str, what: str, items: list) -> list[str]:
+    return [f"{where}: duplicate {what}"] if len(set(items)) != len(items) else []
+
+
 def _table_colset_errs(where: str, tbl: dict, metrics: dict) -> list[str]:
     """columns/basic/extra/override: membership and no duplicates."""
-    errs: list[str] = []
     cols = tbl.get("columns", [])
-    if not cols:
-        errs.append(f"{where}: no columns")
-    if len(set(cols)) != len(cols):
-        errs.append(f"{where}: duplicate columns")
-    for c in cols:
-        if c not in metrics:
-            errs.append(f"{where}: column {c!r} has no [metric.{c}]")
+    errs: list[str] = [] if cols else [f"{where}: no columns"]
+    errs += _duplicates(where, "columns", cols)
+    errs += [f"{where}: column {c!r} has no [metric.{c}]" for c in cols if c not in metrics]
     basic = tbl.get("basic")
     if basic is not None:
-        if len(set(basic)) != len(basic):
-            errs.append(f"{where}: duplicate basic columns")
-        for c in basic:
-            if c not in cols:
-                errs.append(f"{where}: basic column {c!r} not in columns")
+        errs += _duplicates(where, "basic columns", basic)
+        errs += [f"{where}: basic column {c!r} not in columns" for c in basic if c not in cols]
     extra = tbl.get("extra", [])
-    if len(set(extra)) != len(extra):
-        errs.append(f"{where}: duplicate extra columns")
+    errs += _duplicates(where, "extra columns", extra)
     if set(extra) & set(cols):
         errs.append(f"{where}: extra columns must not be displayed")
     for c, o in tbl.get("override", {}).items():
         if c not in cols:
             errs.append(f"{where}.override: {c!r} not a column of this table")
-        for attr in o:
-            if attr not in _ATTRS:
-                errs.append(f"{where}.override.{c}: unknown attr {attr!r}")
+        errs += [f"{where}.override.{c}: unknown attr {attr!r}" for attr in o if attr not in _ATTRS]
     return errs
 
 

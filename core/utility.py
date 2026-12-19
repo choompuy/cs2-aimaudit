@@ -94,6 +94,92 @@ def _rounds_of(demo, sid: str, keep) -> int:
     return sum(1 for r in rs if keep(int(r), sid))
 
 
+def _enemy_mask(sa: pd.Series, sv: pd.Series) -> pd.Series:
+    return (sa != sv) & sa.isin(["CT", "T"]) & sv.isin(["CT", "T"])
+
+
+def _add(out: dict, sid, key: str, value) -> None:
+    """out[sid][key] += value, for the players the table knows."""
+    if sid in out:
+        out[sid][key] += value
+
+
+def _count_throws(out: dict, demo, keep) -> None:
+    nd = demo.nades
+    if not len(nd):
+        return
+    nd = nd[_keep_mask(nd, "sid", keep)]
+    for (s, k), n in nd.groupby(["sid", "kind"]).size().items():
+        _add(out, s, k, int(n))
+
+
+def _count_flashes(out: dict, demo, keep) -> None:
+    bl = demo.blinds if demo.blinds is not None else pd.DataFrame()
+    if len(bl):
+        bl = bl[(bl["dur"] >= FLASH_MIN_S) & (bl["attacker"] != bl["victim"])]
+        bl = bl[_keep_mask(bl, "attacker", keep)]
+        bl = _alive_blinds(demo, bl)
+    if not len(bl):
+        return
+    sa, sv = _sides(demo, bl, "attacker", "victim")
+    enemy = _enemy_mask(sa, sv)
+    team = (sa == sv) & sa.isin(["CT", "T"])
+    for name, mask, secs in (
+        ("enemies_flashed", enemy, "enemy_blind_s"),
+        ("team_flashed", team, "team_blind_s"),
+    ):
+        g = bl[mask].groupby("attacker")["dur"]
+        for s, n in g.size().items():
+            _add(out, s, name, int(n))
+        for s, v in g.sum().items():
+            _add(out, s, secs, float(v))
+
+
+def _count_flash_assists(out: dict, demo, keep) -> None:
+    ek = _enemy_kill_rows(demo)
+    if not (len(ek) and {"assister_steamid", "assistedflash"} <= set(ek.columns)):
+        return
+    fa = ek[ek["assistedflash"].fillna(False).astype(bool)]
+    fa = fa.assign(round=fa["round_idx"].astype(int) + 1, sid=fa["assister_steamid"].astype(str))
+    fa = fa[_keep_mask(fa, "sid", keep)]
+    for s, n in fa.groupby("sid").size().items():
+        _add(out, s, "flash_assists", int(n))
+
+
+def _count_util_damage(out: dict, demo, keep) -> None:
+    uh = demo.util_hurts if demo.util_hurts is not None else pd.DataFrame()
+    if len(uh):
+        uh = uh[_keep_mask(uh, "attacker", keep)]
+    if not len(uh):
+        return
+    sa, sv = _sides(demo, uh, "attacker", "victim")
+    enemy = _enemy_mask(sa, sv)
+    for (s, k), v in uh[enemy].groupby(["attacker", "kind"])["dmg"].sum().items():
+        _add(out, s, "he_dmg" if k == "he" else "fire_dmg", float(v))
+    for s, v in uh[~enemy & (sa == sv)].groupby("attacker")["dmg"].sum().items():
+        _add(out, s, "team_util_dmg", float(v))
+
+
+def _count_held(out: dict, demo, sids: list[str], keep) -> None:
+    """Utility still carried at death; unknown (NaN) when the demo has no inventories."""
+    held = demo.held
+    if held is None:
+        for s in sids:
+            out[s]["deaths_held"] = out[s]["unused"] = out[s]["unused_value"] = np.nan
+        return
+    if not len(held):
+        return
+    hd = held[_keep_mask(held, "sid", keep)]
+    cnt = hd[[*KINDS, "incendiary"]].sum(axis=1)
+    g = hd.assign(_n=cnt).groupby("sid")
+    for s, row in g.agg(deaths_held=("_n", "size"), unused=("_n", "sum"), unused_value=("value", "sum")).iterrows():
+        if s in out:
+            out[s].update(row.to_dict())
+    for s, vals in hd.groupby("sid")["value"]:
+        if s in out:
+            out[s]["unused_values"] = [float(v) for v in vals]
+
+
 def utility_table(demo: Demo, f: Filters | None = None) -> pd.DataFrame:
     """One row per player (sid + the _COLS counts; NaN = unknown). Empty when the
  demo carries no utility frames (see utility_known)."""
@@ -105,68 +191,11 @@ def utility_table(demo: Demo, f: Filters | None = None) -> pd.DataFrame:
     for s in sids:
         out[s]["rounds"] = _rounds_of(demo, s, keep)
 
-    nd = demo.nades
-    if len(nd):
-        nd = nd[_keep_mask(nd, "sid", keep)]
-        for (s, k), n in nd.groupby(["sid", "kind"]).size().items():
-            if s in out:
-                out[s][k] += int(n)
-
-    bl = demo.blinds if demo.blinds is not None else pd.DataFrame()
-    if len(bl):
-        bl = bl[(bl["dur"] >= FLASH_MIN_S) & (bl["attacker"] != bl["victim"])]
-        bl = bl[_keep_mask(bl, "attacker", keep)]
-        bl = _alive_blinds(demo, bl)
-    if len(bl):
-        sa, sv = _sides(demo, bl, "attacker", "victim")
-        enemy = (sa != sv) & sa.isin(["CT", "T"]) & sv.isin(["CT", "T"])
-        team = (sa == sv) & sa.isin(["CT", "T"])
-        for name, mask in (("enemies_flashed", enemy), ("team_flashed", team)):
-            g = bl[mask].groupby("attacker")["dur"]
-            for s, n in g.size().items():
-                if s in out:
-                    out[s][name] += int(n)
-            col = "enemy_blind_s" if name == "enemies_flashed" else "team_blind_s"
-            for s, v in g.sum().items():
-                if s in out:
-                    out[s][col] += float(v)
-
-    ek = _enemy_kill_rows(demo)
-    if len(ek) and {"assister_steamid", "assistedflash"} <= set(ek.columns):
-        fa = ek[ek["assistedflash"].fillna(False).astype(bool)]
-        fa = fa.assign(round=fa["round_idx"].astype(int) + 1, sid=fa["assister_steamid"].astype(str))
-        fa = fa[_keep_mask(fa, "sid", keep)]
-        for s, n in fa.groupby("sid").size().items():
-            if s in out:
-                out[s]["flash_assists"] += int(n)
-
-    uh = demo.util_hurts if demo.util_hurts is not None else pd.DataFrame()
-    if len(uh):
-        uh = uh[_keep_mask(uh, "attacker", keep)]
-    if len(uh):
-        sa, sv = _sides(demo, uh, "attacker", "victim")
-        enemy = (sa != sv) & sa.isin(["CT", "T"]) & sv.isin(["CT", "T"])
-        for (s, k), v in uh[enemy].groupby(["attacker", "kind"])["dmg"].sum().items():
-            if s in out:
-                out[s]["he_dmg" if k == "he" else "fire_dmg"] += float(v)
-        for s, v in uh[~enemy & (sa == sv)].groupby("attacker")["dmg"].sum().items():
-            if s in out:
-                out[s]["team_util_dmg"] += float(v)
-
-    held = demo.held
-    if held is None:
-        for s in sids:
-            out[s]["deaths_held"] = out[s]["unused"] = out[s]["unused_value"] = np.nan
-    elif len(held):
-        hd = held[_keep_mask(held, "sid", keep)]
-        cnt = hd[list(KINDS) + ["incendiary"]].sum(axis=1)
-        g = hd.assign(_n=cnt).groupby("sid")
-        for s, row in g.agg(deaths_held=("_n", "size"), unused=("_n", "sum"), unused_value=("value", "sum")).iterrows():
-            if s in out:
-                out[s].update(row.to_dict())
-        for s, vals in hd.groupby("sid")["value"]:
-            if s in out:
-                out[s]["unused_values"] = [float(v) for v in vals]
+    _count_throws(out, demo, keep)
+    _count_flashes(out, demo, keep)
+    _count_flash_assists(out, demo, keep)
+    _count_util_damage(out, demo, keep)
+    _count_held(out, demo, sids, keep)
 
     df = pd.DataFrame([{"sid": s, **v} for s, v in out.items()], columns=_COLS)
     df["thrown"] = df[list(KINDS)].sum(axis=1)

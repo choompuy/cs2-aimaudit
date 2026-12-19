@@ -550,41 +550,52 @@ def _median(duels: pd.DataFrame, col: str) -> float:
     return float(s.median()) if len(s) else np.nan
 
 
+def _duel_pct(duels: pd.DataFrame, col: str) -> float:
+    if not len(duels) or col not in duels.columns:
+        return np.nan
+    v = duels[col].dropna()
+    return float(v.mean() * 100.0) if len(v) else np.nan
+
+
+def _list_median(matches: pd.DataFrame, col: str) -> float:
+    vals: list[float] = []
+    if len(matches) and col in matches.columns:
+        for one in matches[col]:
+            if isinstance(one, (list, tuple)):
+                vals.extend(float(x) for x in one if x is not None and not pd.isna(x))
+    return float(np.median(vals)) if vals else np.nan
+
+
+def _win_rate(matches: pd.DataFrame, num: str) -> float:
+    known = (
+        int(matches["result"].notna().sum())
+        if len(matches) and "result" in matches.columns
+        else 0
+    )
+    return 100.0 * _sum(matches, num) / known if known else np.nan
+
+
+# kind -> (matches, duels, metric id, metric spec) -> value
+_METRIC_KINDS = {
+    "duel_median": lambda ma, du, mid, m: _median(du, m["col"]),
+    "duel_pct": lambda ma, du, mid, m: _duel_pct(du, m["col"]),
+    "list_median": lambda ma, du, mid, m: _list_median(ma, m["col"]),
+    "ratio": lambda ma, du, mid, m: _kd(_sum(ma, "kills"), _sum(ma, "deaths")),
+    "wmean": lambda ma, du, mid, m: _wmean(ma, mid, m["by"]),
+    "rating": lambda ma, du, mid, m: _rating_of(ma),
+    "per_round": lambda ma, du, mid, m: _share(ma, m["num"], "rounds", 1.0),
+}
+
+
 def metric_value(matches: pd.DataFrame, duels: pd.DataFrame, mid: str) -> float:
     """One METRICS id over a (matches, duels) pair - the summary and the deltas both
  go through here, so they can never disagree."""
     m = METRICS[mid]
-    if m["kind"] == "duel_median":
-        return _median(duels, m["col"])
-    if m["kind"] == "duel_pct":
-        if not len(duels) or m["col"] not in duels.columns:
-            return np.nan
-        v = duels[m["col"]].dropna()
-        return float(v.mean() * 100.0) if len(v) else np.nan
-    if m["kind"] == "list_median":
-        vals: list[float] = []
-        if len(matches) and m["col"] in matches.columns:
-            for one in matches[m["col"]]:
-                if isinstance(one, (list, tuple)):
-                    vals.extend(
-                        float(x) for x in one if x is not None and not pd.isna(x)
-                    )
-        return float(np.median(vals)) if vals else np.nan
-    if m["kind"] == "ratio":
-        return _kd(_sum(matches, "kills"), _sum(matches, "deaths"))
-    if m["kind"] == "wmean":
-        return _wmean(matches, mid, m["by"])
-    if m["kind"] == "rating":
-        return _rating_of(matches)
-    if m["kind"] == "per_round":
-        return _share(matches, m["num"], "rounds", 1.0)
+    compute = _METRIC_KINDS.get(m["kind"])
+    if compute is not None:
+        return compute(matches, duels, mid, m)
     if mid == "win_rate":
-        known = (
-            int(matches["result"].notna().sum())
-            if len(matches) and "result" in matches.columns
-            else 0
-        )
-        return 100.0 * _sum(matches, m["num"]) / known if known else np.nan
+        return _win_rate(matches, m["num"])
     return _share(matches, m["num"], m["den"], 100.0)
 
 
