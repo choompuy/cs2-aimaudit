@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import operator
 from dataclasses import dataclass
+from functools import reduce
+
 import pandas as pd
 
 from core.model import weapon_class
@@ -43,15 +46,8 @@ class Filters:
 ROUNDS_PER_HALF = 12
 
 
-def halves_from_sides(sides: dict, n_rounds: int) -> list[tuple[int, int]]:
-    """Inclusive (lo, hi) round ranges of the halves: a boundary is a round where (almost)
-    every player swapped sides. [] when no full swap is found. Only consecutive known
-    rounds are compared: across a gap the swap position is unknowable."""
-    if not sides:
-        return []
-    rounds = sorted(r for r in sides if isinstance(r, int) and r >= 1)
-    if not rounds:
-        return []
+def _swap_bounds(sides: dict, rounds: list[int]) -> list[int]:
+    """Rounds where (almost) every player swapped sides relative to the previous round."""
     bounds = []
     for prev, cur in zip(rounds, rounds[1:], strict=False):
         if cur != prev + 1:
@@ -61,16 +57,24 @@ def halves_from_sides(sides: dict, n_rounds: int) -> list[tuple[int, int]]:
             s_cur = sides[cur].get(sid)
             if s_prev in ("T", "CT") and s_cur in ("T", "CT"):
                 known += 1
-                if s_prev != s_cur:
-                    swapped += 1
+                swapped += s_prev != s_cur
         if known >= 2 and swapped >= 0.75 * known:
             bounds.append(cur)
+    return bounds
+
+
+def halves_from_sides(sides: dict, n_rounds: int) -> list[tuple[int, int]]:
+    """Inclusive (lo, hi) round ranges of the halves: a boundary is a round where (almost)
+    every player swapped sides. [] when no full swap is found. Only consecutive known
+    rounds are compared: across a gap the swap position is unknowable."""
+    rounds = sorted(r for r in sides or () if isinstance(r, int) and r >= 1)
+    bounds = _swap_bounds(sides, rounds) if rounds else []
     if not bounds:
         return []
     n = max(int(n_rounds), 1)
     out = []
     lo = rounds[0]
-    for b in bounds + [n + 1]:
+    for b in [*bounds, n + 1]:
         hi = min(b - 1, n)
         if lo <= hi:
             out.append((lo, hi))
@@ -115,6 +119,62 @@ def pistol_rounds(n_rounds: int, halves=None) -> set[int]:
     }
 
 
+def _weapon_mask(df: pd.DataFrame, f: Filters) -> pd.Series | None:
+    """Weapons and classes combine as a UNION."""
+    if "weapon" not in df.columns or not len(df):
+        return None
+    parts: list[pd.Series] = []
+    if f.weapons:
+        parts.append(df["weapon"].isin(f.weapons))
+    if f.classes:
+        parts.append(df["weapon"].map(weapon_class).isin(f.classes))
+    if not parts:
+        return None
+    return reduce(operator.or_, parts)
+
+
+def _side_mask(df: pd.DataFrame, side: str) -> pd.Series | None:
+    if "my_side" in df.columns:
+        return df["my_side"] == side
+    if {"killer_side", "victim_side"}.issubset(df.columns):
+        return (df["killer_side"] == side) | (df["victim_side"] == side)
+    if "side" in df.columns:
+        return df["side"] == side
+    return None
+
+
+def _dist_mask(df: pd.DataFrame, dist: tuple[float, float]) -> pd.Series | None:
+    dcol = next((c for c in ("dist", "distance") if c in df.columns), None)
+    if dcol is None:
+        return None
+    d = pd.to_numeric(df[dcol], errors="coerce")
+    return (d >= dist[0]) & (d <= dist[1])
+
+
+def _masks(df: pd.DataFrame, f: Filters):
+    """The filter's cuts in the order they are applied; a cut that does not apply to
+    this frame's columns yields None."""
+    yield _weapon_mask(df, f)
+    if f.rounds is not None and "round" in df.columns:
+        yield (df["round"] >= f.rounds[0]) & (df["round"] <= f.rounds[1])
+    if f.rounds_set and "round" in df.columns:
+        yield df["round"].isin(f.rounds_set)
+    if f.side is not None:
+        yield _side_mask(df, f.side)
+    if f.results is not None and "result" in df.columns:
+        yield df["result"].isin(f.results)
+    if f.dist is not None:
+        yield _dist_mask(df, f.dist)
+
+
+def _cut(df: pd.DataFrame | None, f: Filters) -> pd.DataFrame | None:
+    """The filters are row-wise, so every cut is a mask over the whole frame."""
+    if df is None or not len(df):
+        return df.copy() if df is not None else None
+    masks = [m for m in _masks(df, f) if m is not None]
+    return (df[reduce(operator.and_, masks)] if masks else df).copy()
+
+
 def apply_filters(
     shots: pd.DataFrame,
     duels: pd.DataFrame,
@@ -130,52 +190,4 @@ def apply_filters(
             duels.copy() if duels is not None else pd.DataFrame(),
             hurts.copy() if hurts is not None else None,
         )
-
-    def _weapon_mask(df: pd.DataFrame) -> pd.Series | None:
-        if "weapon" not in df.columns or not len(df):
-            return None
-        # weapons and classes combine as a UNION
-        parts: list[pd.Series] = []
-        if f.weapons:
-            parts.append(df["weapon"].isin(f.weapons))
-        if f.classes:
-            parts.append(df["weapon"].map(weapon_class).isin(f.classes))
-        if not parts:
-            return None
-        m = parts[0]
-        for p in parts[1:]:
-            m = m | p
-        return m
-
-    def _apply(df: pd.DataFrame | None) -> pd.DataFrame | None:
-        if df is None or not len(df):
-            return df.copy() if df is not None else None
-        out = df
-        wm = _weapon_mask(out)
-        if wm is not None:
-            out = out[wm]
-        if f.rounds is not None and "round" in out.columns and len(out):
-            lo, hi = f.rounds
-            out = out[(out["round"] >= lo) & (out["round"] <= hi)]
-        if f.rounds_set and "round" in out.columns and len(out):
-            out = out[out["round"].isin(f.rounds_set)]
-        if f.side is not None and len(out):
-            if "my_side" in out.columns:
-                out = out[out["my_side"] == f.side]
-            elif {"killer_side", "victim_side"}.issubset(out.columns):
-                out = out[
-                    (out["killer_side"] == f.side) | (out["victim_side"] == f.side)
-                ]
-            elif "side" in out.columns:
-                out = out[out["side"] == f.side]
-        if f.results is not None and "result" in out.columns and len(out):
-            out = out[out["result"].isin(f.results)]
-        if f.dist is not None and len(out):
-            dcol = next((c for c in ("dist", "distance") if c in out.columns), None)
-            if dcol is not None:
-                d = pd.to_numeric(out[dcol], errors="coerce")
-                lo, hi = f.dist
-                out = out[(d >= lo) & (d <= hi)]
-        return out.copy()
-
-    return _apply(shots), _apply(duels), _apply(hurts)
+    return _cut(shots, f), _cut(duels, f), _cut(hurts, f)

@@ -146,55 +146,77 @@ def _still_counts(shots: pd.DataFrame) -> tuple[int, int]:
     return int(known.sum()), int((known & (sp <= _CS_SPEED)).sum())
 
 
+_SIDES = ("CT", "T")
+
+
+def _fill_kills_deaths(blocks, demo, me_sid, de) -> None:
+    sides = _sides_of(demo, de)
+    mine, died = de["attacker_steamid"] == me_sid, de["user_steamid"] == me_sid
+    for s in _SIDES:
+        blocks[s]["kills"] = int((mine & (sides["k"] == s)).sum())
+        blocks[s]["deaths"] = int((died & (sides["v"] == s)).sum())
+
+
+def _fill_openings(blocks, me_sid, op, osides) -> None:
+    for s in _SIDES:
+        won = (op["attacker_steamid"] == me_sid) & (osides["k"] == s)
+        lost = (op["user_steamid"] == me_sid) & (osides["v"] == s)
+        blocks[s]["open_wins"] = int(won.sum())
+        blocks[s]["open_attempts"] = int((won | lost).sum())
+
+
+def _fill_shots(blocks, me_sid, shots) -> None:
+    my = shots[shots["sid"] == me_sid]
+    for s in _SIDES:
+        part = my[my["side"] == s]
+        blocks[s]["shots"] = int(len(part))
+        if not len(part):
+            continue
+        blocks[s]["hits"] = int(part["hit"].sum())
+        if "first_shot" in part.columns:
+            fsh = part[part["first_shot"]]
+            blocks[s]["first_shots"] = int(len(fsh))
+            blocks[s]["first_hits"] = int(fsh["hit"].sum())
+        blocks[s]["speed_shots"], blocks[s]["still_shots"] = _still_counts(part)
+
+
+def _fill_adr(blocks, me_sid, hurts) -> None:
+    my = hurts[hurts["attacker_steamid"] == me_sid]
+    dmg = pd.to_numeric(my["dmg_health"], errors="coerce")
+    side = my["side"]
+    for s in _SIDES:
+        n = blocks[s]["rounds"]
+        if n:
+            blocks[s]["adr"] = round(float(dmg[side == s].sum()) / n, 1)
+
+
+def _fill_hs_kills(blocks, duels_me) -> None:
+    for s in _SIDES:
+        kills = duels_me[(duels_me["my_side"] == s) & (duels_me["result"] == "kill")]
+        blocks[s]["hs_kills"] = int(kills["headshot"].sum()) if len(kills) else 0
+
+
 def _side_blocks(demo, me_sid, de, op, osides, shots, hurts, duels_me) -> dict:
     """The CT and T blocks: every metric of the summary, restricted to the rounds I
  played on that side. Opening duels follow impact's rule: the round's first enemy
  kill (an attempt when I was the killer or the victim, a win when the killer)."""
-    blocks = {"CT": _empty_block(), "T": _empty_block()}
-    for s in ("CT", "T"):
+    blocks = {s: _empty_block() for s in _SIDES}
+    for s in _SIDES:
         blocks[s]["rounds"] = sum(
             1
             for r in demo.sides
             if isinstance(r, int) and r >= 1 and demo.side_at(r, me_sid) == s
         )
     if len(de):
-        sides = _sides_of(demo, de)
-        mine, died = de["attacker_steamid"] == me_sid, de["user_steamid"] == me_sid
-        for s in ("CT", "T"):
-            blocks[s]["kills"] = int((mine & (sides["k"] == s)).sum())
-            blocks[s]["deaths"] = int((died & (sides["v"] == s)).sum())
+        _fill_kills_deaths(blocks, demo, me_sid, de)
     if len(op):
-        for s in ("CT", "T"):
-            won = (op["attacker_steamid"] == me_sid) & (osides["k"] == s)
-            lost = (op["user_steamid"] == me_sid) & (osides["v"] == s)
-            blocks[s]["open_wins"] = int(won.sum())
-            blocks[s]["open_attempts"] = int((won | lost).sum())
+        _fill_openings(blocks, me_sid, op, osides)
     if len(shots) and "side" in shots.columns:
-        my = shots[shots["sid"] == me_sid]
-        for s in ("CT", "T"):
-            part = my[my["side"] == s]
-            blocks[s]["shots"] = int(len(part))
-            if len(part):
-                blocks[s]["hits"] = int(part["hit"].sum())
-                if "first_shot" in part.columns:
-                    fsh = part[part["first_shot"]]
-                    blocks[s]["first_shots"] = int(len(fsh))
-                    blocks[s]["first_hits"] = int(fsh["hit"].sum())
-                blocks[s]["speed_shots"], blocks[s]["still_shots"] = _still_counts(part)
+        _fill_shots(blocks, me_sid, shots)
     if len(hurts) and {"side", "dmg_health"} <= set(hurts.columns):
-        my = hurts[hurts["attacker_steamid"] == me_sid]
-        dmg = pd.to_numeric(my["dmg_health"], errors="coerce")
-        side = my["side"]
-        for s in ("CT", "T"):
-            n = blocks[s]["rounds"]
-            if n:
-                blocks[s]["adr"] = round(float(dmg[side == s].sum()) / n, 1)
+        _fill_adr(blocks, me_sid, hurts)
     if len(duels_me) and "my_side" in duels_me.columns:
-        for s in ("CT", "T"):
-            kills = duels_me[
-                (duels_me["my_side"] == s) & (duels_me["result"] == "kill")
-            ]
-            blocks[s]["hs_kills"] = int(kills["headshot"].sum()) if len(kills) else 0
+        _fill_hs_kills(blocks, duels_me)
     return blocks
 
 
@@ -234,59 +256,65 @@ def _bullet_blocks(my_shots: pd.DataFrame) -> dict[str, dict]:
     return out
 
 
+def _new_weapon_cell() -> dict:
+    return {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
+
+
+def _shot_cells(out: dict, my: pd.DataFrame, bullets: dict) -> None:
+    g = my.groupby("weapon").agg(
+        shots=("tick", "size"), hits=("hit", "sum"),
+        med_d=("dist", "median"), med_s=("speed", "median"),
+    )
+    if "first_shot" in my.columns:
+        fsh = my[my["first_shot"]]
+        g["first_shots"] = my.groupby("weapon")["first_shot"].sum()
+        # a weapon with no first shot that hit has no group: that is 0, not NaN
+        g["first_hits"] = fsh.groupby("weapon")["hit"].sum().reindex(g.index, fill_value=0) if len(fsh) else 0
+    if "speed" in my.columns:
+        g["mov"] = my.groupby("weapon")["speed"].agg(
+            lambda x: float((pd.to_numeric(x, errors="coerce") > _THR).mean() * 100)
+        )
+    if "risky" in my.columns:
+        g["rsk"] = my.groupby("weapon")["risky"].mean() * 100
+    for w in g.index:
+        cell = out.setdefault(str(w), _new_weapon_cell())
+        cell["shots"] = int(g.at[w, "shots"])
+        cell["hits"] = int(g.at[w, "hits"])
+        cell["first_shots"] = int(g.at[w, "first_shots"]) if "first_shots" in g.columns else 0
+        cell["first_hits"] = int(g.at[w, "first_hits"]) if "first_hits" in g.columns else 0
+        for k in ("med_d", "med_s", "mov", "rsk"):
+            if k in g.columns and pd.notna(g.at[w, k]):
+                cell[k] = round(float(g.at[w, k]), 1)
+        if str(w) in bullets:
+            cell.update(bullets[str(w)])
+
+
+def _duel_cells(out: dict, duels_me: pd.DataFrame) -> None:
+    d = duels_me.assign(_k=duels_me["result"] == "kill")
+    g = d.groupby("weapon").agg(
+        kills=("_k", "sum"), duels=("_k", "size"), hs_kills=("headshot", "sum")
+    )
+    if "my_err" in d.columns:
+        g["err_med"] = d.groupby("weapon")["my_err"].median()
+    for w in g.index:
+        cell = out.setdefault(str(w), _new_weapon_cell())
+        cell["kills"] = int(g.at[w, "kills"])
+        cell["deaths"] = int(g.at[w, "duels"]) - cell["kills"]
+        cell["hs_kills"] = int(g.at[w, "hs_kills"])
+        if "err_med" in g.columns and pd.notna(g.at[w, "err_med"]):
+            cell["err_med"] = round(float(g.at[w, "err_med"]), 1)
+
+
 def _weapon_blocks(my_shots: pd.DataFrame, duels_me) -> dict:
     """One block per weapon I used: shots / hits / first shots / first hits (the shot
  rows) and kills / deaths / HS kills (the duels), plus the v4 aim / discipline
  numbers (median aim error, moving / risky share, median distance and speed, the
  bullet ladder and the spray lengths). Vectorized groupbys."""
-    bullets = _bullet_blocks(my_shots)
     out: dict[str, dict] = {}
-    my = my_shots
-    if len(my) and "weapon" in my.columns:
-        g = my.groupby("weapon").agg(
-            shots=("tick", "size"), hits=("hit", "sum"),
-            med_d=("dist", "median"), med_s=("speed", "median"),
-        )
-        if "first_shot" in my.columns:
-            fsh = my[my["first_shot"]]
-            g["first_shots"] = my.groupby("weapon")["first_shot"].sum()
-            g["first_hits"] = fsh.groupby("weapon")["hit"].sum() if len(fsh) else 0
-        if "speed" in my.columns:
-            g["mov"] = my.groupby("weapon")["speed"].agg(
-                lambda x: float((pd.to_numeric(x, errors="coerce") > _THR).mean() * 100)
-            )
-        if "risky" in my.columns:
-            g["rsk"] = my.groupby("weapon")["risky"].mean() * 100
-        for w in g.index:
-            cell = out.setdefault(
-                str(w), {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
-            )
-            cell["shots"] = int(g.at[w, "shots"])
-            cell["hits"] = int(g.at[w, "hits"])
-            cell["first_shots"] = int(g.at[w, "first_shots"]) if "first_shots" in g.columns else 0
-            cell["first_hits"] = int(g.at[w, "first_hits"]) if "first_hits" in g.columns else 0
-            for k, src in (("med_d", "med_d"), ("med_s", "med_s"), ("mov", "mov"),
-                           ("rsk", "rsk")):
-                if src in g.columns and pd.notna(g.at[w, src]):
-                    cell[k] = round(float(g.at[w, src]), 1)
-            if str(w) in bullets:
-                cell.update(bullets[str(w)])
+    if len(my_shots) and "weapon" in my_shots.columns:
+        _shot_cells(out, my_shots, _bullet_blocks(my_shots))
     if len(duels_me) and "weapon" in duels_me.columns:
-        d = duels_me.assign(_k=duels_me["result"] == "kill")
-        g = d.groupby("weapon").agg(
-            kills=("_k", "sum"), duels=("_k", "size"), hs_kills=("headshot", "sum")
-        )
-        if "my_err" in d.columns:
-            g["err_med"] = d.groupby("weapon")["my_err"].median()
-        for w in g.index:
-            cell = out.setdefault(
-                str(w), {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
-            )
-            cell["kills"] = int(g.at[w, "kills"])
-            cell["deaths"] = int(g.at[w, "duels"]) - cell["kills"]
-            cell["hs_kills"] = int(g.at[w, "hs_kills"])
-            if "err_med" in g.columns and pd.notna(g.at[w, "err_med"]):
-                cell["err_med"] = round(float(g.at[w, "err_med"]), 1)
+        _duel_cells(out, duels_me)
     return out
 
 
@@ -334,30 +362,47 @@ class _DuelExtras:
         self.tickrate = demo.tickrate
         self.teams = dict(getattr(demo, "teams", {}) or {})
         self.my_team = self.teams.get(me_sid)
-        self.my_shot: dict[int, dict] = {}
+        self.my_shot = self._index_my_shots(shots, me_sid)
+        self.kills_of = self._index_kills(de)
+        self.plant_at = self._index_plants(demo)
+        # the snapshot everyone is on.
+        self.rows = dict(getattr(demo, "rows", {}) or {})
+        # the living teammates per tick
+        self.mates_at = self._index_mates(demo, me_sid)
+
+    def _index_my_shots(self, shots: pd.DataFrame, me_sid: str) -> dict[int, dict]:
+        out: dict[int, dict] = {}
         if len(shots) and "sid" in shots.columns:
             for r in shots[shots["sid"] == me_sid].itertuples(index=False):
-                self.my_shot[int(r.tick)] = {
+                out[int(r.tick)] = {
                     "hit": bool(r.hit),
                     "fl": self._tri(getattr(r, "flashed", None)),
                     "sl": self._tri(getattr(r, "slowed", None)),
                     "rk": self._tri(getattr(r, "risky", None)),
                 }
-        self.kills_of: dict[tuple[int, str], list[tuple[int, str]]] = {}
+        return out
+
+    @staticmethod
+    def _index_kills(de: pd.DataFrame) -> dict[tuple[int, str], list[tuple[int, str]]]:
+        out: dict[tuple[int, str], list[tuple[int, str]]] = {}
         if len(de):
             for r in de.itertuples():
-                self.kills_of.setdefault(
-                    (int(r.round_idx) + 1, str(r.attacker_steamid)), []
-                ).append((int(r.tick), str(r.user_steamid)))
-        self.plant_at: dict[int, int] = {}
+                out.setdefault((int(r.round_idx) + 1, str(r.attacker_steamid)), []).append(
+                    (int(r.tick), str(r.user_steamid))
+                )
+        return out
+
+    @staticmethod
+    def _index_plants(demo) -> dict[int, int]:
+        out: dict[int, int] = {}
         for rnd, info in (getattr(demo, "round_info", None) or {}).items():
             for tick, kind, _sid in (info or {}).get("bomb") or ():
                 if kind == "plant":
-                    self.plant_at[int(rnd)] = int(tick)
-        # the snapshot everyone is on.
-        self.rows = dict(getattr(demo, "rows", {}) or {})
-        # the living teammates per tick
-        self.mates_at: dict[int, list[str]] = {}
+                    out[int(rnd)] = int(tick)
+        return out
+
+    def _index_mates(self, demo, me_sid: str) -> dict[int, list[str]]:
+        out: dict[int, list[str]] = {}
         if len(demo.ticks) and {"tick", "steamid", "is_alive"} <= set(demo.ticks.columns):
             td = demo.ticks[["tick", "steamid", "is_alive"]]
             for r in td.itertuples(index=False):
@@ -366,7 +411,8 @@ class _DuelExtras:
                     continue
                 if pd.isna(r.is_alive) or not bool(r.is_alive):
                     continue
-                self.mates_at.setdefault(int(r.tick), []).append(sid)
+                out.setdefault(int(r.tick), []).append(sid)
+        return out
 
     @staticmethod
     def _tri(v) -> bool | None:
@@ -468,6 +514,34 @@ def _settle_times(demo, shots: pd.DataFrame, me_sid: str) -> list[float]:
     return out
 
 
+def _duel_row(src: pd.DataFrame, i: int, opening_keys: set[tuple[int, int]]) -> dict:
+    row = {}
+    for short, col in _DUEL_FIELDS:
+        if col not in src.columns:
+            continue
+        v = src.at[i, col]
+        if v is None or (isinstance(v, float) and pd.isna(v)):
+            continue
+        row[short] = v.item() if hasattr(v, "item") else v
+    for short, col in _DUEL_BOOLS:
+        if col not in src.columns:
+            continue
+        v = src.at[i, col]
+        if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
+            continue  # tri-state: absent beats a false "no"
+        row[short] = bool(v) if not hasattr(v, "item") else bool(v.item())
+    if "first" in src.columns and src.at[i, "first"] in (
+        "me", "opponent", "simultaneous", "none"
+    ):
+        first = src.at[i, "first"]
+        row["first"] = "opp" if first == "opponent" else first
+    try:
+        row["op"] = (int(src.at[i, "round"]), int(src.at[i, "tick"])) in opening_keys
+    except (TypeError, ValueError):
+        row["op"] = False
+    return row
+
+
 def _duel_rows(
     duels_me: pd.DataFrame,
     opening_keys: set[tuple[int, int]],
@@ -483,30 +557,7 @@ def _duel_rows(
     src = duels_me.reset_index(drop=True)
     out = []
     for i in range(len(src)):
-        row = {}
-        for short, col in _DUEL_FIELDS:
-            if col not in src.columns:
-                continue
-            v = src.at[i, col]
-            if v is None or (isinstance(v, float) and pd.isna(v)):
-                continue
-            row[short] = v.item() if hasattr(v, "item") else v
-        for short, col in _DUEL_BOOLS:
-            if col not in src.columns:
-                continue
-            v = src.at[i, col]
-            if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
-                continue  # tri-state: absent beats a false "no"
-            row[short] = bool(v) if not hasattr(v, "item") else bool(v.item())
-        if "first" in src.columns and src.at[i, "first"] in (
-            "me", "opponent", "simultaneous", "none"
-        ):
-            first = src.at[i, "first"]
-            row["first"] = "opp" if first == "opponent" else first
-        try:
-            row["op"] = (int(src.at[i, "round"]), int(src.at[i, "tick"])) in opening_keys
-        except (TypeError, ValueError):
-            row["op"] = False
+        row = _duel_row(src, i, opening_keys)
         if extras is not None:
             extras.fill(src, i, row, me_sid)
         out.append(row)
