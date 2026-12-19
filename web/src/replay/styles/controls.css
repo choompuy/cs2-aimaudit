@@ -44,21 +44,21 @@
 .rr-ctl {
   display: flex;
   align-items: center;
-  gap: var(--space-sm) var(--space-20);
+  gap: var(--space-sm) var(--space-xl);
   flex-wrap: wrap;
-  padding: 0.6rem 0 0.35rem;
+  padding: var(--space-md) 0 var(--space-sm);
   flex-shrink: 0;
   font-size: var(--rr-md);
 }
 .rr-grp {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--space-xs);
   min-width: 0;
 }
 .rr-grp.vw {
   margin-left: auto;
-  gap: 0.35rem;
+  gap: var(--space-sm);
 }
 /* takes what is left, so the groups around it keep their place */
 .rr-grp.dl {
@@ -79,7 +79,7 @@
   justify-content: center;
   min-width: 2.25rem;
   height: 2.25rem;
-  padding: 0 0.7rem;
+  padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-lg);
   background: var(--surface-2);
@@ -139,9 +139,9 @@
 .rr-time {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.4rem;
+  gap: var(--space-sm);
   min-width: 6.4rem;
-  padding-left: 0.6rem;
+  padding-left: var(--space-md);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -158,7 +158,7 @@
 .rr-lock {
   flex: 1 1 6rem;
   min-width: 0;
-  padding-left: 0.4rem;
+  padding-left: var(--space-sm);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;

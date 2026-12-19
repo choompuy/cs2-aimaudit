@@ -7,13 +7,13 @@
 }
 .boot-card {
   width: min(26.25rem, 100%);
-  padding: 1.75rem;
+  padding: var(--space-32);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-1);
 }
 .boot-card h1 {
-  margin: 1.75rem 0 var(--space-sm);
+  margin: var(--space-32) 0 var(--space-sm);
   font-size: var(--font-size-xl);
 }
 .boot-card p {
@@ -50,7 +50,7 @@
     grid-template-columns: 1fr;
     justify-items: stretch;
     gap: var(--space-lg);
-    padding: var(--space-18);
+    padding: var(--space-lg);
   }
   .aim-hero-rating {
     grid-template-columns: auto 1fr;
@@ -84,7 +84,7 @@
   }
   .aim-bias-visual {
     grid-template-columns: 1fr;
-    gap: var(--space-14);
+    gap: var(--space-lg);
   }
   .aim-trend-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -95,7 +95,7 @@
     --sidebar-w: 12.5rem;
   }
   .main-area {
-    padding: var(--space-xl) var(--space-22) 0;
+    padding: var(--space-xl) var(--space-xl) 0;
   }
   .metric-grid,
   .dashboard-metrics,
@@ -155,7 +155,7 @@
   }
   .main-area {
     margin-left: 0;
-    padding: var(--space-20) var(--space-14) 0;
+    padding: var(--space-xl) var(--space-lg) 0;
   }
   .page-header-trailing,
   .dashboard-controls {
@@ -180,7 +180,7 @@
   }
   .metric-card {
     min-height: 5.875rem;
-    padding: 0.8125rem;
+    padding: var(--space-lg);
   }
   .metric-card strong {
     font-size: var(--font-size-xl);
@@ -205,7 +205,7 @@
     flex-direction: column;
   }
   .match-hero {
-    padding: var(--space-20);
+    padding: var(--space-xl);
   }
   .match-result,
   .match-score {
@@ -221,8 +221,8 @@
     max-height: none;
     min-height: 0;
     grid-template-rows: auto auto minmax(13.75rem, 1fr) auto auto;
-    gap: var(--space-10);
-    padding: max(var(--space-14), env(safe-area-inset-top)) var(--space-14) max(var(--space-14), env(safe-area-inset-bottom));
+    gap: var(--space-md);
+    padding: max(var(--space-lg), env(safe-area-inset-top)) var(--space-lg) max(var(--space-lg), env(safe-area-inset-bottom));
     border: 0;
     border-radius: 0;
   }
@@ -241,8 +241,8 @@
     padding: var(--space-sm) var(--space-2) var(--space-2);
   }
   .metric-timeline {
-    margin-right: -0.875rem;
-    padding-right: var(--space-14);
+    margin-right: calc(-1 * var(--space-lg));
+    padding-right: var(--space-lg);
   }
   .metric-timeline-item {
     flex-basis: 11.25rem;
@@ -260,7 +260,7 @@
   .metric-dialog {
     min-height: 0;
     grid-template-rows: auto auto minmax(10rem, 1fr) auto;
-    padding: var(--space-14);
+    padding: var(--space-lg);
   }
   .metric-dialog-chart {
     min-height: 10rem;

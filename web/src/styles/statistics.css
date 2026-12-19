@@ -15,7 +15,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-10);
+  gap: var(--space-md);
   min-width: 0;
 }
 .stat-tile-head > span {
@@ -71,7 +71,7 @@
 .rating-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-sm);
   min-width: 0;
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
@@ -86,7 +86,7 @@
   width: 1.625rem;
   height: 0.25rem;
   overflow: hidden;
-  border-radius: 62.4375rem;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
 }
 .rating-badge-fill {
@@ -102,7 +102,7 @@
 
 @media (max-width: 38.75em) {
   .stat-tile-card {
-    padding: 0.8125rem;
+    padding: var(--space-lg);
   }
   .stat-tile-reading > strong {
     font-size: var(--font-size-2xl);
@@ -118,11 +118,11 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-md);
-  margin: var(--space-18) 0 var(--space-xl);
+  margin: var(--space-lg) 0 var(--space-xl);
 }
 .score-breakdown {
   min-width: 0;
-  padding: var(--space-14) var(--space-lg);
+  padding: var(--space-lg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-1);
@@ -152,7 +152,7 @@
   content: '−';
 }
 .score-breakdown-head h3 {
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-md);
   font-weight: 650;
 }
@@ -168,7 +168,7 @@
 }
 .score-breakdown-rows {
   display: grid;
-  gap: 0.8125rem;
+  gap: var(--space-lg);
 }
 .score-breakdown-row {
   min-width: 0;
@@ -192,9 +192,9 @@
 }
 .score-breakdown-track {
   height: 0.3125rem;
-  margin: var(--space-6) 0 var(--space-5);
+  margin: var(--space-sm) 0 var(--space-xs);
   overflow: hidden;
-  border-radius: 0.3125rem;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
 }
 .score-breakdown-track i {
@@ -220,8 +220,8 @@
 
 /* Match-history rating distribution; labels describe benchmark bands, not matchmaking rank. */
 .rating-distribution {
-  margin: var(--space-22) 0;
-  padding: var(--space-18);
+  margin: var(--space-xl) 0;
+  padding: var(--space-lg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-1);
@@ -234,12 +234,12 @@
   margin-bottom: var(--space-lg);
 }
 .rating-distribution h2 {
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-lg);
 }
 .rating-distribution header p {
   max-width: 42.5rem;
-  margin-top: var(--space-5);
+  margin-top: var(--space-xs);
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
@@ -261,7 +261,7 @@
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: baseline;
-  gap: var(--space-5) var(--space-10);
+  gap: var(--space-xs) var(--space-md);
   min-width: 0;
   padding: var(--space-md);
   border: 1px solid var(--border-subtle);
@@ -303,13 +303,13 @@
 }
 
 .map-card-sample {
-  margin-top: -0.5rem;
+  margin-top: calc(-1 * var(--space-sm));
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
 .map-card-main .rating-badge {
   align-items: center;
-  gap: var(--space-7);
+  gap: var(--space-sm);
 }
 .map-card-main .rating-badge > strong {
   font-size: var(--font-size-2xl);
@@ -325,7 +325,7 @@
   position: relative;
   z-index: 1;
   display: inline-block;
-  padding: var(--space-3) var(--space-9);
+  padding: var(--space-xs) var(--space-sm);
   border: 0;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, currentColor 16%, transparent);

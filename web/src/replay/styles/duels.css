@@ -7,7 +7,7 @@
 .rr-noduels {
   font-size: var(--rr-md);
   color: var(--text-secondary);
-  padding: 0.1rem 0.2rem;
+  padding: var(--space-2) var(--space-xs);
 }
 .rr-card {
   display: block;
@@ -17,7 +17,7 @@
   border: 0;
   border-radius: var(--radius-md);
   background: var(--surface-2);
-  padding: 0.35rem 0.55rem 0.4rem;
+  padding: var(--space-sm);
   cursor: pointer;
   color: var(--rr-ink);
 }
@@ -46,7 +46,7 @@
 .rr-ch {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--space-sm);
   min-height: 1.35rem;
   font-size: var(--rr-md);
 }
@@ -75,7 +75,7 @@
 }
 .rr-csub {
   display: flex;
-  gap: 0.7rem;
+  gap: var(--space-md);
   color: var(--text-secondary);
   font-size: var(--rr-sm);
   font-variant-numeric: tabular-nums;
@@ -91,7 +91,7 @@
   margin-top: var(--space-sm);
   border-radius: var(--radius-lg);
   background: var(--surface-1);
-  padding: 0.7rem 0.9rem 0.8rem;
+  padding: var(--space-md) var(--space-lg) var(--space-md);
 }
 .rr-duelp.hid {
   display: none;
@@ -100,7 +100,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem var(--space-lg);
+  gap: var(--space-xs) var(--space-lg);
   padding-bottom: var(--space-sm);
   font-size: var(--rr-md);
   color: var(--text-secondary);
@@ -118,7 +118,7 @@
 .rr-dpc {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem 1.6rem;
+  gap: var(--space-md) var(--space-xl);
 }
 .rr.narrow .rr-dpc {
   grid-template-columns: minmax(0, 1fr);
@@ -127,7 +127,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: var(--space-sm);
 }
 .rr-dnm {
   display: flex;
@@ -149,7 +149,7 @@
 .rr-dst {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.8rem;
+  gap: var(--space-md);
 }
 .rr-dcell {
   display: flex;
@@ -182,15 +182,15 @@
 .rr-dleg {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs) 1.2rem;
-  padding-top: 0.6rem;
+  gap: var(--space-xs) var(--space-xl);
+  padding-top: var(--space-md);
   color: var(--text-secondary);
   font-size: var(--rr-sm);
 }
 .rr-dleg span {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-sm);
 }
 .rr-legdash {
   width: 1rem;

@@ -8,9 +8,9 @@
   position: relative;
   display: grid;
   align-content: space-between;
-  gap: var(--space-14);
+  gap: var(--space-lg);
   min-height: 6.5rem;
-  padding: var(--space-lg) var(--space-18);
+  padding: var(--space-lg);
   overflow: hidden;
 }
 .metric-card > span {
@@ -38,7 +38,7 @@
   flex-wrap: wrap;
 }
 .dashboard-metrics .winrate-breakdown {
-  margin-top: 1px;
+  margin-top: var(--space-1);
 }
 .metric-tile {
   min-height: 10rem;
@@ -60,7 +60,7 @@
 }
 .metric-value-group {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-xs);
   width: 100%;
   min-width: 0;
 }
@@ -84,7 +84,7 @@
 .metric-reading .delta-positive,
 .metric-reading .delta-negative,
 .metric-reading .delta-neutral {
-  padding: var(--space-3) var(--space-7);
+  padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-xs);
   font-weight: 700;
@@ -111,8 +111,8 @@
   justify-content: center;
   width: 5.125rem;
   height: 2.125rem;
-  margin: -0.1875rem;
-  padding: var(--space-3);
+  margin: calc(-1 * var(--space-xs));
+  padding: var(--space-xs);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -133,8 +133,8 @@
 }
 .metric-spark-expand {
   position: absolute;
-  top: -0.1875rem;
-  right: -0.1875rem;
+  top: calc(-1 * var(--space-xs));
+  right: calc(-1 * var(--space-xs));
   display: grid;
   width: 1.125rem;
   height: 1.125rem;
@@ -161,9 +161,9 @@
 }
 .match-summary {
   display: grid;
-  gap: var(--space-7);
+  gap: var(--space-sm);
   width: 14.25rem;
-  padding: var(--space-10) 0.6875rem;
+  padding: var(--space-md);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -177,14 +177,14 @@
 }
 .match-summary-chart {
   width: min(16.25rem, calc(100vw - 2.5rem));
-  padding: var(--space-9) var(--space-10);
+  padding: var(--space-sm) var(--space-md);
 }
 .match-summary-timeline {
   grid-template-rows: auto auto 1fr;
   width: 100%;
   min-height: 6rem;
-  padding: var(--space-sm) var(--space-10);
-  gap: var(--space-6);
+  padding: var(--space-sm) var(--space-md);
+  gap: var(--space-sm);
   align-content: start;
   box-shadow: none;
 }
@@ -209,11 +209,11 @@
 .match-summary-metric {
   display: flex;
   justify-content: space-between;
-  gap: var(--space-10);
+  gap: var(--space-md);
   font-size: var(--font-size-xs);
 }
 .match-summary-result {
-  padding: var(--space-xs) var(--space-6);
+  padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
   background: var(--surface-3);
 }
@@ -267,7 +267,7 @@
   width: min(65rem, 100%);
   max-height: min(56.25rem, 94dvh);
   min-height: 28.75rem;
-  padding: var(--space-22);
+  padding: var(--space-xl);
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -287,7 +287,7 @@
   letter-spacing: 0.12em;
 }
 .metric-dialog-head h2 {
-  margin-top: var(--space-3);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-xl);
   font-weight: 750;
   letter-spacing: -0.035em;
@@ -311,7 +311,7 @@
 }
 .metric-dialog-copy {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-xs);
 }
 .metric-dialog-help {
   color: var(--text-muted);
@@ -325,7 +325,7 @@
 }
 .metric-dialog-chart {
   min-height: 0;
-  padding: var(--space-md) var(--space-10) var(--space-xs);
+  padding: var(--space-md) var(--space-md) var(--space-xs);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-app);
@@ -335,7 +335,7 @@
   display: flex;
   gap: var(--space-sm);
   max-width: 100%;
-  padding: var(--space-2) 1px var(--space-sm);
+  padding: var(--space-2) var(--space-1) var(--space-sm);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-behavior: auto;
@@ -370,7 +370,7 @@
 }
 .winrate-breakdown {
   display: grid;
-  gap: var(--space-7);
+  gap: var(--space-sm);
 }
 .winrate-stack {
   display: flex;
@@ -399,14 +399,14 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-6) var(--space-md);
+  gap: var(--space-sm) var(--space-md);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
 .winrate-counts > span {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-xs);
 }
 .winrate-counts i {
   width: 0.4375rem;
@@ -428,8 +428,8 @@
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: end;
-  gap: var(--space-14);
-  padding: var(--space-lg) var(--space-18);
+  gap: var(--space-lg);
+  padding: var(--space-lg);
 }
 .score-card > strong {
   font-size: var(--font-size-2xl);
@@ -444,8 +444,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--space-20);
-  padding: var(--space-20) var(--space-22);
+  gap: var(--space-xl);
+  padding: var(--space-xl);
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 8%, var(--surface-1)), var(--surface-1) 55%);
 }
@@ -456,7 +456,7 @@
   color: var(--accent);
 }
 .focus-card p {
-  margin: var(--space-sm) 0 var(--space-6);
+  margin: var(--space-sm) 0 var(--space-sm);
   color: var(--text-primary);
   font-size: var(--font-size-lg);
   font-weight: 700;
@@ -479,7 +479,7 @@
   text-decoration: none;
 }
 .focus-card a {
-  padding: var(--space-sm) var(--space-14);
+  padding: var(--space-sm) var(--space-lg);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: var(--radius-md);
 }
@@ -491,8 +491,8 @@
 }
 .insight-grid {
   display: grid;
-  gap: var(--space-10);
-  margin-top: var(--space-10);
+  gap: var(--space-md);
+  margin-top: var(--space-md);
 }
 .insight-card {
   display: grid;
@@ -517,10 +517,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  margin: -0.5rem 0 var(--space-18);
+  margin: calc(-1 * var(--space-sm)) 0 var(--space-lg);
 }
 .module-context span {
-  padding: var(--space-xs) var(--space-10);
+  padding: var(--space-xs) var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--surface-1);
@@ -536,9 +536,9 @@
 }
 .trend-card {
   display: grid;
-  gap: var(--space-10);
+  gap: var(--space-md);
   min-width: 0;
-  padding: 0.9375rem var(--space-lg) var(--space-md);
+  padding: var(--space-lg) var(--space-lg) var(--space-md);
 }
 .trend-card > div:first-child {
   display: flex;
@@ -566,5 +566,5 @@
   font-size: var(--font-size-xs);
 }
 .chart-card {
-  padding: var(--space-lg) var(--space-18);
+  padding: var(--space-lg);
 }

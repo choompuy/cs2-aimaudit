@@ -5,11 +5,11 @@
 .aa-table-toolbar {
   display: flex;
   justify-content: flex-end;
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-sm);
 }
 .table-settings-popover > summary {
   min-height: 1.875rem;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -29,14 +29,14 @@
 .table-settings-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-10);
+  gap: var(--space-md);
   width: min(22.5rem, calc(100vw - 1.75rem));
   max-height: min(76vh, 38.75rem);
   overflow: auto;
 }
 .table-settings-heading {
   display: grid;
-  gap: var(--space-9);
+  gap: var(--space-sm);
 }
 .table-settings-heading > strong {
   color: var(--text-primary);
@@ -45,13 +45,13 @@
 .table-settings-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-6);
+  gap: var(--space-sm);
 }
 .table-settings-actions button,
 .table-settings-footer button,
 .table-column-order button {
   min-height: 1.6875rem;
-  padding: var(--space-3) var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -72,7 +72,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-10);
+  gap: var(--space-md);
   min-height: 1.9375rem;
   padding: var(--space-2) var(--space-xs);
   border-radius: var(--radius-sm);
@@ -132,7 +132,7 @@
   justify-content: space-between;
   align-items: center;
   gap: var(--space-sm);
-  padding-top: var(--space-10);
+  padding-top: var(--space-md);
   border-top: 1px solid var(--border-subtle);
 }
 .table-settings-footer span {
@@ -162,7 +162,7 @@
   z-index: 2;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border-strong);
-  padding: 0.7rem 0.85rem 0.6rem;
+  padding: var(--space-md) var(--space-lg) var(--space-md);
   text-align: start;
   vertical-align: bottom;
   /* a two-word label wraps before the grid needs a horizontal scrollbar */
@@ -206,7 +206,7 @@
   align-items: center;
   position: relative;
   min-height: 2.5rem;
-  padding: 0.55rem 0.85rem;
+  padding: var(--space-sm) var(--space-lg);
 }
 .aa-t th.bar,
 .aa-t td.bar {
@@ -242,7 +242,7 @@
   position: relative;
   z-index: 1;
   display: inline-block;
-  padding: var(--space-3) var(--space-9);
+  padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-xs);
   font-weight: 700;
@@ -263,7 +263,7 @@
 }
 .aa-t .cell:has(> .nm) {
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-md);
 }
 /* one icon box for every row, so the names line up */
 .aa-t .cell:has(> .nm) .ic {
@@ -283,7 +283,7 @@
 .aa-t .badge:has(> .mk) {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-sm);
 }
 .aa-t .badge .mk {
   display: inline-flex;
@@ -356,7 +356,7 @@
   background: var(--surface-selected);
 }
 .aa-empty {
-  padding: var(--space-18);
+  padding: var(--space-lg);
   color: var(--text-muted);
 }
 .tone-accent {
@@ -407,8 +407,8 @@
   cursor: default;
 }
 .aa-t td.act .cell {
-  gap: var(--space-6);
-  padding: 0.3rem 0.6rem;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
 }
 .aa-t a {
   color: inherit;

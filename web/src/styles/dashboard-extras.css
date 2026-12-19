@@ -13,7 +13,7 @@
   gap: var(--space-lg);
   min-width: 0;
   margin-top: var(--space-lg);
-  padding: var(--space-20) var(--space-22);
+  padding: var(--space-xl);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: radial-gradient(90% 80% at 100% 0%, var(--accent-soft), transparent 70%), var(--card-bg);
@@ -22,7 +22,7 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: var(--space-14);
+  gap: var(--space-lg);
   margin-bottom: var(--space-sm);
 }
 .dashboard-section-head h2 {
@@ -40,7 +40,7 @@
 .dashboard-section-head select {
   flex: none;
   min-height: 2.125rem;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -63,7 +63,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-10) var(--space-5);
+  padding: var(--space-md) var(--space-xs);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-1);
@@ -85,7 +85,7 @@
 .score-ring::before {
   content: '';
   position: absolute;
-  inset: var(--space-5);
+  inset: var(--space-xs);
   border-radius: 50%;
   background: var(--surface-1);
 }
@@ -96,7 +96,7 @@
   font-variant-numeric: tabular-nums;
 }
 .reading-callout {
-  padding: var(--space-md) var(--space-14);
+  padding: var(--space-md) var(--space-lg);
   border-left: 2px solid var(--accent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--accent-soft);
@@ -108,7 +108,7 @@
   letter-spacing: 0.06em;
 }
 .reading-callout p {
-  margin-top: var(--space-5);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-xs);
   line-height: 1.5;
 }
@@ -137,7 +137,7 @@
   .dashboard-profile-card {
     display: flex;
     flex-direction: column;
-    padding: 0.9375rem;
+    padding: var(--space-lg);
   }
   .dashboard-section-head {
     flex-direction: column;
@@ -149,12 +149,12 @@
 
 /* Dashboard-only filter controls and denser secondary score summaries. */
 .dashboard-controls .period-switch {
-  gap: 1px;
-  padding: var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-xs);
 }
 .dashboard-controls .period-switch button {
   white-space: nowrap;
-  padding-inline: var(--space-9);
+  padding-inline: var(--space-sm);
   font-size: var(--font-size-xs);
 }
 .dashboard-filter-panel {
@@ -168,12 +168,12 @@
   grid-column: 1/-1;
   min-width: 0;
   margin: 0;
-  padding: var(--space-10);
+  padding: var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
 .weapon-filter legend {
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-xs);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   font-weight: 700;
@@ -183,13 +183,13 @@
 .weapon-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
-  gap: var(--space-6);
+  gap: var(--space-sm);
 }
 .weapon-option {
   display: grid;
   place-items: center;
   height: 2.375rem;
-  padding: var(--space-5);
+  padding: var(--space-xs);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -239,11 +239,11 @@
 .focus-feature {
   display: grid;
   grid-template-columns: 4.75rem minmax(0, 1fr) auto;
-  gap: var(--space-18);
+  gap: var(--space-lg);
   align-items: center;
   min-height: 9.125rem;
-  margin: var(--space-md) 0 var(--space-14);
-  padding: var(--space-20) var(--space-22);
+  margin: var(--space-md) 0 var(--space-lg);
+  padding: var(--space-xl);
   background: radial-gradient(60% 130% at 0% 50%, var(--accent-soft), transparent 75%), var(--surface-1);
 }
 .focus-symbol {
@@ -271,7 +271,7 @@
   text-transform: uppercase;
 }
 .focus-copy p {
-  margin: var(--space-6) 0;
+  margin: var(--space-sm) 0;
   color: var(--text-primary);
   font-size: var(--font-size-lg);
   line-height: 1.4;
@@ -284,8 +284,8 @@
 .focus-cta {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-10) 0.8125rem;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: var(--radius-md);
   color: var(--accent);
@@ -308,7 +308,7 @@
 .insight-card {
   position: relative;
   min-height: 9.375rem;
-  padding: 0.9375rem var(--space-lg) 0.8125rem var(--space-18);
+  padding: var(--space-lg);
   box-shadow: none !important;
   overflow: hidden;
 }
@@ -327,7 +327,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-10);
+  gap: var(--space-md);
 }
 .insight-index {
   color: var(--accent);
@@ -342,13 +342,13 @@
   letter-spacing: 0.1em;
 }
 .insight-card p {
-  margin: var(--space-10) 0 auto;
+  margin: var(--space-md) 0 auto;
   font-size: var(--font-size-xs);
   line-height: 1.55;
 }
 .insight-footer {
-  margin-top: var(--space-14);
-  padding-top: var(--space-10);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
   border-top: 1px solid var(--border-subtle);
 }
 .insight-footer small {
@@ -366,7 +366,7 @@
   .focus-feature {
     grid-template-columns: 3.375rem minmax(0, 1fr);
     gap: var(--space-md);
-    padding: 0.9375rem;
+    padding: var(--space-lg);
   }
   .focus-symbol {
     width: 3.125rem;
