@@ -130,6 +130,29 @@ class HttpTransport:
     def get_json(self, url: str, headers: dict | None = None) -> dict:
         return self._request_json(url, headers=headers or {})
 
+    @staticmethod
+    def _stream(resp, part: str, *, max_bytes: int, progress, cancel) -> int:
+        """Copy the response body into `part`; returns the bytes written."""
+        total_raw = resp.headers.get("Content-Length")
+        total = int(total_raw) if total_raw and total_raw.isdigit() else None
+        if total is not None and total > max_bytes:
+            raise NetworkError(f"file too large: {total} bytes")
+        done = 0
+        with open(part, "wb") as out:
+            while True:
+                if cancel is not None and cancel():
+                    raise DownloadCancelled("cancelled between chunks")
+                chunk = resp.read(CHUNK)
+                if not chunk:
+                    break
+                done += len(chunk)
+                if done > max_bytes:
+                    raise NetworkError(f"file larger than {max_bytes} bytes")
+                out.write(chunk)
+                if progress is not None:
+                    progress(done, total)
+        return done
+
     def download(
         self,
         url: str,
@@ -146,26 +169,9 @@ class HttpTransport:
         _scheme_ok(url, demo=True)
         hdrs = {"User-Agent": USER_AGENT, **(headers or {})}
         part = dest + ".part"
-        done = 0
         try:
             with self._open(url, headers=hdrs, timeout=TIMEOUT_DEMO) as resp:
-                total_raw = resp.headers.get("Content-Length")
-                total = int(total_raw) if total_raw and total_raw.isdigit() else None
-                if total is not None and total > max_bytes:
-                    raise NetworkError(f"file too large: {total} bytes")
-                with open(part, "wb") as out:
-                    while True:
-                        if cancel is not None and cancel():
-                            raise DownloadCancelled("cancelled between chunks")
-                        chunk = resp.read(CHUNK)
-                        if not chunk:
-                            break
-                        done += len(chunk)
-                        if done > max_bytes:
-                            raise NetworkError(f"file larger than {max_bytes} bytes")
-                        out.write(chunk)
-                        if progress is not None:
-                            progress(done, total)
+                done = self._stream(resp, part, max_bytes=max_bytes, progress=progress, cancel=cancel)
             if done == 0:
                 raise NetworkError("the server sent an empty file")
             os.replace(part, dest)

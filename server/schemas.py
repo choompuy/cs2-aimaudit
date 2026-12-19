@@ -50,9 +50,12 @@ class FilterSpec(BaseModel):
             raise ValueError("date_from must not be after date_to")
         if self.period == "last_n" and self.last_n is None:
             raise ValueError("last_n is required for period=last_n")
-        if self.distance_min is not None and self.distance_max is not None:
-            if self.distance_min > self.distance_max:
-                raise ValueError("distance_min must not exceed distance_max")
+        if (
+            self.distance_min is not None
+            and self.distance_max is not None
+            and self.distance_min > self.distance_max
+        ):
+            raise ValueError("distance_min must not exceed distance_max")
         return self
 
     def core_filters(self):
@@ -90,9 +93,12 @@ class MatchFilterSpec(BaseModel):
             raise ValueError("round_from and round_to must be supplied together")
         if self.round_from is not None and self.round_from > self.round_to:
             raise ValueError("round_from must not exceed round_to")
-        if self.distance_min is not None and self.distance_max is not None:
-            if self.distance_min > self.distance_max:
-                raise ValueError("distance_min must not exceed distance_max")
+        if (
+            self.distance_min is not None
+            and self.distance_max is not None
+            and self.distance_min > self.distance_max
+        ):
+            raise ValueError("distance_min must not exceed distance_max")
         return self
 
 

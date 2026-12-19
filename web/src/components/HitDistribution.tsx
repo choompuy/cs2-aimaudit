@@ -3,7 +3,7 @@ import { enumLabel } from '../lib/cells'
 import { fmtPct } from '../lib/fmt'
 import type { Translate } from '../lib/i18n'
 
-export interface HitRegion {
+interface HitRegion {
   zone: string
   hits: number
   damage: number

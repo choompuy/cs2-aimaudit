@@ -11,6 +11,8 @@ import { prettyMap } from '../lib/cells'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
+const formatCount = (v: unknown) => (typeof v === 'number' ? String(Math.round(v)) : '—')
+
 export function MatchesPage() {
   const client = useQueryClient()
   const { t, language } = useTranslations()
@@ -85,7 +87,10 @@ export function MatchesPage() {
       />
       {!helperReady && (
         <div className="filter-note">
-          {t('steam_helper_required', 'Steam history and automatic demo downloads are optional; importing local demos does not need Steam or CS2 running.')}{' '}
+          {t(
+            'steam_helper_required',
+            'Steam history and automatic demo downloads are optional; importing local demos does not need Steam or CS2 running.',
+          )}{' '}
           <Link to="/settings">{t('install_it_settings', 'Install it in Settings')}</Link>.
         </div>
       )}
@@ -195,27 +200,13 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
         best: 'low',
       },
       { key: 'score_text', label: t('match_score', 'Score'), kind: 'badge', tone: (_v, row) => RESULT_TONE[row.result ?? ''] ?? null },
-      {
-        key: 'kills',
-        label: t('col_kills', 'Kills'),
-        kind: 'num',
-        basic: false,
-        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
-      },
-      {
-        key: 'deaths',
-        label: t('col_deaths', 'Deaths'),
-        kind: 'num',
-        basic: false,
-        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
-      },
-      {
-        key: 'assists',
-        label: t('col_assists', 'Assists'),
-        kind: 'num',
-        basic: false,
-        format: (v) => (typeof v === 'number' ? String(Math.round(v)) : '—'),
-      },
+      ...(
+        [
+          ['kills', t('col_kills', 'Kills')],
+          ['deaths', t('col_deaths', 'Deaths')],
+          ['assists', t('col_assists', 'Assists')],
+        ] as const
+      ).map(([key, label]) => ({ key, label, kind: 'num' as const, basic: false, format: formatCount })),
       {
         key: 'rating',
         label: t('col_rating', 'Rating'),
@@ -235,5 +226,3 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
     },
   )
 }
-
-

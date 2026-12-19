@@ -7,7 +7,7 @@ import type { TableColumn } from '../lib/tableTypes'
 export type { TableColumn } from '../lib/tableTypes'
 
 /** One cell: [sort value, display text, bar fraction, badge tone, grade 0..1]. */
-export type Cell = [string | number | null, string, number | null, string | null, number | null]
+type Cell = [string | number | null, string, number | null, string | null, number | null]
 
 export interface TableRow {
   i: number

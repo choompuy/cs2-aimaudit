@@ -986,11 +986,9 @@ export default function (component) {
       setEye(masterEye, allOn, allOn ? lab.eye_none || 'Hide all' : lab.eye_all || 'Show all')
     }
   }
-  function updateLeft() {
-    const sums = { CT: { mo: 0, n: 0, mon: false }, T: { mo: 0, n: 0, mon: false } }
-    const aliveBySide = {}
-    // match kills / deaths LIVE: what was before the round + the round's own
-    // events up to the playhead (an enemy kill counts, a team kill / suicide not)
+  // match kills / deaths LIVE: what was before the round + the round's own
+  // events up to the playhead (an enemy kill counts, a team kill / suicide not)
+  function kdLiveAt() {
     const kdLive = P.map((p) => [(p.kd || [0, 0])[0], (p.kd || [0, 0])[1]])
     for (const k of d.kills) {
       if (k[0] > t) continue
@@ -999,158 +997,164 @@ export default function (component) {
       if (vi >= 0 && kdLive[vi]) kdLive[vi][1] += 1
       if (ki >= 0 && vi >= 0 && ki !== vi && kdLive[ki] && P[ki].side !== P[vi].side) kdLive[ki][0] += 1
     }
-    // This runs on EVERY frame while playing: each write below is guarded by
-    // the value it last wrote, so a frame that changes nothing touches no DOM
-    // (no style recalculation, no layout).
-    for (const lr of lrows) {
-      const p = lr.p
-      const s = state(p, t)
-      const alive = s ? s.al : false
-      aliveBySide[p.side] = (aliveBySide[p.side] || 0) + (alive ? 1 : 0)
-      if (lr.dd !== !alive) {
-        lr.dd = !alive
-        lr.row.classList.toggle('dead', !alive)
+    return kdLive
+  }
+
+  // Every updateLeft helper below runs on EVERY frame while playing: each write is
+  // guarded by the value it last wrote, so a frame that changes nothing touches no
+  // DOM (no style recalculation, no layout).
+  function updateKd(lr, kd) {
+    if (lr.kv !== kd[0]) {
+      lr.kv = kd[0]
+      lr.kn.textContent = String(kd[0])
+    }
+    if (lr.dv !== kd[1]) {
+      lr.dv = kd[1]
+      lr.dn.textContent = String(kd[1])
+    }
+  }
+
+  // weapon in hands: icon with the localized tooltip, plain text without icons
+  function updateWeapon(lr, p, alive) {
+    const w = alive ? weaponAt(p, t) : ''
+    if (lr.wk !== w) {
+      lr.wk = w
+      lr.wc.replaceChildren()
+      if (w) {
+        const wIco = iconEl(w, wl(w), iconH(w, 22, 18))
+        if (wIco) lr.wc.appendChild(wIco)
+        else lr.wc.appendChild(el('span', 'rr-wtxt', wl(w) || w))
       }
-      const kd = kdLive[lr.pi]
-      if (lr.kv !== kd[0]) {
-        lr.kv = kd[0]
-        lr.kn.textContent = String(kd[0])
+      lr.wc.title = w ? wl(w) : ''
+    }
+    return w
+  }
+
+  // armor (+ helmet): the silhouette only - no number, and nothing at
+  // zero armor (an empty armor_none icon just adds noise)
+  function updateArmor(lr, p, alive) {
+    const ar = runAt(p.ar, t)
+    const armor = ar ? ar[1] : 0,
+      helm = ar ? ar[2] : 0
+    const ak = ar && alive && armor > 0 ? armorKey(armor, helm) + ':' + armor : ''
+    if (lr.ak === ak) return
+    lr.ak = ak
+    lr.ac.replaceChildren()
+    lr.ac.title = ''
+    if (ak) {
+      const title = (lab.pt_armor || 'armor') + ' ' + armor + (helm ? ' + ' + (lab.pt_helmet || 'helmet') : '')
+      const aIco = iconEl(armorKey(armor, helm), title, 16)
+      lr.ac.title = title
+      if (aIco) lr.ac.appendChild(aIco)
+    }
+  }
+
+  // hp: the number; a dead player gets the skull instead
+  function updateHp(lr, s, alive) {
+    const hp = s && s.hp != null ? s.hp : null
+    if (!alive) {
+      if (lr.hk !== 'dead') {
+        lr.hk = 'dead'
+        lr.hv = null
+        lr.bw = 0
+        // the skull of the icon set; the drawn one when the set is not installed
+        lr.hc.replaceChildren(iconEl('skull', lab.dead || 'dead', 17) || svgSpan(ICO_SKULL, 'rr-pdead'))
+        lr.hc.title = lab.dead || 'dead'
+        lr.hc.className = 'rr-php dead'
+        lr.barf.style.width = '0%'
       }
-      if (lr.dv !== kd[1]) {
-        lr.dv = kd[1]
-        lr.dn.textContent = String(kd[1])
-      }
-      const hp = s && s.hp != null ? s.hp : null
-      // weapon in hands: icon with the localized tooltip, plain text without icons
-      const w = alive ? weaponAt(p, t) : ''
-      if (lr.wk !== w) {
-        lr.wk = w
-        lr.wc.replaceChildren()
-        if (w) {
-          const wIco = iconEl(w, wl(w), iconH(w, 22, 18))
-          if (wIco) lr.wc.appendChild(wIco)
-          else lr.wc.appendChild(el('span', 'rr-wtxt', wl(w) || w))
-        }
-        lr.wc.title = w ? wl(w) : ''
-      }
-      // armor (+ helmet): the silhouette only - no number, and nothing at
-      // zero armor (an empty armor_none icon just adds noise)
-      const ar = runAt(p.ar, t)
-      const armor = ar ? ar[1] : 0,
-        helm = ar ? ar[2] : 0
-      const ak = ar && alive && armor > 0 ? armorKey(armor, helm) + ':' + armor : ''
-      if (lr.ak !== ak) {
-        lr.ak = ak
-        lr.ac.replaceChildren()
-        lr.ac.title = ''
-        if (ak) {
-          const title = (lab.pt_armor || 'armor') + ' ' + armor + (helm ? ' + ' + (lab.pt_helmet || 'helmet') : '')
-          const aIco = iconEl(armorKey(armor, helm), title, 16)
-          lr.ac.title = title
-          if (aIco) lr.ac.appendChild(aIco)
-        }
-      }
-      // hp: the number; a dead player gets the skull instead
-      if (!alive) {
-        if (lr.hk !== 'dead') {
-          lr.hk = 'dead'
-          lr.hv = null
-          lr.bw = 0
-          // the skull of the icon set; the drawn one when the set is not installed
-          lr.hc.replaceChildren(iconEl('skull', lab.dead || 'dead', 17) || svgSpan(ICO_SKULL, 'rr-pdead'))
-          lr.hc.title = lab.dead || 'dead'
-          lr.hc.className = 'rr-php dead'
-          lr.barf.style.width = '0%'
-        }
-      } else {
-        if (lr.hk !== 'hp') {
-          lr.hk = 'hp'
-          lr.hv = null
-          lr.hc.className = 'rr-php'
-        }
-        const hv = hp == null ? '' : String(hp)
-        if (lr.hv !== hv) {
-          lr.hv = hv
-          lr.hc.textContent = hv
-          lr.hc.className = 'rr-php' + (hp != null && hp < 30 ? ' low' : '')
-          lr.hc.title = (lab.pt_hp || 'hp') + ' ' + hv
-        }
-        const bw = hp == null ? 0 : Math.max(0, Math.min(100, hp))
-        if (lr.bw !== bw) {
-          lr.bw = bw
-          lr.barf.style.width = bw + '%'
-        }
-      }
-      // money (the gear value is not shown on the card)
-      const mo = valAt(p.mo, t, null)
-      if (lr.mv !== mo) {
-        lr.mv = mo
-        lr.mc.textContent = mo == null ? '' : money(mo)
-        lr.mc.title = mo == null ? '' : (lab.pt_money_t || 'money') + ' ' + money(mo)
-      }
-      // utility: the grenades; the slot at the right end of that line holds the bomb
-      // (T) or the defuse kit (CT) - so a CT line is never left with a hole
-      const inv = alive ? (runAt(p.inv, t) || [0, []])[1] : []
-      const kit = alive && valAt(p.kit, t, 0) === 1
-      const us = inv
-        .filter((k) => GRENADES.indexOf(k) >= 0)
-        .sort()
-        .join(',')
-      if (lr.us !== us) {
-        lr.us = us
-        lr.util.replaceChildren()
-        const cnt = countKeys(inv)
-        for (const g of GRENADES) {
-          for (let n = 0; n < (cnt[g] || 0); n++) {
-            const gIco = iconEl(g, wl(g), 16)
-            if (gIco) lr.util.appendChild(gIco)
-            else lr.util.append(el('span', 'rr-wtxt', wl(g) || g))
-          }
-        }
-      }
-      const carries = inv.indexOf('c4') >= 0 && w !== 'c4' // in hands it is the weapon
-      const is = carries ? 'c' : kit ? 'k' : ''
-      if (lr.is !== is) {
-        lr.is = is
-        lr.bc.replaceChildren()
-        // the bomb and the kit in the colour of the other icons: a coloured one
-        // vanishes on the team-coloured HP fill
-        if (is.indexOf('c') >= 0) {
-          const ic = iconEl('c4', lab.pt_bomb || 'carries the bomb', 16)
-          if (ic) lr.bc.appendChild(ic)
-        } else if (is.indexOf('k') >= 0) {
-          const ic = iconEl('defuse', lab.pt_kit || 'defuse kit', 16)
-          if (ic) lr.bc.appendChild(ic)
-        }
-      }
-      // blinded: the wash and the seconds
-      const bl = alive ? blindAt(lr.pi, t) : null
-      if (lr.bl !== !!bl) {
-        lr.bl = !!bl
-        lr.row.classList.toggle('blind', !!bl)
-        lr.fws.parentNode.title = bl ? lab.pt_blind || 'flashed' : ''
-      }
-      if (bl) {
-        const bk = Math.round(bl.k * 400) / 400,
-          bs = bl.left.toFixed(1)
-        if (lr.bk !== bk) {
-          lr.bk = bk
-          lr.fwi.style.setProperty('--k', String(bk))
-        }
-        if (lr.bs !== bs) {
-          lr.bs = bs
-          lr.fws.textContent = bs
-        }
-      }
-      const sm = sums[p.side]
-      if (sm) {
-        sm.n += 1
-        if (mo != null) {
-          sm.mo += mo
-          sm.mon = true
+      return
+    }
+    if (lr.hk !== 'hp') {
+      lr.hk = 'hp'
+      lr.hv = null
+      lr.hc.className = 'rr-php'
+    }
+    const hv = hp == null ? '' : String(hp)
+    if (lr.hv !== hv) {
+      lr.hv = hv
+      lr.hc.textContent = hv
+      lr.hc.className = 'rr-php' + (hp != null && hp < 30 ? ' low' : '')
+      lr.hc.title = (lab.pt_hp || 'hp') + ' ' + hv
+    }
+    const bw = hp == null ? 0 : Math.max(0, Math.min(100, hp))
+    if (lr.bw !== bw) {
+      lr.bw = bw
+      lr.barf.style.width = bw + '%'
+    }
+  }
+
+  // money (the gear value is not shown on the card)
+  function updateMoney(lr, p) {
+    const mo = valAt(p.mo, t, null)
+    if (lr.mv !== mo) {
+      lr.mv = mo
+      lr.mc.textContent = mo == null ? '' : money(mo)
+      lr.mc.title = mo == null ? '' : (lab.pt_money_t || 'money') + ' ' + money(mo)
+    }
+    return mo
+  }
+
+  // utility: the grenades; the slot at the right end of that line holds the bomb
+  // (T) or the defuse kit (CT) - so a CT line is never left with a hole
+  function updateUtility(lr, p, alive, w) {
+    const inv = alive ? (runAt(p.inv, t) || [0, []])[1] : []
+    const kit = alive && valAt(p.kit, t, 0) === 1
+    const us = inv
+      .filter((k) => GRENADES.indexOf(k) >= 0)
+      .sort()
+      .join(',')
+    if (lr.us !== us) {
+      lr.us = us
+      lr.util.replaceChildren()
+      const cnt = countKeys(inv)
+      for (const g of GRENADES) {
+        for (let n = 0; n < (cnt[g] || 0); n++) {
+          const gIco = iconEl(g, wl(g), 16)
+          if (gIco) lr.util.appendChild(gIco)
+          else lr.util.append(el('span', 'rr-wtxt', wl(g) || g))
         }
       }
     }
+    const carries = inv.indexOf('c4') >= 0 && w !== 'c4' // in hands it is the weapon
+    const is = carries ? 'c' : kit ? 'k' : ''
+    if (lr.is !== is) {
+      lr.is = is
+      lr.bc.replaceChildren()
+      // the bomb and the kit in the colour of the other icons: a coloured one
+      // vanishes on the team-coloured HP fill
+      if (is.indexOf('c') >= 0) {
+        const ic = iconEl('c4', lab.pt_bomb || 'carries the bomb', 16)
+        if (ic) lr.bc.appendChild(ic)
+      } else if (is.indexOf('k') >= 0) {
+        const ic = iconEl('defuse', lab.pt_kit || 'defuse kit', 16)
+        if (ic) lr.bc.appendChild(ic)
+      }
+    }
+  }
+
+  // blinded: the wash and the seconds
+  function updateBlind(lr, alive) {
+    const bl = alive ? blindAt(lr.pi, t) : null
+    if (lr.bl !== !!bl) {
+      lr.bl = !!bl
+      lr.row.classList.toggle('blind', !!bl)
+      lr.fws.parentNode.title = bl ? lab.pt_blind || 'flashed' : ''
+    }
+    if (!bl) return
+    const bk = Math.round(bl.k * 400) / 400,
+      bs = bl.left.toFixed(1)
+    if (lr.bk !== bk) {
+      lr.bk = bk
+      lr.fwi.style.setProperty('--k', String(bk))
+    }
+    if (lr.bs !== bs) {
+      lr.bs = bs
+      lr.fws.textContent = bs
+    }
+  }
+
+  function updateSideHeads(sums, aliveBySide) {
     for (const side in sideHeads) {
       const h = sideHeads[side]
       const sm = sums[side]
@@ -1167,6 +1171,38 @@ export default function (component) {
         h.m.title = mon ? (lab.pt_money_t || 'money') + ' ' + mt : ''
       }
     }
+  }
+
+  function updateLeft() {
+    const sums = { CT: { mo: 0, n: 0, mon: false }, T: { mo: 0, n: 0, mon: false } }
+    const aliveBySide = {}
+    const kdLive = kdLiveAt()
+    for (const lr of lrows) {
+      const p = lr.p
+      const s = state(p, t)
+      const alive = s ? s.al : false
+      aliveBySide[p.side] = (aliveBySide[p.side] || 0) + (alive ? 1 : 0)
+      if (lr.dd !== !alive) {
+        lr.dd = !alive
+        lr.row.classList.toggle('dead', !alive)
+      }
+      updateKd(lr, kdLive[lr.pi])
+      const w = updateWeapon(lr, p, alive)
+      updateArmor(lr, p, alive)
+      updateHp(lr, s, alive)
+      const mo = updateMoney(lr, p)
+      updateUtility(lr, p, alive, w)
+      updateBlind(lr, alive)
+      const sm = sums[p.side]
+      if (sm) {
+        sm.n += 1
+        if (mo != null) {
+          sm.mo += mo
+          sm.mon = true
+        }
+      }
+    }
+    updateSideHeads(sums, aliveBySide)
   }
   // the player under the pointer (his card or his marker): the same one is
   // ringed on the map and outlined in the list
@@ -2215,11 +2251,9 @@ export default function (component) {
     ctx.stroke()
   }
 
-  function drawPlayers() {
+  // the visible players with their screen position, size and state
+  function playerDrawables(z) {
     const R0 = Math.max(6.5, Math.min(8, H / 85))
-    ctx.textAlign = 'center'
-    marks = []
-    const z = duelAt(sel)
     const ord = []
     P.forEach((p, pi) => {
       if (!visible(p)) return
@@ -2232,6 +2266,10 @@ export default function (component) {
       const hot = pi === hov || (!!z && (z.ki === pi || z.vi === pi))
       ord.push({ p: p, pi: pi, s: s, px: q[0], py: q[1], R: R0 * k, hot: hot, bl: s.al ? blindAt(pi, t) : null, w: '' })
     })
+    return ord
+  }
+
+  function sortDrawables(ord) {
     // z-order on the map: the dead sink to the bottom (the earlier the death,
     // the lower they lie); the living keep the LEFT TABLE's order - the top
     // row of the list paints last, on top
@@ -2242,6 +2280,10 @@ export default function (component) {
       if (ad) return deathTick[A.pi] - deathTick[B.pi]
       return B.pi - A.pi
     })
+  }
+
+  // the first pass: every marker (a dead one as the skull / cross), the rings
+  function drawMarkers(ord) {
     for (const it of ord) {
       const s = it.s,
         px = it.px,
@@ -2279,8 +2321,10 @@ export default function (component) {
         ctx.stroke()
       }
     }
-    // the second pass, over every marker: the weapon and the bomb on one row
-    // under it
+  }
+
+  // the second pass, over every marker: the weapon and the bomb on one row under it
+  function drawMarkerGear(ord) {
     for (const it of ord) {
       const p = it.p,
         s = it.s,
@@ -2314,8 +2358,12 @@ export default function (component) {
         ctx.textAlign = 'center'
       }
     }
-    // the names last, over everything. Their places do not depend on what is
-    // hovered: the living first, a dead one's name (hover only) gives way
+  }
+
+  // the names last, over everything
+  function drawNamePlates(ord) {
+    // their places do not depend on what is hovered: the living first, a dead
+    // one's name (hover only) gives way
     const taken = []
     for (let i = ord.length - 1; i >= 0; i--) {
       const it = ord[i],
@@ -2353,6 +2401,16 @@ export default function (component) {
         ctx.fillText(nm, px, y + 12.5)
       }
     }
+  }
+
+  function drawPlayers() {
+    ctx.textAlign = 'center'
+    marks = []
+    const ord = playerDrawables(duelAt(sel))
+    sortDrawables(ord)
+    drawMarkers(ord)
+    drawMarkerGear(ord)
+    drawNamePlates(ord)
   }
   // the markers of the current frame, for the hover (hoverAt)
   let marks = []

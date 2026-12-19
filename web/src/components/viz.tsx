@@ -85,7 +85,7 @@ export function StatTiles({ items, columns }: { items: StatItem[]; columns?: num
   )
 }
 
-export interface ColumnItem {
+interface ColumnItem {
   key: string
   label: string
   value: number | null
@@ -150,7 +150,7 @@ export function Mirror({ up, down, labels, upName, downName }: { up: number[]; d
   )
 }
 
-export interface FormGame {
+interface FormGame {
   key: string
   result: string | null
   title: string

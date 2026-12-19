@@ -112,44 +112,64 @@ def _parse_players(p):
     return players, flookup, name_to_sid, header
 
 
+_EVENT_NAMES = [
+    "player_death",
+    "weapon_fire",
+    "player_hurt",
+    # the flashes (the Utility page; the flashed-shot state reads it too)
+    "player_blind",
+    # begin_new_match marks the live start, round_freeze_end bounds the rounds
+    "begin_new_match",
+    "round_freeze_end",
+]
+_OTHER_FIELDS = ["total_rounds_played", "is_warmup_period"]
+# map zones (player=) and the round clock (other=); round_start_time is the freeze END.
+# Parsers that do not know a field fall back step by step, the columns stay absent =
+# unknown.
+_EVENT_QUERIES = (
+    # with the positions of both players (the Map page)
+    {
+        "player": ["last_place_name", "X", "Y", "Z"],
+        "other": _OTHER_FIELDS + ["game_time", "round_start_time"],
+    },
+    {
+        "player": ["last_place_name"],
+        "other": _OTHER_FIELDS + ["game_time", "round_start_time"],
+    },
+    {"other": _OTHER_FIELDS},
+    {},
+)
+_DEATH_IDS = (
+    ("attacker_steamid", "attacker_name"),
+    ("user_steamid", "user_name"),
+    # the same float64 steamid collisions as the attacker column
+    ("assister_steamid", "assister_name"),
+)
+_FIRE_IDS = (("user_steamid", "user_name"),)
+_HURT_IDS = (("attacker_steamid", "attacker_name"), ("user_steamid", "user_name"))
+_BLIND_IDS = (("attacker_steamid", "attacker_name"), ("user_steamid", "user_name"))
+
+
+def _query_events(p) -> dict:
+    """The first event query the parser accepts (newest fields first)."""
+    last_err: Exception | None = None
+    for kw in _EVENT_QUERIES:
+        try:
+            return dict(p.parse_events(_EVENT_NAMES, **kw))
+        except Exception as e:  # noqa: BLE001 - unknown fields on old parsers
+            last_err = e
+    raise last_err  # type: ignore[misc]
+
+
+def _fix_ids_in_place(df, pairs, flookup, name_to_sid) -> None:
+    for c, nc in pairs:
+        if c in df:
+            df[c] = fix_ids(df[c], flookup, df[nc] if nc in df.columns else None, name_to_sid)
+
+
 def _parse_events_frames(p, flookup, name_to_sid):
     """Phase 2: the event frames with steamids fixed in place."""
-    _events = [
-        "player_death",
-        "weapon_fire",
-        "player_hurt",
-        # the flashes (the Utility page; the flashed-shot state reads it too)
-        "player_blind",
-        # begin_new_match marks the live start, round_freeze_end bounds the rounds
-        "begin_new_match",
-        "round_freeze_end",
-    ]
-    _other = ["total_rounds_played", "is_warmup_period"]
-    ev: dict | None = None
-    last_ev_err: Exception | None = None
-    # map zones (player=) and the round clock (other=); round_start_time is the freeze
-    # END. Parsers that do not know a field fall back step by step, the columns stay
-    # absent = unknown.
-    for kw in (
-        # with the positions of both players (the Map page)
-        {
-            "player": ["last_place_name", "X", "Y", "Z"],
-            "other": _other + ["game_time", "round_start_time"],
-        },
-        {
-            "player": ["last_place_name"],
-            "other": _other + ["game_time", "round_start_time"],
-        },
-        {"other": _other},
-        {},
-    ):
-        try:
-            ev = dict(p.parse_events(_events, **kw))
-            break
-        except Exception as e:  # noqa: BLE001 - unknown fields on old parsers
-            last_ev_err = e
-    if ev is None:
-        raise last_ev_err  # type: ignore[misc]
+    ev = _query_events(p)
     deaths = ev.get("player_death", pd.DataFrame())
     fires = ev.get("weapon_fire", pd.DataFrame())
     hurts = ev.get("player_hurt", pd.DataFrame())
@@ -158,43 +178,12 @@ def _parse_events_frames(p, flookup, name_to_sid):
     blinds = ev.get("player_blind")
     if blinds is not None and len(blinds):
         blinds = blinds.copy()
-        for c, nc in (("attacker_steamid", "attacker_name"), ("user_steamid", "user_name")):
-            if c in blinds:
-                blinds[c] = fix_ids(
-                    blinds[c],
-                    flookup,
-                    blinds[nc] if nc in blinds.columns else None,
-                    name_to_sid,
-                )
+        _fix_ids_in_place(blinds, _BLIND_IDS, flookup, name_to_sid)
         ev["player_blind"] = blinds
-    for df, pairs in (
-        (
-            deaths,
-            (
-                ("attacker_steamid", "attacker_name"),
-                ("user_steamid", "user_name"),
-                # the same float64 steamid collisions as the attacker column
-                ("assister_steamid", "assister_name"),
-            ),
-        ),
-        (fires, (("user_steamid", "user_name"),)),
-        (
-            hurts,
-            (("attacker_steamid", "attacker_name"), ("user_steamid", "user_name")),
-        ),
-    ):
-        for c, nc in pairs:
-            if c in df:
-                df[c] = fix_ids(
-                    df[c],
-                    flookup,
-                    df[nc] if nc in df.columns else None,
-                    name_to_sid,
-                )
+    for df, pairs in ((deaths, _DEATH_IDS), (fires, _FIRE_IDS), (hurts, _HURT_IDS)):
+        _fix_ids_in_place(df, pairs, flookup, name_to_sid)
     if "distance" in deaths.columns:
-        deaths["distance"] = (
-            pd.to_numeric(deaths["distance"], errors="coerce") * UNITS_PER_M
-        )
+        deaths["distance"] = pd.to_numeric(deaths["distance"], errors="coerce") * UNITS_PER_M
     return ev, deaths, fires, hurts
 
 
@@ -664,12 +653,11 @@ def _official_end_ticks(round_events, live_start) -> list[int]:
 
 def _named_event_windows(deaths, fires, hurts):
     """(tick, round+1) of every event - the events' own round numbers."""
-    _win_parts = []
-    for _df in (deaths, fires, hurts):
-        if len(_df) and "tick" in _df.columns:
-            _win_parts.append(
-                pd.DataFrame({"tick": _df["tick"], "round": _round_col(_df) + 1})
-            )
+    _win_parts = [
+        pd.DataFrame({"tick": _df["tick"], "round": _round_col(_df) + 1})
+        for _df in (deaths, fires, hurts)
+        if len(_df) and "tick" in _df.columns
+    ]
     return (
         pd.concat(_win_parts, ignore_index=True)
         if _win_parts

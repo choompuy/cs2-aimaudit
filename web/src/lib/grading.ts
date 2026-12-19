@@ -7,7 +7,7 @@ export interface GradeThresholds {
   lowerIsBetter?: boolean
 }
 
-export type GradeRule = GradeThresholds | { quality: true }
+type GradeRule = GradeThresholds | { quality: true }
 
 /** The single client-side grading rule used by metric tiles, badges, charts and tables. */
 export function gradeMetric(value: number | null | undefined, rule: GradeRule): GradeLevel | null {

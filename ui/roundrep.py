@@ -134,10 +134,44 @@ def _key_bits(g, grid, keys, alive):
     return kb.tolist()
 
 
-def _player_frames(data, grid, keys, two_level, radar, side_of, name_of):
-    """One row per player; arrays the round does not need stay absent."""
+def _player_row(sid, g, wx, wy, side, kd, name, grid, keys, two_level, radar) -> dict:
+    """One player's arrays for the round; arrays the round does not need stay absent."""
     import core as _core  # lazy: keeps the payload builder import-light
 
+    p: dict = {
+        "sid": sid,
+        "name": name,
+        "side": side if side in ("CT", "T") else "?",
+        "kd": [int(kd[0]), int(kd[1])],  # match kills / deaths before the round
+        "x": _ri(wx),
+        "y": _ri(wy),
+        "yaw": _ri(_ffilled(g, "yaw")),
+    }
+    if "Z" in g.columns and two_level:
+        p["lvl"] = _core.on_lower_level(_ffilled(g, "Z"), dict(radar)).astype(int).tolist()
+    if "health" in g.columns:
+        hp = pd.to_numeric(g["health"], errors="coerce").ffill().bfill().fillna(-1)
+        p["hp"] = hp.clip(-1, 100).astype(int).tolist()
+    alive = None
+    if "is_alive" in g.columns:
+        alive = g["is_alive"].astype(float).ffill().fillna(1.0).astype(bool).to_numpy()
+        p["al"] = alive.astype(int).tolist()
+    if "flash_duration" in g.columns:
+        fl = pd.to_numeric(g["flash_duration"], errors="coerce").ffill().fillna(0.0).to_numpy()
+        if (fl > 0.2).any():  # most players are never flashed: no array
+            p["fl"] = [_r1(v) for v in fl]
+    if "active_weapon_name" in g.columns:
+        p["w"] = _weapon_changes(g, grid)
+    # the economy: armor (+ helmet), kit, money, gear value, inventory
+    p.update(_economy_fields(g, grid))
+    kb = _key_bits(g, grid, keys, alive)
+    if kb is not None:
+        p["kb"] = kb
+    return p
+
+
+def _player_frames(data, grid, keys, two_level, radar, side_of, name_of):
+    """One row per player; arrays the round does not need stay absent."""
     players: list[dict] = []
     xall: list[float] = []
     yall: list[float] = []
@@ -152,38 +186,10 @@ def _player_frames(data, grid, keys, two_level, radar, side_of, name_of):
         wx, wy = _ffilled(g, "X"), _ffilled(g, "Y")
         if not len(wx) or np.isnan(wx).all():
             continue
-        side = side_of(sid)
         kd = (data.get("kd0") or {}).get(sid) or (0, 0)
-        p: dict = {
-            "sid": sid,
-            "name": name_of(sid),
-            "side": side if side in ("CT", "T") else "?",
-            "kd": [int(kd[0]), int(kd[1])],  # match kills / deaths before the round
-            "x": _ri(wx),
-            "y": _ri(wy),
-            "yaw": _ri(_ffilled(g, "yaw")),
-        }
-        if "Z" in g.columns and two_level:
-            p["lvl"] = _core.on_lower_level(_ffilled(g, "Z"), dict(radar)).astype(int).tolist()
-        if "health" in g.columns:
-            hp = pd.to_numeric(g["health"], errors="coerce").ffill().bfill().fillna(-1)
-            p["hp"] = hp.clip(-1, 100).astype(int).tolist()
-        alive = None
-        if "is_alive" in g.columns:
-            alive = g["is_alive"].astype(float).ffill().fillna(1.0).astype(bool).to_numpy()
-            p["al"] = alive.astype(int).tolist()
-        if "flash_duration" in g.columns:
-            fl = pd.to_numeric(g["flash_duration"], errors="coerce").ffill().fillna(0.0).to_numpy()
-            if (fl > 0.2).any():  # most players are never flashed: no array
-                p["fl"] = [_r1(v) for v in fl]
-        if "active_weapon_name" in g.columns:
-            p["w"] = _weapon_changes(g, grid)
-        # the economy: armor (+ helmet), kit, money, gear value, inventory
-        p.update(_economy_fields(g, grid))
-        kb = _key_bits(g, grid, keys, alive)
-        if kb is not None:
-            p["kb"] = kb
-        players.append(p)
+        players.append(
+            _player_row(sid, g, wx, wy, side_of(sid), kd, name_of(sid), grid, keys, two_level, radar)
+        )
         xall += wx[~np.isnan(wx)].tolist()
         yall += wy[~np.isnan(wy)].tolist()
     return players, xall, yall

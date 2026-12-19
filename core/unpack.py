@@ -39,9 +39,12 @@ def _unpack(ext: str, p: str, tmp: str) -> None:
                 shutil.copyfileobj(src, dst)
         elif ext == ".zst":
             zstd = _zstandard_module()
-            with open(p, "rb") as src, open(tmp, "wb") as dst:
-                with zstd.ZstdDecompressor().stream_reader(src) as rdr:
-                    shutil.copyfileobj(rdr, dst)
+            with (
+                open(p, "rb") as src,
+                open(tmp, "wb") as dst,
+                zstd.ZstdDecompressor().stream_reader(src) as rdr,
+            ):
+                shutil.copyfileobj(rdr, dst)
         else:  # .zip
             with zipfile.ZipFile(p) as z:
                 members = sorted(n for n in z.namelist() if n.lower().endswith(".dem"))

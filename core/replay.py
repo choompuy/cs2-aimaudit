@@ -308,22 +308,20 @@ def _round_events(demo: Demo, lo: int, hi: int):
     out_kills: list[tuple[int, str, str, str, bool]] = []
     d = _events_in_window(deaths, lo, hi, {"tick", "attacker_steamid", "user_steamid"})
     if d is not None:
-        for r in d.itertuples():
-            out_kills.append(
-                (
-                    int(r.tick),
-                    str(r.attacker_steamid),
-                    str(r.user_steamid),
-                    norm_weapon(getattr(r, "weapon", "") or ""),
-                    bool(getattr(r, "headshot", False)),
-                )
+        out_kills = [
+            (
+                int(r.tick),
+                str(r.attacker_steamid),
+                str(r.user_steamid),
+                norm_weapon(getattr(r, "weapon", "") or ""),
+                bool(getattr(r, "headshot", False)),
             )
+            for r in d.itertuples()
+        ]
     out_hits: list[tuple[int, str, str]] = []
     h = _events_in_window(hurts, lo, hi, {"tick", "attacker_steamid", "user_steamid"})
     if h is not None:
-        for r in h.itertuples():
-            a, u = str(r.attacker_steamid), str(r.user_steamid)
-            out_hits.append((int(r.tick), a, u))
+        out_hits = [(int(r.tick), str(r.attacker_steamid), str(r.user_steamid)) for r in h.itertuples()]
     return out_shots, out_kills, out_hits
 
 
@@ -399,6 +397,54 @@ def _sid_col(df: pd.DataFrame, col: str, flookup, name_to_sid) -> pd.Series:
     return fix_ids(df[col], flookup, names, name_to_sid).astype(str)
 
 
+def _flight_frame(g, flookup, name_to_sid) -> pd.DataFrame:
+    """The projectile positions: one row per (grenade entity, tick)."""
+    fly = pd.DataFrame(columns=["tick", "ent", "sid", "kind", "x", "y", "z"])
+    need = {"grenade_type", "grenade_entity_id", "x", "y", "z", "tick", "steamid"}
+    if g is None or not len(g) or not need <= set(g.columns):
+        return fly
+    kind = g["grenade_type"].map(_NADE_PROJECTILE)
+    g = g[kind.notna() & g["x"].notna() & g["y"].notna()]
+    if not len(g):
+        return fly
+    return pd.DataFrame(
+        {
+            "tick": g["tick"].astype("int64"),
+            "ent": g["grenade_entity_id"].astype("int64"),
+            "sid": _sid_col(g, "steamid", flookup, name_to_sid),
+            "kind": kind[g.index],
+            "x": g["x"].astype(float),
+            "y": g["y"].astype(float),
+            "z": g["z"].astype(float),
+        }
+    ).sort_values(["ent", "tick"]).reset_index(drop=True)
+
+
+def _effect_rows(kind, start, end, life_s, ev, flookup, name_to_sid, tickrate) -> list:
+    """The effects (smoke / fire / ...) of one kind: (kind, sid, start, end, x, y, z)."""
+    a = ev.get(start)
+    if a is None or not len(a) or not {"tick", "x", "y"} <= set(a.columns):
+        return []
+    a = a.sort_values("tick")
+    sids = (
+        _sid_col(a, "user_steamid", flookup, name_to_sid)
+        if "user_steamid" in a.columns else pd.Series(str(NA), index=a.index)
+    )
+    b = ev.get(end) if end else None
+    ends: dict = {}
+    if b is not None and len(b) and {"tick", "entityid"} <= set(b.columns):
+        for e, grp in b.groupby("entityid"):
+            ends[e] = sorted(int(x) for x in grp["tick"])
+    rows = []
+    for r, sid in zip(a.itertuples(index=False), sids, strict=True):
+        t0 = int(r.tick)
+        later = [x for x in ends.get(getattr(r, "entityid", None), ()) if x >= t0]
+        t1 = later[0] if later else t0 + int(life_s * tickrate)
+        z = getattr(r, "z", np.nan)
+        rows.append((kind, sid, t0, t1, float(r.x), float(r.y), float(z)))
+    return rows
+
+
 def _match_nades(path: str, tickrate: int) -> tuple[pd.DataFrame, list]:
     """(the projectile positions, the effects) of the whole match, parsed once per demo
     file: parse_grenades reads the whole demo (about a second and a half), so every
@@ -411,53 +457,19 @@ def _match_nades(path: str, tickrate: int) -> tuple[pd.DataFrame, list]:
         return _nade_memo[key]
     parser = DemoParser(path)
     flookup, name_to_sid = build_id_lookup(parser.parse_player_info())
-    fly = pd.DataFrame(columns=["tick", "ent", "sid", "kind", "x", "y", "z"])
     try:
         g = parser.parse_grenades()
     except Exception:  # noqa: BLE001 - an old parser / a broken demo: no flights
         g = None
-    need = {"grenade_type", "grenade_entity_id", "x", "y", "z", "tick", "steamid"}
-    if g is not None and len(g) and need <= set(g.columns):
-        kind = g["grenade_type"].map(_NADE_PROJECTILE)
-        g = g[kind.notna() & g["x"].notna() & g["y"].notna()]
-        if len(g):
-            fly = pd.DataFrame(
-                {
-                    "tick": g["tick"].astype("int64"),
-                    "ent": g["grenade_entity_id"].astype("int64"),
-                    "sid": _sid_col(g, "steamid", flookup, name_to_sid),
-                    "kind": kind[g.index],
-                    "x": g["x"].astype(float),
-                    "y": g["y"].astype(float),
-                    "z": g["z"].astype(float),
-                }
-            ).sort_values(["ent", "tick"]).reset_index(drop=True)
-    fx: list = []
+    fly = _flight_frame(g, flookup, name_to_sid)
     names = sorted({e for a, b, _ in _NADE_FX.values() for e in (a, b) if e})
     try:
         ev = dict(parser.parse_events(names))
     except Exception:  # noqa: BLE001
         ev = {}
+    fx: list = []
     for kind, (start, end, life_s) in _NADE_FX.items():
-        a = ev.get(start)
-        if a is None or not len(a) or not {"tick", "x", "y"} <= set(a.columns):
-            continue
-        a = a.sort_values("tick")
-        sids = (
-            _sid_col(a, "user_steamid", flookup, name_to_sid)
-            if "user_steamid" in a.columns else pd.Series(str(NA), index=a.index)
-        )
-        b = ev.get(end) if end else None
-        ends: dict = {}
-        if b is not None and len(b) and {"tick", "entityid"} <= set(b.columns):
-            for e, grp in b.groupby("entityid"):
-                ends[e] = sorted(int(x) for x in grp["tick"])
-        for r, sid in zip(a.itertuples(index=False), sids, strict=True):
-            t0 = int(r.tick)
-            later = [x for x in ends.get(getattr(r, "entityid", None), ()) if x >= t0]
-            t1 = later[0] if later else t0 + int(life_s * tickrate)
-            z = getattr(r, "z", np.nan)
-            fx.append((kind, sid, t0, t1, float(r.x), float(r.y), float(z)))
+        fx += _effect_rows(kind, start, end, life_s, ev, flookup, name_to_sid, tickrate)
     _nade_memo.clear()  # one demo at a time: the replay shows one match
     _nade_memo[key] = (fly, fx)
     return fly, fx

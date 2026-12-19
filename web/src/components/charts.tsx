@@ -17,7 +17,7 @@ const TOOLTIP = {
   cursor: { stroke: 'var(--border-strong)', fill: 'var(--surface-hover)' },
 } as const
 
-export interface TrendPoint {
+interface TrendPoint {
   value: number | null
   roll?: number | null
   label?: string

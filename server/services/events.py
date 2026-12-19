@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from collections import deque
@@ -30,11 +31,9 @@ class EventHub:
                     except (asyncio.QueueEmpty, asyncio.QueueFull):
                         pass
 
-            try:
+            # The subscriber's event loop may already be closing.
+            with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(deliver)
-            except RuntimeError:
-                # The subscriber's event loop is already closing.
-                pass
 
     async def subscribe(self):
         queue: asyncio.Queue = asyncio.Queue(maxsize=32)

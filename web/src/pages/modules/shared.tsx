@@ -46,7 +46,7 @@ export function TrendSection({
   )
 }
 
-export function TrendCard({
+function TrendCard({
   metric,
   total,
   rows: points0,

@@ -1,4 +1,4 @@
-export interface ApiBootstrap {
+interface ApiBootstrap {
   token: string
 }
 
@@ -87,7 +87,7 @@ export interface DashboardBundle {
 
 let apiToken: string | null = null
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,

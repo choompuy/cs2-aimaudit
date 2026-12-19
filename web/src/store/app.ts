@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type Language = 'en' | 'ru'
+type Language = 'en' | 'ru'
 
 interface AppState {
   language: Language
