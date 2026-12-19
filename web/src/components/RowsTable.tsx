@@ -22,12 +22,12 @@ const RESULT_TONE: Record<string, string> = { win: 'positive', loss: 'negative',
 
 /** Plain API rows through the one DataTable: [key, label] columns, generic formatting. */
 export function RowsTable({
-  rows,
+  rows = [],
   columns,
   ratingBands,
   settingsKey,
 }: {
-  rows: Row[]
+  rows?: Row[]
   columns?: Array<[string, string]>
   ratingBands?: [number, number, number]
   settingsKey?: string

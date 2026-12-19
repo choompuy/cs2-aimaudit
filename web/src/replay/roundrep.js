@@ -825,10 +825,7 @@ export default function (component) {
     w.append(ic || svgSpan(markup, 'rr-pki'), n)
     return { w: w, n: n }
   }
-  function buildLeft() {
-    left.replaceChildren()
-    lrows.length = 0
-    for (const k in sideHeads) delete sideHeads[k]
+  function buildLeftHeader() {
     const head = el('div', 'rr-lh')
     // collapse button on the left, label on the right
     const colL = el('button', 'rr-eye rr-col', '\u2013')
@@ -859,119 +856,136 @@ export default function (component) {
     })
     head.appendChild(masterEye)
     left.appendChild(head)
+  }
+
+  // a group per side (a column of its own in the stacked layout); the players
+  // inside are sorted by nickname
+  function buildSideGroup(side) {
+    const grp = el('div', 'rr-pg ' + sideCls(side))
+    const th2 = el('div', 'rr-th ' + sideCls(side))
+    const cntEl = el('span', null, (side === 'CT' ? 'CT' : side === 'T' ? 'T' : '?') + ' \u00B7 0')
+    const cashEl = el('span', 'rr-th-m', '')
+    th2.append(cntEl, cashEl)
+    sideHeads[side] = { l: cntEl, m: cashEl }
+    grp.appendChild(th2)
+    left.appendChild(grp)
+    return grp
+  }
+
+  // one player's card, appended to its side's group; EVERY element is a slot of a fixed size
+  function buildPlayerRow(p, pi, grp) {
+    // a spectator-style card, no photo. EVERY element below is a slot of a
+    // fixed size that exists whether it holds an icon or not, so nothing
+    // moves when an icon appears or goes away (see roundrep.css):
+    //   name   | weapon armor HP
+    //   K/D money | grenades+kit bomb
+    const row = el('div', 'rr-prow ' + sideCls(p.side))
+    const eye = el('button', 'rr-eye')
+    eye.type = 'button'
+    eye.addEventListener('click', () => {
+      if (S.hidden[p.sid]) delete S.hidden[p.sid]
+      else S.hidden[p.sid] = true
+      applyHidden()
+      draw()
+    })
+    const nameCell = el('span', 'rr-pn')
+    const nm = el('span', 'rr-pname', p.name)
+    nm.title = p.name
+    nameCell.append(nm)
+    const wc = el('span', 'rr-pw')
+    const ac = el('span', 'rr-pa')
+    const hc = el('span', 'rr-php', '')
+    const lineOf = (cls) => {
+      const ln = el('div', cls)
+      const l = el('span', 'rr-pl-l'),
+        r = el('span', 'rr-pl-r')
+      ln.append(l, r)
+      return { ln: ln, l: l, r: r }
+    }
+    const L1 = lineOf('rr-pl1'),
+      L2 = lineOf('rr-pl2')
+    L1.l.append(nameCell)
+    // armor sits right before the HP number
+    L1.r.append(wc, ac, hc)
+    const kdLine = el('span', 'rr-pkd')
+    const kk = kdCell(ICO_KILLS, 'rr-pkk', lab.pt_kills || 'Kills')
+    const dk = kdCell(ICO_SKULL, 'rr-pdk', lab.pt_deaths || 'Deaths', 'skull')
+    kdLine.append(kk.w, dk.w)
+    const util = el('span', 'rr-putil')
+    const bc = el('span', 'rr-pbm', '')
+    // utility, then the bomb at the same spot at the right end
+    L2.r.append(util, bc)
+    const mc = el('span', 'rr-pm', '')
+    L2.l.append(kdLine, mc)
+    const lines = el('div', 'rr-pl')
+    lines.append(L1.ln, L2.ln)
+    // the HP as the card's background: the team colour fills the card from the left
+    // up to hp% (a soft tint, the text stays readable)
+    const bar = el('span', 'rr-pbar')
+    const barf = el('i')
+    bar.appendChild(barf)
+    // blinded: a light wash over the card that runs out with the blindness and
+    // the seconds left in the place of the eye (the eye is back on hover)
+    const fw = el('span', 'rr-pfl')
+    const fwi = el('i'),
+      fws = el('b')
+    const fic = iconEl('blind', null, 13)
+    const fcol = el('span', 'rr-pfc')
+    if (fic) fcol.appendChild(fic)
+    fcol.appendChild(fws)
+    fw.append(fwi, fcol)
+    row.append(bar, fw, eye, lines)
+    row.addEventListener('mouseenter', () => setHover(pi))
+    row.addEventListener('mouseleave', () => setHover(-1))
+    grp.appendChild(row)
+    lrows.push({
+      p: p,
+      pi: pi,
+      row: row,
+      eye: eye,
+      wc: wc,
+      ac: ac,
+      hc: hc,
+      mc: mc,
+      util: util,
+      bc: bc,
+      kn: kk.n,
+      dn: dk.n,
+      bar: bar,
+      barf: barf,
+      fwi: fwi,
+      fws: fws,
+      bl: false,
+      bk: -1,
+      bs: '',
+      l1r: L1.r,
+      wk: null,
+      ak: null,
+      us: null,
+      is: null,
+      hk: null,
+      kv: -1,
+      dv: -1,
+      dd: null,
+      hv: null,
+      bw: -1,
+      mv: undefined,
+    })
+  }
+
+  function buildLeft() {
+    left.replaceChildren()
+    lrows.length = 0
+    for (const k in sideHeads) delete sideHeads[k]
+    buildLeftHeader()
     let lastSide = null,
       grp = null
     P.forEach((p, pi) => {
       if (grp === null || p.side !== lastSide) {
-        // a group per side (a column of its own in the stacked layout); the
-        // players inside are sorted by nickname
         lastSide = p.side
-        grp = el('div', 'rr-pg ' + sideCls(p.side))
-        const th2 = el('div', 'rr-th ' + sideCls(p.side))
-        const cntEl = el('span', null, (p.side === 'CT' ? 'CT' : p.side === 'T' ? 'T' : '?') + ' \u00B7 0')
-        const cashEl = el('span', 'rr-th-m', '')
-        th2.append(cntEl, cashEl)
-        sideHeads[p.side] = { l: cntEl, m: cashEl }
-        grp.appendChild(th2)
-        left.appendChild(grp)
+        grp = buildSideGroup(p.side)
       }
-      // a spectator-style card, no photo. EVERY element below is a slot of a
-      // fixed size that exists whether it holds an icon or not, so nothing
-      // moves when an icon appears or goes away (see roundrep.css):
-      //   name   | weapon armor HP
-      //   K/D money | grenades+kit bomb
-      const row = el('div', 'rr-prow ' + sideCls(p.side))
-      const eye = el('button', 'rr-eye')
-      eye.type = 'button'
-      eye.addEventListener('click', () => {
-        if (S.hidden[p.sid]) delete S.hidden[p.sid]
-        else S.hidden[p.sid] = true
-        applyHidden()
-        draw()
-      })
-      const nameCell = el('span', 'rr-pn')
-      const nm = el('span', 'rr-pname', p.name)
-      nm.title = p.name
-      nameCell.append(nm)
-      const wc = el('span', 'rr-pw')
-      const ac = el('span', 'rr-pa')
-      const hc = el('span', 'rr-php', '')
-      const lineOf = (cls) => {
-        const ln = el('div', cls)
-        const l = el('span', 'rr-pl-l'),
-          r = el('span', 'rr-pl-r')
-        ln.append(l, r)
-        return { ln: ln, l: l, r: r }
-      }
-      const L1 = lineOf('rr-pl1'),
-        L2 = lineOf('rr-pl2')
-      L1.l.append(nameCell)
-      // armor sits right before the HP number
-      L1.r.append(wc, ac, hc)
-      const kdLine = el('span', 'rr-pkd')
-      const kk = kdCell(ICO_KILLS, 'rr-pkk', lab.pt_kills || 'Kills')
-      const dk = kdCell(ICO_SKULL, 'rr-pdk', lab.pt_deaths || 'Deaths', 'skull')
-      kdLine.append(kk.w, dk.w)
-      const util = el('span', 'rr-putil')
-      const bc = el('span', 'rr-pbm', '')
-      // utility, then the bomb at the same spot at the right end
-      L2.r.append(util, bc)
-      const mc = el('span', 'rr-pm', '')
-      L2.l.append(kdLine, mc)
-      const lines = el('div', 'rr-pl')
-      lines.append(L1.ln, L2.ln)
-      // the HP as the card's background: the team colour fills the card from the left
-      // up to hp% (a soft tint, the text stays readable)
-      const bar = el('span', 'rr-pbar')
-      const barf = el('i')
-      bar.appendChild(barf)
-      // blinded: a light wash over the card that runs out with the blindness and
-      // the seconds left in the place of the eye (the eye is back on hover)
-      const fw = el('span', 'rr-pfl')
-      const fwi = el('i'),
-        fws = el('b')
-      const fic = iconEl('blind', null, 13)
-      const fcol = el('span', 'rr-pfc')
-      if (fic) fcol.appendChild(fic)
-      fcol.appendChild(fws)
-      fw.append(fwi, fcol)
-      row.append(bar, fw, eye, lines)
-      row.addEventListener('mouseenter', () => setHover(pi))
-      row.addEventListener('mouseleave', () => setHover(-1))
-      grp.appendChild(row)
-      lrows.push({
-        p: p,
-        pi: pi,
-        row: row,
-        eye: eye,
-        wc: wc,
-        ac: ac,
-        hc: hc,
-        mc: mc,
-        util: util,
-        bc: bc,
-        kn: kk.n,
-        dn: dk.n,
-        bar: bar,
-        barf: barf,
-        fwi: fwi,
-        fws: fws,
-        bl: false,
-        bk: -1,
-        bs: '',
-        l1r: L1.r,
-        wk: null,
-        ak: null,
-        us: null,
-        is: null,
-        hk: null,
-        kv: -1,
-        dv: -1,
-        dd: null,
-        hv: null,
-        bw: -1,
-        mv: undefined,
-      })
+      buildPlayerRow(p, pi, grp)
     })
     applyHidden()
   }
@@ -1284,6 +1298,120 @@ export default function (component) {
     const j = sampleIdx(tick) - tel.i0
     return j >= 0 && j < arr.length ? arr[j] : null
   }
+  function buildDuelHeader(z) {
+    const head = el('div', 'rr-dph')
+    head.appendChild(el('span', 'rr-dpt', lab.duel_panel || 'Duel aim'))
+    if (z.first) {
+      const fl = { killer: lab.first_killer, victim: lab.first_victim, simultaneous: lab.first_sim }
+      if (fl[z.first]) head.appendChild(el('span', 'rr-dpf', fl[z.first]))
+    }
+    if (z.dist != null) head.appendChild(el('span', 'rr-dpf', (lab.tel_dist || 'distance') + ' ' + z.dist + ' u'))
+    // the duel's weapon: the silhouette between the duelists' names, its
+    // localized name as the tooltip (text only when icons are missing)
+    const wh = el('span', 'rr-dpw')
+    const wIco = iconEl(z.w, wl(z.w), iconH(z.w, 23, 18))
+    if (wIco) wh.appendChild(wIco)
+    else if (z.w) wh.appendChild(document.createTextNode(wl(z.w) || z.w))
+    wh.title = wl(z.w) || z.w || ''
+    if (z.w) head.appendChild(wh)
+    duelWrap.appendChild(head)
+  }
+
+  // dragging on a chart scrubs the round clock over the duel's window
+  function bindScrub(cv, z) {
+    const seekFrom = (e) => {
+      const r = cv.getBoundingClientRect(),
+        g = (dp && dp.gut) || 0
+      const f = Math.max(0, Math.min(1, (e.clientX - r.left - g) / Math.max(1, r.width - g)))
+      seek(Math.round(z.a + f * (z.b - z.a)))
+    }
+    let down = false
+    cv.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      down = true
+      if (playing) setPlaying(false)
+      try {
+        cv.setPointerCapture(e.pointerId)
+      } catch (err) {
+        /* ignore */
+      }
+      seekFrom(e)
+    })
+    cv.addEventListener('pointermove', (e) => {
+      if (down) seekFrom(e)
+    })
+    cv.addEventListener('pointerup', () => {
+      down = false
+    })
+    cv.addEventListener('pointercancel', () => {
+      down = false
+    })
+  }
+
+  // one duelist's column: name, the live numbers, the first-shot line, the chart
+  function buildDuelColumn(sd, tel, vmax, z) {
+    const p = sd.pi >= 0 ? P[sd.pi] : null
+    const col = el('div', 'rr-dcol')
+    const nm = el('div', 'rr-dnm')
+    const nspan = el('b', null, sd.name)
+    nspan.style.color = sideCol(p ? p.side : '?')
+    nm.append(nspan, el('span', 'rr-drole', sd.role))
+    col.appendChild(nm)
+    const stats = el('div', 'rr-dst')
+    const cell = (key, label) => {
+      const c = el('div', 'rr-dcell')
+      const v = el('b', 'rr-dv', '\u2014')
+      c.append(el('span', 'rr-dl', label), v)
+      stats.appendChild(c)
+      return v
+    }
+    const live = {
+      sp: cell('sp', lab.tel_speed || 'speed'),
+      tn: cell('tn', lab.tel_turn || 'turn'),
+      er: cell('er', lab.tel_err || 'aim error'),
+    }
+    col.appendChild(stats)
+    // what the duels table measured at THIS player's first shot
+    const fb = []
+    if (sd.ft != null) fb.push((lab.tel_first || 'first shot') + ' ' + fmtT((sd.ft - T0) / d.tr))
+    if (sd.sp != null)
+      fb.push(
+        sd.sp +
+          ' ' +
+          (lab.u_s || 'u/s') +
+          (THR != null ? ' (' + (sd.sp > THR ? lab.tel_moving || 'moving' : lab.tel_standing || 'standing') + ')' : ''),
+      )
+    if (sd.er != null) fb.push(sd.er + '\u00B0')
+    if (sd.sh != null) fb.push((lab.tel_shots || 'shots') + ': ' + sd.sh)
+    if (fb.length) col.appendChild(el('div', 'rr-dfs', fb.join(' \u00B7 ')))
+    let cv = null,
+      cx = null
+    if (tel) {
+      cv = document.createElement('canvas')
+      cv.className = 'rr-dcv'
+      col.appendChild(cv)
+      cx = cv.getContext('2d')
+      bindScrub(cv, z)
+    }
+    return { col: col, entry: { side: sd, live: live, cv: cv, cx: cx, vmax: vmax, p: p } }
+  }
+
+  // legend of the chart lines
+  function buildDuelLegend() {
+    const lg = el('div', 'rr-dleg')
+    const mk = (cls, col, text) => {
+      const s = el('span')
+      const i = el('i', cls)
+      i.style.background = col
+      s.append(i, ' ' + text)
+      return s
+    }
+    lg.append(mk('rr-legline', C.text, lab.tel_leg_speed || 'speed'), mk('rr-legline', C.acc, lab.tel_leg_err || 'aim error'))
+    lg.append(mk('rr-legline tick', C.text, lab.tel_leg_shot || 'shot'), mk('rr-legline tick', C.good, lab.tel_first || 'first shot'))
+    if (THR != null) lg.append(mk('rr-legdash', C.text2, (lab.tel_leg_thr || 'moving threshold') + ' ' + Math.round(THR)))
+    duelWrap.appendChild(lg)
+  }
+
   function buildDuelPanel() {
     duelWrap.replaceChildren()
     dp = null
@@ -1302,112 +1430,16 @@ export default function (component) {
     let vmax = Math.max(250, THR != null ? THR * 3 : 0)
     if (tel) for (const w of ['k', 'v']) for (const v of tel[w].sp) if (v != null && v > vmax) vmax = v
     vmax = Math.ceil(vmax / 50) * 50
-    const head = el('div', 'rr-dph')
-    head.appendChild(el('span', 'rr-dpt', lab.duel_panel || 'Duel aim'))
-    if (z.first) {
-      const fl = { killer: lab.first_killer, victim: lab.first_victim, simultaneous: lab.first_sim }
-      if (fl[z.first]) head.appendChild(el('span', 'rr-dpf', fl[z.first]))
-    }
-    if (z.dist != null) head.appendChild(el('span', 'rr-dpf', (lab.tel_dist || 'distance') + ' ' + z.dist + ' u'))
-    // the duel's weapon: the silhouette between the duelists' names, its
-    // localized name as the tooltip (text only when icons are missing)
-    const wh = el('span', 'rr-dpw')
-    const wIco = iconEl(z.w, wl(z.w), iconH(z.w, 23, 18))
-    if (wIco) wh.appendChild(wIco)
-    else if (z.w) wh.appendChild(document.createTextNode(wl(z.w) || z.w))
-    wh.title = wl(z.w) || z.w || ''
-    if (z.w) head.appendChild(wh)
-    duelWrap.appendChild(head)
+    buildDuelHeader(z)
     const cols = el('div', 'rr-dpc')
     duelWrap.appendChild(cols)
     for (const sd of sides) {
-      const p = sd.pi >= 0 ? P[sd.pi] : null
-      const col = el('div', 'rr-dcol')
-      const nm = el('div', 'rr-dnm')
-      const nspan = el('b', null, sd.name)
-      nspan.style.color = sideCol(p ? p.side : '?')
-      nm.append(nspan, el('span', 'rr-drole', sd.role))
-      col.appendChild(nm)
-      const stats = el('div', 'rr-dst')
-      const cell = (key, label) => {
-        const c = el('div', 'rr-dcell')
-        const v = el('b', 'rr-dv', '\u2014')
-        c.append(el('span', 'rr-dl', label), v)
-        stats.appendChild(c)
-        return v
-      }
-      const live = {
-        sp: cell('sp', lab.tel_speed || 'speed'),
-        tn: cell('tn', lab.tel_turn || 'turn'),
-        er: cell('er', lab.tel_err || 'aim error'),
-      }
-      col.appendChild(stats)
-      // what the duels table measured at THIS player's first shot
-      const fb = []
-      if (sd.ft != null) fb.push((lab.tel_first || 'first shot') + ' ' + fmtT((sd.ft - T0) / d.tr))
-      if (sd.sp != null)
-        fb.push(
-          sd.sp +
-            ' ' +
-            (lab.u_s || 'u/s') +
-            (THR != null ? ' (' + (sd.sp > THR ? lab.tel_moving || 'moving' : lab.tel_standing || 'standing') + ')' : ''),
-        )
-      if (sd.er != null) fb.push(sd.er + '\u00B0')
-      if (sd.sh != null) fb.push((lab.tel_shots || 'shots') + ': ' + sd.sh)
-      if (fb.length) col.appendChild(el('div', 'rr-dfs', fb.join(' \u00B7 ')))
-      let cv = null,
-        cx = null
-      if (tel) {
-        cv = document.createElement('canvas')
-        cv.className = 'rr-dcv'
-        col.appendChild(cv)
-        cx = cv.getContext('2d')
-        const seekFrom = (e) => {
-          const r = cv.getBoundingClientRect(),
-            g = (dp && dp.gut) || 0
-          const f = Math.max(0, Math.min(1, (e.clientX - r.left - g) / Math.max(1, r.width - g)))
-          seek(Math.round(z.a + f * (z.b - z.a)))
-        }
-        let down = false
-        cv.addEventListener('pointerdown', (e) => {
-          e.preventDefault()
-          down = true
-          if (playing) setPlaying(false)
-          try {
-            cv.setPointerCapture(e.pointerId)
-          } catch (err) {
-            /* ignore */
-          }
-          seekFrom(e)
-        })
-        cv.addEventListener('pointermove', (e) => {
-          if (down) seekFrom(e)
-        })
-        cv.addEventListener('pointerup', () => {
-          down = false
-        })
-        cv.addEventListener('pointercancel', () => {
-          down = false
-        })
-      }
-      cols.appendChild(col)
-      dp.cols.push({ side: sd, live: live, cv: cv, cx: cx, vmax: vmax, p: p })
+      const built = buildDuelColumn(sd, tel, vmax, z)
+      cols.appendChild(built.col)
+      dp.cols.push(built.entry)
     }
     // legend of the chart lines
-    if (tel) {
-      const lg = el('div', 'rr-dleg')
-      const mk = (cls, col, text) => {
-        const s = el('span')
-        const i = el('i', cls)
-        i.style.background = col
-        s.append(i, ' ' + text)
-        return s
-      }
-      lg.append(mk('rr-legline', C.text, lab.tel_leg_speed || 'speed'), mk('rr-legline', C.acc, lab.tel_leg_err || 'aim error'))
-      lg.append(mk('rr-legline tick', C.text, lab.tel_leg_shot || 'shot'), mk('rr-legline tick', C.good, lab.tel_first || 'first shot'))
-      if (THR != null) lg.append(mk('rr-legdash', C.text2, (lab.tel_leg_thr || 'moving threshold') + ' ' + Math.round(THR)))
-      duelWrap.appendChild(lg)
-    }
+    if (tel) buildDuelLegend()
     duelWrap.classList.remove('hid')
     sizeCharts()
   }
@@ -1434,114 +1466,125 @@ export default function (component) {
       c.cx.setTransform(k, 0, 0, k, 0, 0)
     }
   }
+  // the numbers under a duelist's name at the playhead
+  function updateDuelLive(c, tel) {
+    const who = c.side.who
+    const sp = telAt(tel, who, 'sp', t),
+      tn = telAt(tel, who, 'tn', t),
+      er = telAt(tel, who, 'er', t)
+    c.live.sp.textContent = sp == null ? '\u2014' : sp + ' ' + (lab.u_s || 'u/s')
+    c.live.tn.textContent = tn == null ? '\u2014' : tn + '\u00B0/s'
+    c.live.er.textContent = er == null ? '\u2014' : er + '\u00B0'
+  }
+
+  // one polyline of a telemetry series; a gap (null) lifts the pen
+  function chartLine(cx, tel, xOf, arr, yf, col) {
+    cx.strokeStyle = col
+    cx.lineWidth = 2
+    cx.lineJoin = 'round'
+    cx.beginPath()
+    let pen = false
+    arr.forEach((v, j) => {
+      if (v == null) {
+        pen = false
+        return
+      }
+      const tick = d.t0 + (tel.i0 + j) * d.step
+      const x = xOf(tick),
+        y = yf(v)
+      if (!pen) {
+        cx.moveTo(x, y)
+        pen = true
+      } else cx.lineTo(x, y)
+    })
+    cx.stroke()
+  }
+
+  function drawDuelChart(c, z, tel) {
+    const who = c.side.who
+    const G = dp.gut || 0,
+      CH = 124
+    const cx = c.cx,
+      W2 = c.w,
+      H2 = c.h,
+      padB = 14,
+      hh = CH - padB
+    cx.clearRect(0, 0, W2, H2)
+    cx.fillStyle = rgba(C.text2, 0.07)
+    cx.fillRect(G, 0, W2 - G, hh)
+    const xOf = (tick) => G + ((tick - z.a) / Math.max(1, z.b - z.a)) * (W2 - G - 2) + 1
+    const ySp = (v) => hh - Math.min(1, v / c.vmax) * (hh - 3) - 1
+    const yEr = (v) => hh - Math.min(1, v / ERR_MAX) * (hh - 3) - 1
+    chartLine(cx, tel, xOf, tel[who].er, yEr, C.acc)
+    chartLine(cx, tel, xOf, tel[who].sp, ySp, C.text)
+    // the moving threshold: shots above it are the moving shots
+    if (THR != null && THR <= c.vmax) {
+      cx.setLineDash([4, 3])
+      cx.strokeStyle = rgba(C.text2, 0.8)
+      cx.lineWidth = 1
+      cx.beginPath()
+      cx.moveTo(G, ySp(THR))
+      cx.lineTo(W2, ySp(THR))
+      cx.stroke()
+      cx.setLineDash([])
+    }
+    // this player's shots (ticks along the bottom), the first shot taller
+    if (c.p) {
+      const pi = P.indexOf(c.p)
+      cx.strokeStyle = C.text
+      cx.lineWidth = 2
+      for (const sh of d.shots) {
+        if (sh[1] !== pi || sh[0] < z.a || sh[0] > z.b) continue
+        const x = Math.round(xOf(sh[0])) + 0.5
+        cx.beginPath()
+        cx.moveTo(x, hh)
+        cx.lineTo(x, hh + 7)
+        cx.stroke()
+      }
+    }
+    drawLanes(c, z, xOf, CH, G, W2)
+    // the first shot, the kill and the playhead cross the chart AND the lanes
+    if (c.side.ft != null && c.side.ft >= z.a && c.side.ft <= z.b) {
+      const x = Math.round(xOf(c.side.ft)) + 0.5
+      cx.strokeStyle = C.good
+      cx.lineWidth = 1.5
+      cx.beginPath()
+      cx.moveTo(x, 0)
+      cx.lineTo(x, H2)
+      cx.stroke()
+    }
+    const xk = Math.round(xOf(z.tk)) + 0.5
+    cx.strokeStyle = rgba(C.text2, 0.9)
+    cx.lineWidth = 1.5
+    cx.beginPath()
+    cx.moveTo(xk, 0)
+    cx.lineTo(xk, H2)
+    cx.stroke()
+    const xp = xOf(t)
+    cx.strokeStyle = C.text
+    cx.lineWidth = 2
+    cx.beginPath()
+    cx.moveTo(xp, 0)
+    cx.lineTo(xp, H2)
+    cx.stroke()
+    // axis hints
+    cx.font = '11px ' + FF
+    cx.fillStyle = C.text2
+    cx.textAlign = 'left'
+    cx.fillText(Math.round(c.vmax) + ' ' + (lab.u_s || 'u/s'), G + 6, 14)
+    cx.textAlign = 'right'
+    cx.fillText(ERR_MAX + '\u00B0', W2 - 6, 14)
+  }
+
   function drawDuelPanel() {
     if (!dp) return
     const z = duelAt(dp.sel)
     if (!z) return
     const tel = z.tel || null
     for (const c of dp.cols) {
-      const who = c.side.who
-      // live numbers at the playhead (from the telemetry of the duel)
-      const sp = telAt(tel, who, 'sp', t),
-        tn = telAt(tel, who, 'tn', t),
-        er = telAt(tel, who, 'er', t)
-      c.live.sp.textContent = sp == null ? '\u2014' : sp + ' ' + (lab.u_s || 'u/s')
-      c.live.tn.textContent = tn == null ? '\u2014' : tn + '\u00B0/s'
-      c.live.er.textContent = er == null ? '\u2014' : er + '\u00B0'
+      updateDuelLive(c, tel)
       if (!c.cx || !tel) continue
-      const G = dp.gut || 0,
-        CH = 124
-      const cx = c.cx,
-        W2 = c.w,
-        H2 = c.h,
-        padB = 14,
-        hh = CH - padB
-      cx.clearRect(0, 0, W2, H2)
-      cx.fillStyle = rgba(C.text2, 0.07)
-      cx.fillRect(G, 0, W2 - G, hh)
-      const xOf = (tick) => G + ((tick - z.a) / Math.max(1, z.b - z.a)) * (W2 - G - 2) + 1
-      const ySp = (v) => hh - Math.min(1, v / c.vmax) * (hh - 3) - 1
-      const yEr = (v) => hh - Math.min(1, v / ERR_MAX) * (hh - 3) - 1
-      const line = (arr, yf, col) => {
-        cx.strokeStyle = col
-        cx.lineWidth = 2
-        cx.lineJoin = 'round'
-        cx.beginPath()
-        let pen = false
-        arr.forEach((v, j) => {
-          if (v == null) {
-            pen = false
-            return
-          }
-          const tick = d.t0 + (tel.i0 + j) * d.step
-          const x = xOf(tick),
-            y = yf(v)
-          if (!pen) {
-            cx.moveTo(x, y)
-            pen = true
-          } else cx.lineTo(x, y)
-        })
-        cx.stroke()
-      }
-      line(tel[who].er, yEr, C.acc)
-      line(tel[who].sp, ySp, C.text)
-      // the moving threshold: shots above it are the moving shots
-      if (THR != null && THR <= c.vmax) {
-        cx.setLineDash([4, 3])
-        cx.strokeStyle = rgba(C.text2, 0.8)
-        cx.lineWidth = 1
-        cx.beginPath()
-        cx.moveTo(G, ySp(THR))
-        cx.lineTo(W2, ySp(THR))
-        cx.stroke()
-        cx.setLineDash([])
-      }
-      // this player's shots (ticks along the bottom), the first shot taller
-      if (c.p) {
-        const pi = P.indexOf(c.p)
-        cx.strokeStyle = C.text
-        cx.lineWidth = 2
-        for (const sh of d.shots) {
-          if (sh[1] !== pi || sh[0] < z.a || sh[0] > z.b) continue
-          const x = Math.round(xOf(sh[0])) + 0.5
-          cx.beginPath()
-          cx.moveTo(x, hh)
-          cx.lineTo(x, hh + 7)
-          cx.stroke()
-        }
-      }
-      drawLanes(c, z, xOf, CH, G, W2)
-      // the first shot, the kill and the playhead cross the chart AND the lanes
-      if (c.side.ft != null && c.side.ft >= z.a && c.side.ft <= z.b) {
-        const x = Math.round(xOf(c.side.ft)) + 0.5
-        cx.strokeStyle = C.good
-        cx.lineWidth = 1.5
-        cx.beginPath()
-        cx.moveTo(x, 0)
-        cx.lineTo(x, H2)
-        cx.stroke()
-      }
-      const xk = Math.round(xOf(z.tk)) + 0.5
-      cx.strokeStyle = rgba(C.text2, 0.9)
-      cx.lineWidth = 1.5
-      cx.beginPath()
-      cx.moveTo(xk, 0)
-      cx.lineTo(xk, H2)
-      cx.stroke()
-      const xp = xOf(t)
-      cx.strokeStyle = C.text
-      cx.lineWidth = 2
-      cx.beginPath()
-      cx.moveTo(xp, 0)
-      cx.lineTo(xp, H2)
-      cx.stroke()
-      // axis hints
-      cx.font = '11px ' + FF
-      cx.fillStyle = C.text2
-      cx.textAlign = 'left'
-      cx.fillText(Math.round(c.vmax) + ' ' + (lab.u_s || 'u/s'), G + 6, 14)
-      cx.textAlign = 'right'
-      cx.fillText(ERR_MAX + '\u00B0', W2 - 6, 14)
+      drawDuelChart(c, z, tel)
     }
   }
   // the held-key runs of one duelist: movement and body keys in the side colour,

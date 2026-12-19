@@ -98,3 +98,7 @@ def test_map_projection_uses_calibrated_radar_and_lower_levels(monkeypatch):
     assert projected["has_lower"] is True
     assert bool(projected["points"].iloc[0]["my_lower"]) is True
     assert bool(projected["points"].iloc[0]["opp_lower"]) is False
+    # pixel rows count from the top of the image: world y 50 under pos_y 100 is row 50
+    row = projected["points"].iloc[0]
+    assert (row["my_px"], row["my_py"]) == (100.0, 50.0)
+    assert (row["opp_px"], row["opp_py"]) == (200.0, 60.0)

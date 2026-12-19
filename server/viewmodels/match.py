@@ -50,9 +50,9 @@ def _map_projection(points: pd.DataFrame, map_name: str) -> dict:
         my_x, my_y = core.world_to_radar(projected["my_x"], projected["my_y"], radar)
         opp_x, opp_y = core.world_to_radar(projected["opp_x"], projected["opp_y"], radar)
         projected["my_px"] = my_x
-        projected["my_py"] = size - my_y
+        projected["my_py"] = my_y  # world_to_radar is already y-down, like the SVG
         projected["opp_px"] = opp_x
-        projected["opp_py"] = size - opp_y
+        projected["opp_py"] = opp_y
         projected["my_lower"] = core.on_lower_level(projected["my_z"], radar)
         projected["opp_lower"] = core.on_lower_level(projected["opp_z"], radar)
         radar_uri = radar_image.radar_uri(radar["png"])

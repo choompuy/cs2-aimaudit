@@ -201,7 +201,17 @@ function Segmented<V extends string>({ value, options, onChange }: { value: V; o
 }
 
 /** One table per team (shared sort and column widths) or one table of everybody. */
-function TeamTables({ table, t, head }: { table: PartsTable; t: Translate; head?: (part: TeamPart | null) => ReactNode }) {
+function TeamTables({
+  table,
+  t,
+  head,
+  settingsKey,
+}: {
+  table: PartsTable
+  t: Translate
+  head?: (part: TeamPart | null) => ReactNode
+  settingsKey: string
+}) {
   const [mode, setMode] = useState<'team' | 'players'>('team')
   const [sort, setSort] = useState<SortState>({ key: null, dir: 1 })
   return (
@@ -219,13 +229,13 @@ function TeamTables({ table, t, head }: { table: PartsTable; t: Translate; head?
       {mode === 'players' ? (
         <section className="team-block">
           {head?.(null)}
-          <DataTable payload={table} settingsKey="match-overview" sort={sort} onSort={setSort} fixed />
+          <DataTable payload={table} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
         </section>
       ) : (
         table.parts.map((part) => (
           <section className="team-block" key={part.team}>
             {head?.(part)}
-            <DataTable payload={table} only={part.rows} settingsKey="match-overview" sort={sort} onSort={setSort} fixed />
+            <DataTable payload={table} only={part.rows} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
           </section>
         ))
       )}
@@ -256,7 +266,7 @@ function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t: Trans
   }
   return (
     <>
-      <TeamTables table={data.table} t={t} head={head} />
+      <TeamTables table={data.table} t={t} head={head} settingsKey="match-overview" />
       <section className="content-section">
         <div className="section-heading">
           <h2>{t('round_results', 'Round results')}</h2>
@@ -402,7 +412,7 @@ function Utility({ data, t }: { data: MatchBundle['tabs']['utility']; t: Transla
       </div>
     )
   }
-  return <TeamTables table={data.table} t={t} head={head} />
+  return <TeamTables table={data.table} t={t} head={head} settingsKey="match-utility" />
 }
 
 function MapPoints({ data, t }: { data: MatchBundle['tabs']['map']; t: Translate }) {
