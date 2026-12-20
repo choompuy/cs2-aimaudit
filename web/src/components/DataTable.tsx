@@ -94,6 +94,77 @@ function nextSort(current: SortState, col: TableColumn): SortState {
   return NO_SORT
 }
 
+const iconStyle = (ico: [string, number, number], ratio?: number) =>
+  ({
+    '--ico': `url("${ico[0]}")`,
+    '--ar': String(ratio ?? (ico[1] && ico[2] ? ico[1] / ico[2] : 3)),
+  }) as CSSProperties
+
+const columnClass = (c: TableColumn) => [c.b ? 'bar' : '', c.s ? 'stick' : ''].join(' ').trim() || undefined
+
+/** What one cell shows, by the column's kind: icon, rating, badge or a plain graded value. */
+function CellContent({ c, cell, icons }: { c: TableColumn; cell: Cell; icons: DataTableProps['payload']['icons'] }) {
+  const icon = (key: string | number | null) => (key == null ? undefined : icons[String(key)])
+  const ico = c.t === 'icon' ? icon(cell[0]) : undefined
+  if (ico) {
+    return (
+      <>
+        <span className="ic" role="img" aria-label={cell[1]} title={cell[1]} style={iconStyle(ico)} />
+        {c.n && <span className="val nm">{cell[1]}</span>}
+      </>
+    )
+  }
+  if (c.t === 'rating') {
+    const level = c.g ? gradeMetric(typeof cell[0] === 'number' ? cell[0] : null, c.g) : null
+    const color = gradeColor(level)
+    return (
+      <span className={`rating-cell${level ? ` rating-${level}` : ''}`} style={color ? { color } : undefined}>
+        {cell[1]}
+      </span>
+    )
+  }
+  if (c.t === 'badge' && cell[1] !== '') {
+    const raw = String(cell[0])
+    const skull = raw === 'death' ? icon('skull') : undefined
+    const mark = !c.mk ? null : skull ? (
+      <span className="mk ic" style={iconStyle(skull, 1)} />
+    ) : (
+      MARKS[raw] && (
+        <span className="mk">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {MARKS[raw]}
+          </svg>
+        </span>
+      )
+    )
+    return (
+      <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ''}`}>
+        {mark}
+        {cell[1]}
+      </span>
+    )
+  }
+  const grade = c.g ? gradeMetric(typeof cell[0] === 'number' ? cell[0] : null, c.g) : gradeMetric(cell[4], { quality: true })
+  const color = gradeColor(grade)
+  return (
+    <span
+      className={`val${cell[3] && c.t !== 'text' ? ` tc tone-${cell[3]}` : ''}`}
+      onMouseEnter={revealCut(cell[1])}
+      style={color ? { color } : undefined}
+    >
+      {cell[1]}
+    </span>
+  )
+}
+
 export function DataTable({
   payload,
   full = false,
@@ -141,75 +212,6 @@ export function DataTable({
       </div>
     )
 
-  const icon = (key: string | number | null) => (key == null ? undefined : payload.icons[String(key)])
-  const iconStyle = (ico: [string, number, number], ratio?: number) =>
-    ({
-      '--ico': `url("${ico[0]}")`,
-      '--ar': String(ratio ?? (ico[1] && ico[2] ? ico[1] / ico[2] : 3)),
-    }) as CSSProperties
-  const classes = (c: TableColumn) => [c.b ? 'bar' : '', c.s ? 'stick' : ''].join(' ').trim() || undefined
-
-  const renderCell = (c: TableColumn, cell: Cell) => {
-    const ico = c.t === 'icon' ? icon(cell[0]) : undefined
-    if (ico) {
-      return (
-        <>
-          <span className="ic" role="img" aria-label={cell[1]} title={cell[1]} style={iconStyle(ico)} />
-          {c.n && <span className="val nm">{cell[1]}</span>}
-        </>
-      )
-    }
-    if (c.t === 'rating') {
-      const level = c.g ? gradeMetric(typeof cell[0] === 'number' ? cell[0] : null, c.g) : null
-      const color = gradeColor(level)
-      return (
-        <span className={`rating-cell${level ? ` rating-${level}` : ''}`} style={color ? { color } : undefined}>
-          {cell[1]}
-        </span>
-      )
-    }
-    if (c.t === 'badge' && cell[1] !== '') {
-      const raw = String(cell[0])
-      const skull = raw === 'death' ? icon('skull') : undefined
-      const mark = !c.mk ? null : skull ? (
-        <span className="mk ic" style={iconStyle(skull, 1)} />
-      ) : (
-        MARKS[raw] && (
-          <span className="mk">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              {MARKS[raw]}
-            </svg>
-          </span>
-        )
-      )
-      return (
-        <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ''}`}>
-          {mark}
-          {cell[1]}
-        </span>
-      )
-    }
-    const grade = c.g ? gradeMetric(typeof cell[0] === 'number' ? cell[0] : null, c.g) : gradeMetric(cell[4], { quality: true })
-    const color = gradeColor(grade)
-    return (
-      <span
-        className={`val${cell[3] && c.t !== 'text' ? ` tc tone-${cell[3]}` : ''}`}
-        onMouseEnter={revealCut(cell[1])}
-        style={color ? { color } : undefined}
-      >
-        {cell[1]}
-      </span>
-    )
-  }
-
   const tableClass = ['aa-t', payload.tint ? 'tint' : '', fixed ? 'fixed' : ''].filter(Boolean).join(' ')
   return (
     <div className="aa-table">
@@ -223,7 +225,7 @@ export function DataTable({
                 return (
                   <th
                     key={c.k}
-                    className={classes(c)}
+                    className={columnClass(c)}
                     title={c.h || undefined}
                     tabIndex={0}
                     aria-sort={active ? (current.dir === 1 ? 'ascending' : 'descending') : undefined}
@@ -264,10 +266,10 @@ export function DataTable({
                   {shown.map(({ c, ci }) => {
                     const cell = r.c[ci]
                     return (
-                      <td key={c.k} className={classes(c)}>
+                      <td key={c.k} className={columnClass(c)}>
                         <div className={`cell tone-${c.tn}`}>
                           {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
-                          {renderCell(c, cell)}
+                          <CellContent c={c} cell={cell} icons={payload.icons} />
                         </div>
                       </td>
                     )

@@ -2,7 +2,7 @@ import { useDashboardBundle } from '../lib/dashboard'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type DashboardBundle } from '../lib/api'
 import { dashboardFilterKey } from '../lib/params'
-import { useTranslations } from '../lib/i18n'
+import { useTranslations, type Translate } from '../lib/i18n'
 import { PageHeader } from '../components/PageHeader'
 import { DashboardControls } from '../components/DashboardControls'
 import { PendingStats } from '../components/PendingStats'
@@ -61,114 +61,132 @@ export function DashboardPage() {
               {t('dash_no_player', 'No player selected. Analyze a demo or configure a Steam account to populate the dashboard.')}
             </div>
           )}
-          <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
-            {metrics.map((metric, index) => (
-              <MetricTile
-                key={metric.id}
-                id={metric.id}
-                label={t(metric.key, metric.fallback)}
-                value={summary.cur[metric.id]}
-                delta={summary.delta?.[metric.id]}
-                trend={query.data.trends?.[metric.id]}
-                form={query.data.more?.form}
-                t={t}
-                digits={metric.digits}
-                suffix={metric.suffix}
-                matchesLabel={t('matches', 'matches')}
-                openMatchLabel={t('dash_open_match', 'Open match')}
-                resultLabel={(result) => t(`result_${result}`, result)}
-                locale={language}
-                colorIndex={index + 1}
-                benchmarks={query.data.benchmarks?.metrics?.[metric.id]}
-              />
-            ))}
-          </section>
-          <article className="dashboard-profile-card">
-            <div className="dashboard-section-head">
-              <div>
-                <span className="eyebrow">{t('dash_profile_label', 'SKILL PROFILE')}</span>
-                <h2>{t('dash_scores', 'Performance profile')}</h2>
-                <p>{t('dash_profile_caption', 'A quick balance of mechanics, utility and round impact.')}</p>
-              </div>
-            </div>
-            <div className="score-grid">
-              <Score label={t('nav_shooting', 'Aim')} value={query.data.data?.scores?.aim} />
-              <Score label={t('nav_utility', 'Utility')} value={query.data.data?.scores?.utility} />
-              <Score label={t('nav_impact', 'Impact')} value={query.data.data?.scores?.impact} />
-            </div>
-            <div className="reading-callout">
-              <strong>{t('dash_reading_title', 'Period takeaway')}</strong>
-              <p>{dashboardReading(summary, t)}</p>
-            </div>
-          </article>
-          <section className="content-section insight-section">
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">{t('dash_insight_label', 'MATCH REVIEW')}</span>
-                <h2>{t('dash_focus_title', 'What to train')}</h2>
-                <p>{t('dash_insight_caption', 'A short evidence-led plan from the selected matches.')}</p>
-              </div>
-            </div>
-            {query.data.localized?.focus && (
-              <article className="focus-card focus-feature">
-                <div className="focus-symbol" aria-hidden="true">
-                  <svg viewBox="0 0 48 48">
-                    <circle cx="24" cy="24" r="15" />
-                    <circle cx="24" cy="24" r="5" />
-                    <path d="M24 2v10m0 24v10M2 24h10m24 0h10" />
-                  </svg>
-                </div>
-                <div className="focus-copy">
-                  <span>{t('dc_focus_of_week', 'Focus of the week')}</span>
-                  <p>{query.data.localized.focus.text}</p>
-                  <small>
-                    {t('dash_train', 'Train:')} {query.data.localized.focus.hint_text}
-                  </small>
-                </div>
-                {insightPath(query.data.localized.focus.chart, params) && (
-                  <Link className="focus-cta" to={insightPath(query.data.localized.focus.chart, params)!}>
-                    {t('dash_show_chart', 'Open analysis')} <b aria-hidden="true">↗</b>
-                  </Link>
-                )}
-              </article>
-            )}
-            <div className="insight-grid">
-              {(query.data.localized?.insights ?? []).map((insight, index) => (
-                <article className={`insight-card ${insight.low ? 'low' : ''}`} key={`${insight.kind}-${index}`}>
-                  <div className="insight-topline">
-                    <span className="insight-index">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="insight-category">
-                      {insight.low ? t('dash_sample_note', 'LOW SAMPLE') : t('dash_key_finding', 'KEY FINDING')}
-                    </span>
-                  </div>
-                  <p>{insight.text}</p>
-                  <div className="insight-footer">
-                    <small>
-                      {insight.low ? (
-                        insight.low_n_text
-                      ) : (
-                        <>
-                          {insight.sample_n ? <b>n={insight.sample_n}</b> : null}
-                          {insight.hint_text ? ` · ${insight.hint_text}` : ''}
-                        </>
-                      )}
-                    </small>
-                    {!insight.low && insightPath(insight.chart, params) && (
-                      <Link to={insightPath(insight.chart, params)!}>
-                        {t('dash_show_chart', 'Open analysis')} <span aria-hidden="true">→</span>
-                      </Link>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-            {!query.data.localized?.focus && !query.data.localized?.insights.length && (
-              <div className="empty-state">{t('dash_ins_none', 'Not enough data for training insights yet.')}</div>
-            )}
-          </section>
+          <MetricGrid data={query.data} summary={summary} t={t} language={language} />
+          <ProfileCard data={query.data} summary={summary} t={t} />
+          <InsightSection data={query.data} params={params} t={t} />
         </>
       )}
     </>
+  )
+}
+
+type SectionProps = { data: DashboardData; t: Translate }
+
+function MetricGrid({ data, summary, t, language }: SectionProps & { summary: NonNullable<DashboardData['summary']>; language: string }) {
+  return (
+    <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
+      {metrics.map((metric, index) => (
+        <MetricTile
+          key={metric.id}
+          id={metric.id}
+          label={t(metric.key, metric.fallback)}
+          value={summary.cur[metric.id]}
+          delta={summary.delta?.[metric.id]}
+          trend={data.trends?.[metric.id]}
+          form={data.more?.form}
+          t={t}
+          digits={metric.digits}
+          suffix={metric.suffix}
+          matchesLabel={t('matches', 'matches')}
+          openMatchLabel={t('dash_open_match', 'Open match')}
+          resultLabel={(result) => t(`result_${result}`, result)}
+          locale={language}
+          colorIndex={index + 1}
+          benchmarks={data.benchmarks?.metrics?.[metric.id]}
+        />
+      ))}
+    </section>
+  )
+}
+
+function ProfileCard({ data, summary, t }: SectionProps & { summary: NonNullable<DashboardData['summary']> }) {
+  return (
+    <article className="dashboard-profile-card">
+      <div className="dashboard-section-head">
+        <div>
+          <span className="eyebrow">{t('dash_profile_label', 'SKILL PROFILE')}</span>
+          <h2>{t('dash_scores', 'Performance profile')}</h2>
+          <p>{t('dash_profile_caption', 'A quick balance of mechanics, utility and round impact.')}</p>
+        </div>
+      </div>
+      <div className="score-grid">
+        <Score label={t('nav_shooting', 'Aim')} value={data.data?.scores?.aim} />
+        <Score label={t('nav_utility', 'Utility')} value={data.data?.scores?.utility} />
+        <Score label={t('nav_impact', 'Impact')} value={data.data?.scores?.impact} />
+      </div>
+      <div className="reading-callout">
+        <strong>{t('dash_reading_title', 'Period takeaway')}</strong>
+        <p>{dashboardReading(summary, t)}</p>
+      </div>
+    </article>
+  )
+}
+
+function InsightSection({ data, params, t }: SectionProps & { params: URLSearchParams }) {
+  return (
+    <section className="content-section insight-section">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">{t('dash_insight_label', 'MATCH REVIEW')}</span>
+          <h2>{t('dash_focus_title', 'What to train')}</h2>
+          <p>{t('dash_insight_caption', 'A short evidence-led plan from the selected matches.')}</p>
+        </div>
+      </div>
+      {data.localized?.focus && (
+        <article className="focus-card focus-feature">
+          <div className="focus-symbol" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <circle cx="24" cy="24" r="15" />
+              <circle cx="24" cy="24" r="5" />
+              <path d="M24 2v10m0 24v10M2 24h10m24 0h10" />
+            </svg>
+          </div>
+          <div className="focus-copy">
+            <span>{t('dc_focus_of_week', 'Focus of the week')}</span>
+            <p>{data.localized.focus.text}</p>
+            <small>
+              {t('dash_train', 'Train:')} {data.localized.focus.hint_text}
+            </small>
+          </div>
+          {insightPath(data.localized.focus.chart, params) && (
+            <Link className="focus-cta" to={insightPath(data.localized.focus.chart, params)!}>
+              {t('dash_show_chart', 'Open analysis')} <b aria-hidden="true">↗</b>
+            </Link>
+          )}
+        </article>
+      )}
+      <div className="insight-grid">
+        {(data.localized?.insights ?? []).map((insight, index) => (
+          <article className={`insight-card ${insight.low ? 'low' : ''}`} key={`${insight.kind}-${index}`}>
+            <div className="insight-topline">
+              <span className="insight-index">{String(index + 1).padStart(2, '0')}</span>
+              <span className="insight-category">{insight.low ? t('dash_sample_note', 'LOW SAMPLE') : t('dash_key_finding', 'KEY FINDING')}</span>
+            </div>
+            <p>{insight.text}</p>
+            <div className="insight-footer">
+              <small>
+                {insight.low ? (
+                  insight.low_n_text
+                ) : (
+                  <>
+                    {insight.sample_n ? <b>n={insight.sample_n}</b> : null}
+                    {insight.hint_text ? ` · ${insight.hint_text}` : ''}
+                  </>
+                )}
+              </small>
+              {!insight.low && insightPath(insight.chart, params) && (
+                <Link to={insightPath(insight.chart, params)!}>
+                  {t('dash_show_chart', 'Open analysis')} <span aria-hidden="true">→</span>
+                </Link>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+      {!data.localized?.focus && !data.localized?.insights.length && (
+        <div className="empty-state">{t('dash_ins_none', 'Not enough data for training insights yet.')}</div>
+      )}
+    </section>
   )
 }
 

@@ -16,21 +16,11 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
   const empty = t('no_data', 'No data for the selected filters.')
   const cond = obj(data.cond)
   const byErr = rows(cond.by_err).sort((a, b) => ERR_ORDER.indexOf(String(a.bin)) - ERR_ORDER.indexOf(String(b.bin)))
-  const ladder = rows(data.ladder)
-  const ladderMax = Math.max(0, ...ladder.map((r) => num(r.shots) ?? 0))
   const speed = rows(data.speed_acc).filter((r) => (num(r.n) ?? 0) > 0)
-  const bias = obj(data.bias)
-  const risky = obj(data.risky_val)
-  const [riskyN, riskyAcc] = pair(risky.risky)
-  const [safeN, safeAcc] = pair(risky.safe)
   const scores = obj(data.scores)
   const hitgroups = rows(data.hitgroups)
     .map((row) => ({ zone: String(row.zone), hits: num(row.hits) ?? 0, damage: num(row.dmg) ?? 0, share: num(row.share) ?? 0 }))
     .sort((a, b) => b.hits - a.hits)
-  const errLow = byErr.filter((r) => ['e1', 'e13'].includes(String(r.bin)))
-  const errHigh = byErr.find((r) => r.bin === 'e6')
-  const lowErrWr = weightedRate(errLow, 'wr')
-  const errGap = lowErrWr != null && num(errHigh?.wr) != null ? lowErrWr - (num(errHigh?.wr) ?? 0) : null
   return (
     <>
       <AimHero
@@ -52,163 +42,198 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
         t={t}
         emptyLabel={empty}
       />
-      <div className="panel-grid aim-analysis-grid">
-        <Panel title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
-          <Meters
-            empty={empty}
-            max={100}
-            items={byErr.map((r) => ({
-              key: String(r.bin),
-              label: enumLabel('bin', String(r.bin), t),
-              value: num(r.wr),
-              text: fmtPct(num(r.wr), 0),
-              sub: `${r.wins ?? 0}/${r.n ?? 0} ${t('duel_count', 'duels').toLowerCase()}`,
-              tone: tier(num(r.wr), 55, 45),
-            }))}
-          />
-          <p className="aim-panel-note">
-            {t(
-              'aim_error_reading',
-              'Each bar groups duels by first-shot crosshair error; bar length is duel win rate. The count is the sample size.',
-            )}
-          </p>
-          {errGap != null && (
-            <p className="aim-insight-line">
-              <b>{fmtPct(lowErrWr, 0)}</b> {t('aim_err_under', 'win rate at ≤3° vs')} <b>{fmtPct(num(errHigh?.wr), 0)}</b>{' '}
-              {t('aim_err_over', 'above 6°')} · {t('aim_gap_points', 'a {n}-point difference').replace('{n}', Math.abs(errGap).toFixed(0))}
-            </p>
-          )}
-        </Panel>
-        <Panel
-          className="aim-hit-placement"
-          title={t('aim_hit_placement', 'Hit placement')}
-          aside={t('aim_hit_panel_aside', 'Hits · damage · share')}
-        >
-          <HitDistribution groups={hitgroups} t={t} />
-        </Panel>
-      </div>
-      <Panel
-        className="panel-wide aim-ladder-panel"
-        title={t('dc_ladder', 'How accuracy changes through a spray')}
-        aside={t('dc_bullet_n', 'bullet number in the series')}
-      >
-        <Columns
+      <ErrorAndPlacement byErr={byErr} hitgroups={hitgroups} empty={empty} t={t} />
+      <LadderPanel ladder={rows(data.ladder)} empty={empty} t={t} />
+      <ControlPanels speed={speed} cond={cond} risky={obj(data.risky_val)} empty={empty} t={t} />
+      <BiasPanel bias={obj(data.bias)} t={t} />
+      <AimTrends trends={trends} summary={summary} t={t} />
+    </>
+  )
+}
+
+type AimProps = { t: Translate }
+type HitGroups = { zone: string; hits: number; damage: number; share: number }[]
+
+// win rate by first-shot error, and where the hits land
+function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: DataRow[]; hitgroups: HitGroups; empty: string }) {
+  const errLow = byErr.filter((r) => ['e1', 'e13'].includes(String(r.bin)))
+  const errHigh = byErr.find((r) => r.bin === 'e6')
+  const lowErrWr = weightedRate(errLow, 'wr')
+  const errGap = lowErrWr != null && num(errHigh?.wr) != null ? lowErrWr - (num(errHigh?.wr) ?? 0) : null
+  return (
+    <div className="panel-grid aim-analysis-grid">
+      <Panel title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
+        <Meters
           empty={empty}
-          items={ladder.map((r) => {
-            const shots = num(r.shots) ?? 0
+          max={100}
+          items={byErr.map((r) => ({
+            key: String(r.bin),
+            label: enumLabel('bin', String(r.bin), t),
+            value: num(r.wr),
+            text: fmtPct(num(r.wr), 0),
+            sub: `${r.wins ?? 0}/${r.n ?? 0} ${t('duel_count', 'duels').toLowerCase()}`,
+            tone: tier(num(r.wr), 55, 45),
+          }))}
+        />
+        <p className="aim-panel-note">
+          {t('aim_error_reading', 'Each bar groups duels by first-shot crosshair error; bar length is duel win rate. The count is the sample size.')}
+        </p>
+        {errGap != null && (
+          <p className="aim-insight-line">
+            <b>{fmtPct(lowErrWr, 0)}</b> {t('aim_err_under', 'win rate at ≤3° vs')} <b>{fmtPct(num(errHigh?.wr), 0)}</b>{' '}
+            {t('aim_err_over', 'above 6°')} · {t('aim_gap_points', 'a {n}-point difference').replace('{n}', Math.abs(errGap).toFixed(0))}
+          </p>
+        )}
+      </Panel>
+      <Panel className="aim-hit-placement" title={t('aim_hit_placement', 'Hit placement')} aside={t('aim_hit_panel_aside', 'Hits · damage · share')}>
+        <HitDistribution groups={hitgroups} t={t} />
+      </Panel>
+    </div>
+  )
+}
+
+function LadderPanel({ ladder, empty, t }: AimProps & { ladder: DataRow[]; empty: string }) {
+  const ladderMax = Math.max(0, ...ladder.map((r) => num(r.shots) ?? 0))
+  return (
+    <Panel
+      className="panel-wide aim-ladder-panel"
+      title={t('dc_ladder', 'How accuracy changes through a spray')}
+      aside={t('dc_bullet_n', 'bullet number in the series')}
+    >
+      <Columns
+        empty={empty}
+        items={ladder.map((r) => {
+          const shots = num(r.shots) ?? 0
+          return {
+            key: String(r.idx),
+            label: String(r.idx),
+            value: num(r.acc),
+            text: fmtPct(num(r.acc), 0),
+            title: `#${r.idx}: ${fmtPct(num(r.acc), 1)} · ${shots} ${t('dc_shots_n', 'shots')}`,
+            tone: r.idx === 1 ? ('accent' as const) : ('info' as const),
+            muted: shots < ladderMax * 0.08,
+          }
+        })}
+      />
+      <p className="aim-panel-note">
+        {t(
+          'aim_ladder_note',
+          'The x-axis is shot number within a burst; bar height and label show hit accuracy. Hover a bar to see the number of shots. Dim bars have smaller samples.',
+        )}
+      </p>
+    </Panel>
+  )
+}
+
+// accuracy by movement speed, and the standing / moving / risky-shot split
+function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: DataRow[]; cond: DataRow; risky: DataRow; empty: string }) {
+  const [riskyN, riskyAcc] = pair(risky.risky)
+  const [safeN, safeAcc] = pair(risky.safe)
+  return (
+    <div className="panel-grid aim-control-grid">
+      <Panel title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
+        <Meters
+          empty={empty}
+          max={100}
+          items={speed.map((r) => {
+            const lo = num(r.lo) ?? 0
+            const hi = SPEED_EDGES[SPEED_EDGES.indexOf(lo) + 1]
             return {
-              key: String(r.idx),
-              label: String(r.idx),
+              key: String(r.bin),
+              label: hi == null ? `${lo}+` : `${lo}–${hi}`,
               value: num(r.acc),
               text: fmtPct(num(r.acc), 0),
-              title: `#${r.idx}: ${fmtPct(num(r.acc), 1)} · ${shots} ${t('dc_shots_n', 'shots')}`,
-              tone: r.idx === 1 ? ('accent' as const) : ('info' as const),
-              muted: shots < ladderMax * 0.08,
+              sub: `${r.n ?? 0} ${t('dc_shots_n', 'shots')}`,
+              tone: tier(num(r.acc), 30, 12),
             }
           })}
         />
         <p className="aim-panel-note">
           {t(
-            'aim_ladder_note',
-            'The x-axis is shot number within a burst; bar height and label show hit accuracy. Hover a bar to see the number of shots. Dim bars have smaller samples.',
+            'aim_speed_note',
+            'First shots only. Speed is measured at the shot in game units per second; each row includes the sample size. Under 80 u/s is the near-stationary range.',
           )}
         </p>
       </Panel>
-      <div className="panel-grid aim-control-grid">
-        <Panel title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
-          <Meters
-            empty={empty}
-            max={100}
-            items={speed.map((r) => {
-              const lo = num(r.lo) ?? 0
-              const hi = SPEED_EDGES[SPEED_EDGES.indexOf(lo) + 1]
-              return {
-                key: String(r.bin),
-                label: hi == null ? `${lo}+` : `${lo}–${hi}`,
-                value: num(r.acc),
-                text: fmtPct(num(r.acc), 0),
-                sub: `${r.n ?? 0} ${t('dc_shots_n', 'shots')}`,
-                tone: tier(num(r.acc), 30, 12),
-              }
-            })}
-          />
-          <p className="aim-panel-note">
-            {t(
-              'aim_speed_note',
-              'First shots only. Speed is measured at the shot in game units per second; each row includes the sample size. Under 80 u/s is the near-stationary range.',
-            )}
-          </p>
-        </Panel>
-        <Panel title={t('aim_discipline_title', 'Control and shot discipline')} aside={t('accuracy', 'Shot accuracy')}>
-          <div className="aim-discipline-group">
-            <div className="aim-subhead">
-              <strong>{t('dc_wr_of_duels', 'Duel win rate')}</strong>
-              <span>{t('aim_discipline_win_explainer', 'Outcomes split by movement state')}</span>
+      <Panel title={t('aim_discipline_title', 'Control and shot discipline')} aside={t('accuracy', 'Shot accuracy')}>
+        <div className="aim-discipline-group">
+          <div className="aim-subhead">
+            <strong>{t('dc_wr_of_duels', 'Duel win rate')}</strong>
+            <span>{t('aim_discipline_win_explainer', 'Outcomes split by movement state')}</span>
+          </div>
+          <div className="aim-discipline-compare">
+            <DisciplineBar label={t('dc_wr_standing', 'Standing / slow')} value={standItem('stand', '', cond.standing, t)} />
+            <DisciplineBar label={t('dc_wr_moving', 'Moving')} value={standItem('move', '', cond.moving, t)} />
+          </div>
+        </div>
+        <div className="aim-risk-group">
+          <div className="aim-subhead">
+            <strong>{t('accuracy', 'Shot accuracy')}</strong>
+            <span>{t('aim_risky_explainer', 'Shots marked risky by the distance and speed model')}</span>
+          </div>
+          <div className="aim-risk-row">
+            <div>
+              <span>{t('dc_risky_val', 'Risky shots')}</span>
+              <strong className="negative-text">{fmtPct(riskyAcc, 0)}</strong>
+              <small>
+                {riskyN ?? 0} {t('dc_shots_n', 'shots')}
+              </small>
             </div>
-            <div className="aim-discipline-compare">
-              <DisciplineBar label={t('dc_wr_standing', 'Standing / slow')} value={standItem('stand', '', cond.standing, t)} />
-              <DisciplineBar label={t('dc_wr_moving', 'Moving')} value={standItem('move', '', cond.moving, t)} />
+            <div>
+              <span>{t('dc_without', 'Without the flag')}</span>
+              <strong className="positive-text">{fmtPct(safeAcc, 0)}</strong>
+              <small>
+                {safeN ?? 0} {t('dc_shots_n', 'shots')}
+              </small>
             </div>
           </div>
-          <div className="aim-risk-group">
-            <div className="aim-subhead">
-              <strong>{t('accuracy', 'Shot accuracy')}</strong>
-              <span>{t('aim_risky_explainer', 'Shots marked risky by the distance and speed model')}</span>
-            </div>
-            <div className="aim-risk-row">
-              <div>
-                <span>{t('dc_risky_val', 'Risky shots')}</span>
-                <strong className="negative-text">{fmtPct(riskyAcc, 0)}</strong>
-                <small>
-                  {riskyN ?? 0} {t('dc_shots_n', 'shots')}
-                </small>
-              </div>
-              <div>
-                <span>{t('dc_without', 'Without the flag')}</span>
-                <strong className="positive-text">{fmtPct(safeAcc, 0)}</strong>
-                <small>
-                  {safeN ?? 0} {t('dc_shots_n', 'shots')}
-                </small>
-              </div>
-            </div>
-          </div>
-        </Panel>
-      </div>
-      <Panel
-        className="panel-wide aim-bias-panel"
-        title={t('dc_bias_card', 'Crosshair correction pattern')}
-        aside={`${t('dc_bias_sample', 'shots analyzed')}: ${bias.n ?? 0}`}
-      >
-        <p className="aim-panel-note">
-          {t(
-            'aim_bias_explainer',
-            'The center means no typical correction. The dot marks the median adjustment; the shaded field is scaled by the middle half of observed corrections.',
-          )}
-        </p>
-        <AimBias bias={bias} t={t} />
+        </div>
       </Panel>
-      <section className="aim-trend-section">
-        <SectionTitle title={t('aim_history_title', 'Aim over time')} />
-        <p className="aim-panel-note aim-trend-note">
-          {t('aim_trend_explainer', 'Each point is one match. Open a graph to inspect match values and comparisons.')}
-        </p>
-        <TrendSection
-          values={summary.cur}
-          className="trend-grid aim-trend-grid"
-          trends={trends}
-          metrics={PAGE_TRENDS.aim}
-          deltas={obj(summary.delta)}
-          sparkline
-          descriptions={{
-            aim_err: t('aim_trend_aim_err', 'Median angle between the crosshair and the enemy head at the first duel shot. Lower is better.'),
-            first_acc: t('aim_trend_first_acc', 'First-shot hits divided by analyzed first shots in duels.'),
-            accuracy: t('aim_trend_accuracy', 'All hits divided by bullets fired, including spray follow-up shots.'),
-            onhead: t('aim_trend_onhead', 'Share of duels where the crosshair was inside the head hitbox at the first shot.'),
-            cs_pct: t('aim_trend_cs_pct', 'Share of measured shots fired at 80 game units per second or slower.'),
-          }}
-        />
-      </section>
-    </>
+    </div>
+  )
+}
+
+function BiasPanel({ bias, t }: AimProps & { bias: DataRow }) {
+  return (
+    <Panel
+      className="panel-wide aim-bias-panel"
+      title={t('dc_bias_card', 'Crosshair correction pattern')}
+      aside={`${t('dc_bias_sample', 'shots analyzed')}: ${bias.n ?? 0}`}
+    >
+      <p className="aim-panel-note">
+        {t(
+          'aim_bias_explainer',
+          'The center means no typical correction. The dot marks the median adjustment; the shaded field is scaled by the middle half of observed corrections.',
+        )}
+      </p>
+      <AimBias bias={bias} t={t} />
+    </Panel>
+  )
+}
+
+function AimTrends({ trends, summary, t }: AimProps & { trends: Record<string, DataRow[]>; summary: DataRow }) {
+  return (
+    <section className="aim-trend-section">
+      <SectionTitle title={t('aim_history_title', 'Aim over time')} />
+      <p className="aim-panel-note aim-trend-note">
+        {t('aim_trend_explainer', 'Each point is one match. Open a graph to inspect match values and comparisons.')}
+      </p>
+      <TrendSection
+        values={summary.cur}
+        className="trend-grid aim-trend-grid"
+        trends={trends}
+        metrics={PAGE_TRENDS.aim}
+        deltas={obj(summary.delta)}
+        sparkline
+        descriptions={{
+          aim_err: t('aim_trend_aim_err', 'Median angle between the crosshair and the enemy head at the first duel shot. Lower is better.'),
+          first_acc: t('aim_trend_first_acc', 'First-shot hits divided by analyzed first shots in duels.'),
+          accuracy: t('aim_trend_accuracy', 'All hits divided by bullets fired, including spray follow-up shots.'),
+          onhead: t('aim_trend_onhead', 'Share of duels where the crosshair was inside the head hitbox at the first shot.'),
+          cs_pct: t('aim_trend_cs_pct', 'Share of measured shots fired at 80 game units per second or slower.'),
+        }}
+      />
+    </section>
   )
 }
 

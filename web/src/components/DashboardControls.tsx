@@ -19,7 +19,7 @@ export function DashboardControls({ bundle }: Props) {
   const players = bundle?.players ?? {}
   const selectedPlayer = bundle?.player ?? ''
   const { maps = [], weapons = [], weapon_icons: weaponIcons = {}, classes = [] } = bundle?.filter_options ?? {}
-  const { params, commit, set, setMany, count } = useFilterParams()
+  const { params, commit, set, count } = useFilterParams()
   const { t } = useTranslations()
   const period = params.get('period') ?? 'last_n'
   const lastN = Number(params.get('last_n') ?? 10)
@@ -46,24 +46,10 @@ export function DashboardControls({ bundle }: Props) {
       })
     }
   }, [period, commit])
-  const selectedWeapons = params.getAll('weapons')
 
   return (
     <div className="dashboard-controls">
-      {Object.keys(players).length > 1 && (
-        <select
-          aria-label={t('col_player', 'Player')}
-          value={params.get('player') || selectedPlayer || Object.keys(players)[0] || ''}
-          onChange={(event) => set('player', event.target.value)}
-        >
-          {selectedPlayer && !players[selectedPlayer] && <option value={selectedPlayer}>{selectedPlayer}</option>}
-          {Object.entries(players).map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      )}
+      <PlayerSelect players={players} selected={selectedPlayer} value={params.get('player')} onChange={(id) => set('player', id)} />
       <MatchWindow
         period={period}
         lastN={lastN}
@@ -77,116 +63,167 @@ export function DashboardControls({ bundle }: Props) {
           {t('flt_filters', 'Filters')}
           {active ? ` · ${active}` : ''}
         </summary>
-        <div className="filter-panel dashboard-filter-panel">
-          <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
-          <label>
-            {t('flt_map', 'Map')}
-            <select
-              multiple
-              size={Math.min(Math.max(maps.length, 2), 5)}
-              value={params.getAll('maps')}
-              onChange={(event) =>
-                setMany(
-                  'maps',
-                  Array.from(event.target.selectedOptions, (option) => option.value),
-                )
-              }
-            >
-              {maps.map((map) => (
-                <option key={map} value={map}>
-                  {prettyMap(map)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="weapon-filter">
-            <legend>{t('flt_weapons', 'Weapon')}</legend>
-            <div className="weapon-options">
-              {weapons.map((weapon) => (
-                <button
-                  type="button"
-                  key={weapon}
-                  className={`weapon-option${selectedWeapons.includes(weapon) ? ' selected' : ''}`}
-                  aria-label={weaponLabel(weapon, t)}
-                  aria-pressed={selectedWeapons.includes(weapon)}
-                  title={weaponLabel(weapon, t)}
-                  onClick={() => {
-                    const next = selectedWeapons.includes(weapon) ? selectedWeapons.filter((item) => item !== weapon) : [...selectedWeapons, weapon]
-                    setMany('weapons', next)
-                  }}
-                >
-                  <WeaponIcon weapon={weapon} icon={weaponIcons[weapon]} />
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <label>
-            {t('flt_weapon_class', 'Weapon class')}
-            <select
-              multiple
-              size={4}
-              value={params.getAll('classes')}
-              onChange={(event) =>
-                setMany(
-                  'classes',
-                  Array.from(event.target.selectedOptions, (option) => option.value),
-                )
-              }
-            >
-              {classes.map((value) => (
-                <option key={value} value={value}>
-                  {t(`wc_${value}`, value)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t('flt_duel_type', 'Duel type')}
-            <select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
-              <option value="all">{t('all', 'All')}</option>
-              <option value="opening">{t('flt_opening', 'Opening')}</option>
-              <option value="trades">{t('flt_trades', 'Trades')}</option>
-              <option value="other">{t('flt_other', 'Other')}</option>
-            </select>
-          </label>
-          <div className="filter-distance">
-            <label>
-              {t('flt_min_distance', 'Min distance')}
-              <input
-                type="number"
-                min="0"
-                step="50"
-                placeholder={t('min', 'Min')}
-                value={params.get('distance_min') ?? ''}
-                onChange={(event) => set('distance_min', event.target.value)}
-              />
-            </label>
-            <label>
-              {t('flt_max_distance', 'Max distance')}
-              <input
-                type="number"
-                min="0"
-                step="50"
-                placeholder={t('max', 'Max')}
-                value={params.get('distance_max') ?? ''}
-                onChange={(event) => set('distance_max', event.target.value)}
-              />
-            </label>
-          </div>
-          <button
-            className="filter-reset"
-            onClick={() =>
-              commit((next) => {
-                ;[...next.keys()].forEach((key) => {
-                  if (key !== 'player') next.delete(key)
-                })
-              })
-            }
-          >
-            {t('flt_reset', 'Reset filters')}
-          </button>
-        </div>
+        <FilterPanel maps={maps} weapons={weapons} weaponIcons={weaponIcons} classes={classes} />
       </details>
+    </div>
+  )
+}
+
+function PlayerSelect({
+  players,
+  selected,
+  value,
+  onChange,
+}: {
+  players: Record<string, string>
+  selected: string
+  value: string | null
+  onChange: (id: string) => void
+}) {
+  const { t } = useTranslations()
+  if (Object.keys(players).length <= 1) return null
+  return (
+    <select
+      aria-label={t('col_player', 'Player')}
+      value={value || selected || Object.keys(players)[0] || ''}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      {selected && !players[selected] && <option value={selected}>{selected}</option>}
+      {Object.entries(players).map(([id, name]) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+type FilterOptions = NonNullable<NonNullable<Props['bundle']>['filter_options']>
+
+// the filter popover's body: side, maps, weapons, classes, duel type, distance
+function FilterPanel({
+  maps,
+  weapons,
+  weaponIcons,
+  classes,
+}: {
+  maps: string[]
+  weapons: string[]
+  weaponIcons: NonNullable<FilterOptions['weapon_icons']>
+  classes: string[]
+}) {
+  const { params, commit, set, setMany } = useFilterParams()
+  const { t } = useTranslations()
+  const selectedWeapons = params.getAll('weapons')
+  return (
+    <div className="filter-panel dashboard-filter-panel">
+      <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
+      <label>
+        {t('flt_map', 'Map')}
+        <select
+          multiple
+          size={Math.min(Math.max(maps.length, 2), 5)}
+          value={params.getAll('maps')}
+          onChange={(event) =>
+            setMany(
+              'maps',
+              Array.from(event.target.selectedOptions, (option) => option.value),
+            )
+          }
+        >
+          {maps.map((map) => (
+            <option key={map} value={map}>
+              {prettyMap(map)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <fieldset className="weapon-filter">
+        <legend>{t('flt_weapons', 'Weapon')}</legend>
+        <div className="weapon-options">
+          {weapons.map((weapon) => (
+            <button
+              type="button"
+              key={weapon}
+              className={`weapon-option${selectedWeapons.includes(weapon) ? ' selected' : ''}`}
+              aria-label={weaponLabel(weapon, t)}
+              aria-pressed={selectedWeapons.includes(weapon)}
+              title={weaponLabel(weapon, t)}
+              onClick={() => {
+                const next = selectedWeapons.includes(weapon) ? selectedWeapons.filter((item) => item !== weapon) : [...selectedWeapons, weapon]
+                setMany('weapons', next)
+              }}
+            >
+              <WeaponIcon weapon={weapon} icon={weaponIcons[weapon]} />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label>
+        {t('flt_weapon_class', 'Weapon class')}
+        <select
+          multiple
+          size={4}
+          value={params.getAll('classes')}
+          onChange={(event) =>
+            setMany(
+              'classes',
+              Array.from(event.target.selectedOptions, (option) => option.value),
+            )
+          }
+        >
+          {classes.map((value) => (
+            <option key={value} value={value}>
+              {t(`wc_${value}`, value)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t('flt_duel_type', 'Duel type')}
+        <select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
+          <option value="all">{t('all', 'All')}</option>
+          <option value="opening">{t('flt_opening', 'Opening')}</option>
+          <option value="trades">{t('flt_trades', 'Trades')}</option>
+          <option value="other">{t('flt_other', 'Other')}</option>
+        </select>
+      </label>
+      <div className="filter-distance">
+        <label>
+          {t('flt_min_distance', 'Min distance')}
+          <input
+            type="number"
+            min="0"
+            step="50"
+            placeholder={t('min', 'Min')}
+            value={params.get('distance_min') ?? ''}
+            onChange={(event) => set('distance_min', event.target.value)}
+          />
+        </label>
+        <label>
+          {t('flt_max_distance', 'Max distance')}
+          <input
+            type="number"
+            min="0"
+            step="50"
+            placeholder={t('max', 'Max')}
+            value={params.get('distance_max') ?? ''}
+            onChange={(event) => set('distance_max', event.target.value)}
+          />
+        </label>
+      </div>
+      <button
+        className="filter-reset"
+        onClick={() =>
+          commit((next) => {
+            ;[...next.keys()].forEach((key) => {
+              if (key !== 'player') next.delete(key)
+            })
+          })
+        }
+      >
+        {t('flt_reset', 'Reset filters')}
+      </button>
     </div>
   )
 }
