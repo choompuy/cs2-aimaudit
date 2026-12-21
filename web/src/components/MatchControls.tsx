@@ -1,11 +1,12 @@
 import { SideFilter } from './SideFilter'
+import { DistanceRange, MultiSelect } from './FilterFields'
 import { useTranslations } from '../lib/i18n'
-import { selectedValues, useFilterParams } from '../lib/params'
+import { useFilterParams } from '../lib/params'
 
 export const MATCH_FILTER_KEYS = ['side', 'round_from', 'round_to', 'weapons', 'classes', 'results', 'distance_min', 'distance_max']
 
 export function MatchControls({ rounds, weapons, classes }: { rounds: number; weapons: string[]; classes: string[] }) {
-  const { params, commit, set, setMany, count } = useFilterParams()
+  const { params, commit, set, count } = useFilterParams()
   const { t } = useTranslations()
   // a round range is both ends or none: one end set fills the other with the match edge
   const setRound = (key: 'round_from' | 'round_to', value: string) =>
@@ -50,55 +51,28 @@ export function MatchControls({ rounds, weapons, classes }: { rounds: number; we
             />
           </label>
         </div>
-        <label>
-          {t('flt_weapons', 'Weapon')}
-          <select multiple size={5} value={params.getAll('weapons')} onChange={(event) => setMany('weapons', selectedValues(event.target))}>
-            {weapons.map((weapon) => (
-              <option key={weapon} value={weapon}>
-                {weapon}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('flt_weapon_class', 'Weapon class')}
-          <select multiple size={4} value={params.getAll('classes')} onChange={(event) => setMany('classes', selectedValues(event.target))}>
-            {classes.map((value) => (
-              <option key={value} value={value}>
-                {t(`wc_${value}`, value)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('match_result', 'Result')}
-          <select multiple size={2} value={params.getAll('results')} onChange={(event) => setMany('results', selectedValues(event.target))}>
-            <option value="kill">{t('res_kill', 'Kill')}</option>
-            <option value="death">{t('res_death', 'Death')}</option>
-          </select>
-        </label>
-        <div className="filter-distance">
-          <label>
-            {t('flt_min_distance', 'Min distance')}
-            <input
-              type="number"
-              min="0"
-              step="50"
-              value={params.get('distance_min') ?? ''}
-              onChange={(event) => set('distance_min', event.target.value)}
-            />
-          </label>
-          <label>
-            {t('flt_max_distance', 'Max distance')}
-            <input
-              type="number"
-              min="0"
-              step="50"
-              value={params.get('distance_max') ?? ''}
-              onChange={(event) => set('distance_max', event.target.value)}
-            />
-          </label>
-        </div>
+        <MultiSelect
+          label={t('flt_weapons', 'Weapon')}
+          name="weapons"
+          size={5}
+          options={weapons.map((weapon) => ({ value: weapon, label: weapon }))}
+        />
+        <MultiSelect
+          label={t('flt_weapon_class', 'Weapon class')}
+          name="classes"
+          size={4}
+          options={classes.map((value) => ({ value, label: t(`wc_${value}`, value) }))}
+        />
+        <MultiSelect
+          label={t('match_result', 'Result')}
+          name="results"
+          size={2}
+          options={[
+            { value: 'kill', label: t('res_kill', 'Kill') },
+            { value: 'death', label: t('res_death', 'Death') },
+          ]}
+        />
+        <DistanceRange />
         <button className="filter-reset" onClick={() => commit((next) => MATCH_FILTER_KEYS.forEach((key) => next.delete(key)))}>
           {t('flt_reset', 'Reset filters')}
         </button>

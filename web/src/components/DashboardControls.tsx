@@ -1,4 +1,5 @@
 import { SideFilter } from './SideFilter'
+import { DistanceRange, MultiSelect } from './FilterFields'
 import { prettyMap } from '../lib/cells'
 import type { CSSProperties } from 'react'
 import { useEffect } from 'react'
@@ -118,26 +119,12 @@ function FilterPanel({
   return (
     <div className="filter-panel dashboard-filter-panel">
       <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
-      <label>
-        {t('flt_map', 'Map')}
-        <select
-          multiple
-          size={Math.min(Math.max(maps.length, 2), 5)}
-          value={params.getAll('maps')}
-          onChange={(event) =>
-            setMany(
-              'maps',
-              Array.from(event.target.selectedOptions, (option) => option.value),
-            )
-          }
-        >
-          {maps.map((map) => (
-            <option key={map} value={map}>
-              {prettyMap(map)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MultiSelect
+        label={t('flt_map', 'Map')}
+        name="maps"
+        size={Math.min(Math.max(maps.length, 2), 5)}
+        options={maps.map((map) => ({ value: map, label: prettyMap(map) }))}
+      />
       <fieldset className="weapon-filter">
         <legend>{t('flt_weapons', 'Weapon')}</legend>
         <div className="weapon-options">
@@ -159,26 +146,12 @@ function FilterPanel({
           ))}
         </div>
       </fieldset>
-      <label>
-        {t('flt_weapon_class', 'Weapon class')}
-        <select
-          multiple
-          size={4}
-          value={params.getAll('classes')}
-          onChange={(event) =>
-            setMany(
-              'classes',
-              Array.from(event.target.selectedOptions, (option) => option.value),
-            )
-          }
-        >
-          {classes.map((value) => (
-            <option key={value} value={value}>
-              {t(`wc_${value}`, value)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MultiSelect
+        label={t('flt_weapon_class', 'Weapon class')}
+        name="classes"
+        size={4}
+        options={classes.map((value) => ({ value, label: t(`wc_${value}`, value) }))}
+      />
       <label>
         {t('flt_duel_type', 'Duel type')}
         <select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
@@ -188,30 +161,7 @@ function FilterPanel({
           <option value="other">{t('flt_other', 'Other')}</option>
         </select>
       </label>
-      <div className="filter-distance">
-        <label>
-          {t('flt_min_distance', 'Min distance')}
-          <input
-            type="number"
-            min="0"
-            step="50"
-            placeholder={t('min', 'Min')}
-            value={params.get('distance_min') ?? ''}
-            onChange={(event) => set('distance_min', event.target.value)}
-          />
-        </label>
-        <label>
-          {t('flt_max_distance', 'Max distance')}
-          <input
-            type="number"
-            min="0"
-            step="50"
-            placeholder={t('max', 'Max')}
-            value={params.get('distance_max') ?? ''}
-            onChange={(event) => set('distance_max', event.target.value)}
-          />
-        </label>
-      </div>
+      <DistanceRange withPlaceholders />
       <button
         className="filter-reset"
         onClick={() =>

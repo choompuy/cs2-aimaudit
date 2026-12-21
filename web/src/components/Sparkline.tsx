@@ -46,14 +46,7 @@ export function Sparkline({
   const valid = points.filter((point) => point.value != null && Number.isFinite(point.value) && point.demo_id)
   if (!valid.length) return <span className="metric-spark-placeholder" style={{ width: WIDTH, height: HEIGHT }} />
 
-  const values = valid.map((point) => point.value as number)
-  const min = Math.min(...values),
-    span = Math.max(...values) - min || 1,
-    pad = 3
-  const coords = values.map((value, i) => ({
-    x: values.length === 1 ? WIDTH / 2 : 2 + (i / (values.length - 1)) * (WIDTH - 4),
-    y: values.length === 1 ? HEIGHT / 2 : HEIGHT - pad - ((value - min) / span) * (HEIGHT - 2 * pad),
-  }))
+  const coords = sparkCoords(valid.map((point) => point.value as number))
   const latest = valid[valid.length - 1]
   const selected = hover ? valid[hover.index] : latest
   const pickIndex = (clientX: number, bounds: DOMRect) =>
@@ -76,41 +69,21 @@ export function Sparkline({
         onPointerLeave={() => setHover(null)}
         onClick={() => setExpanded(true)}
       >
-        <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
-          {coords.length > 1 && (
-            <polyline
-              points={coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
-              fill="none"
-              stroke="var(--spark-color, var(--chart-1))"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-          {coords.map(({ x, y }, index) => (
-            <circle key={`${valid[index].demo_id}-${index}`} cx={x} cy={y} r={2} fill="var(--spark-color, var(--chart-1))" />
-          ))}
-        </svg>
+        <SparkSvg coords={coords} ids={valid.map((point) => point.demo_id)} />
         <span className="metric-spark-expand" aria-hidden="true">
           ⤢
         </span>
       </button>
-      {hover &&
-        createPortal(
-          <MatchSummary
-            point={selected}
-            metricLabel={metricLabel}
-            valueLabel={formatValue(selected.value)}
-            resultLabel={resultLabel}
-            locale={locale}
-            variant="float"
-            style={{
-              left: Math.max(8, Math.min(window.innerWidth - 220, hover.left - 184)),
-              top: Math.max(8, Math.min(window.innerHeight - 116, hover.top + 4)),
-            }}
-          />,
-          document.body,
-        )}
+      {hover && (
+        <FloatingSummary
+          point={selected}
+          anchor={hover}
+          metricLabel={metricLabel}
+          valueLabel={formatValue(selected.value)}
+          resultLabel={resultLabel}
+          locale={locale}
+        />
+      )}
       {expanded && (
         <Suspense fallback={null}>
           <MetricChartDialog
@@ -133,5 +106,71 @@ export function Sparkline({
         </Suspense>
       )}
     </>
+  )
+}
+
+type Coord = { x: number; y: number }
+
+// the polyline's points inside the box; one value sits in the middle
+function sparkCoords(values: number[]): Coord[] {
+  const min = Math.min(...values),
+    span = Math.max(...values) - min || 1,
+    pad = 3
+  return values.map((value, i) => ({
+    x: values.length === 1 ? WIDTH / 2 : 2 + (i / (values.length - 1)) * (WIDTH - 4),
+    y: values.length === 1 ? HEIGHT / 2 : HEIGHT - pad - ((value - min) / span) * (HEIGHT - 2 * pad),
+  }))
+}
+
+function SparkSvg({ coords, ids }: { coords: Coord[]; ids: string[] }) {
+  return (
+    <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
+      {coords.length > 1 && (
+        <polyline
+          points={coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+          fill="none"
+          stroke="var(--spark-color, var(--chart-1))"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {coords.map(({ x, y }, index) => (
+        <circle key={`${ids[index]}-${index}`} cx={x} cy={y} r={2} fill="var(--spark-color, var(--chart-1))" />
+      ))}
+    </svg>
+  )
+}
+
+// the value card that follows the pointer over a sparkline
+function FloatingSummary({
+  point,
+  anchor,
+  metricLabel,
+  valueLabel,
+  resultLabel,
+  locale,
+}: {
+  point: SparkPoint
+  anchor: { left: number; top: number }
+  metricLabel: string
+  valueLabel: string
+  resultLabel: (result: string) => string
+  locale: string
+}) {
+  return createPortal(
+    <MatchSummary
+      point={point}
+      metricLabel={metricLabel}
+      valueLabel={valueLabel}
+      resultLabel={resultLabel}
+      locale={locale}
+      variant="float"
+      style={{
+        left: Math.max(8, Math.min(window.innerWidth - 220, anchor.left - 184)),
+        top: Math.max(8, Math.min(window.innerHeight - 116, anchor.top + 4)),
+      }}
+    />,
+    document.body,
   )
 }

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { api, type LibraryMatch, type LibraryResponse } from '../lib/api'
 import { DataTable, simplePayload } from '../components/DataTable'
 import type { Translate } from '../lib/i18n'
@@ -13,12 +13,16 @@ type ImportStatus = { helper_installed: boolean; helper_version: string; steam_i
 
 const formatCount = (v: unknown) => (typeof v === 'number' ? String(Math.round(v)) : '—')
 
-export function MatchesPage() {
+type RowActionMutation = UseMutationResult<{ job_id: string }, Error, { action: 'download' | 'local'; matchId: string }>
+
+// the library's mutations, the running job and what a finished job refreshes
+function useMatchActions() {
   const client = useQueryClient()
-  const { t, language } = useTranslations()
   const [jobId, setJobId] = useState<string | null>(null)
-  const library = useQuery({ queryKey: ['library'], queryFn: () => api<LibraryResponse>('/api/library') })
-  const importStatus = useQuery({ queryKey: ['import-status'], queryFn: () => api<ImportStatus>('/api/import/status') })
+  const refreshAll = () => {
+    client.invalidateQueries({ queryKey: ['library'] })
+    client.invalidateQueries({ queryKey: ['dashboard'] })
+  }
   const refresh = useMutation({
     mutationFn: () => api<{ job_id: string }>('/api/import/refresh', { method: 'POST' }),
     onSuccess: (result) => setJobId(result.job_id),
@@ -35,17 +39,11 @@ export function MatchesPage() {
         headers: { 'Content-Type': 'application/octet-stream' },
         body: file,
       }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['library'] })
-      client.invalidateQueries({ queryKey: ['dashboard'] })
-    },
+    onSuccess: refreshAll,
   })
   const remove = useMutation({
     mutationFn: (demoId: string) => api(`/api/library/${encodeURIComponent(demoId)}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ['library'] })
-      client.invalidateQueries({ queryKey: ['dashboard'] })
-    },
+    onSuccess: refreshAll,
   })
   const finishJob = useCallback(
     (_job: JobData) => {
@@ -55,36 +53,46 @@ export function MatchesPage() {
     },
     [client],
   )
-  const helperReady = importStatus.data?.helper_installed ?? false
-  const navigate = useNavigate()
-  const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
+  return { jobId, refresh, rowAction, upload, remove, finishJob }
+}
 
+function MatchesHeaderActions({
+  helperReady,
+  refresh,
+  upload,
+  t,
+}: {
+  helperReady: boolean
+  refresh: UseMutationResult<{ job_id: string }, Error, void>
+  upload: UseMutationResult<unknown, Error, File>
+  t: Translate
+}) {
+  return (
+    <div className="matches-actions">
+      <button disabled={!helperReady || refresh.isPending} onClick={() => refresh.mutate()}>
+        {refresh.isPending ? t('refreshing', 'Starting…') : t('refresh_steam_matches', 'Refresh Steam matches')}
+      </button>
+      <label className="upload-control">
+        {upload.isPending ? t('importing', 'Importing…') : t('import_demo', 'Import demo')}
+        <input
+          type="file"
+          accept=".dem,.dem.bz2,.dem.gz,.dem.zst,.bz2,.gz,.zst,.zip"
+          disabled={upload.isPending}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) upload.mutate(file)
+            event.currentTarget.value = ''
+          }}
+        />
+      </label>
+    </div>
+  )
+}
+
+// the optional-Steam hints above the list
+function ImportNotes({ helperReady, status, t }: { helperReady: boolean; status?: ImportStatus; t: Translate }) {
   return (
     <>
-      <PageHeader
-        title={t('nav_matches', 'Matches')}
-        description={t('steam_matches_history', 'Steam match history and local demo library')}
-        trailing={
-          <div className="matches-actions">
-            <button disabled={!helperReady || refresh.isPending} onClick={() => refresh.mutate()}>
-              {refresh.isPending ? t('refreshing', 'Starting…') : t('refresh_steam_matches', 'Refresh Steam matches')}
-            </button>
-            <label className="upload-control">
-              {upload.isPending ? t('importing', 'Importing…') : t('import_demo', 'Import demo')}
-              <input
-                type="file"
-                accept=".dem,.dem.bz2,.dem.gz,.dem.zst,.bz2,.gz,.zst,.zip"
-                disabled={upload.isPending}
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) upload.mutate(file)
-                  event.currentTarget.value = ''
-                }}
-              />
-            </label>
-          </div>
-        }
-      />
       {!helperReady && (
         <div className="filter-note">
           {t(
@@ -94,11 +102,76 @@ export function MatchesPage() {
           <Link to="/settings">{t('install_it_settings', 'Install it in Settings')}</Link>.
         </div>
       )}
-      {importStatus.data && !importStatus.data.steam_id64_configured && (
+      {status && !status.steam_id64_configured && (
         <div className="filter-note">
           {t('steam_id_not_configured', 'No Steam account detected. Open a match and pick yourself to identify your player.')}
         </div>
       )}
+    </>
+  )
+}
+
+// the last cell of a row: remove a saved demo, or download / import a listed one
+function RowAction({
+  match,
+  rowAction,
+  remove,
+  t,
+}: {
+  match: LibraryMatch
+  rowAction: RowActionMutation
+  remove: UseMutationResult<unknown, Error, string>
+  t: Translate
+}) {
+  if (match.demo_id)
+    return (
+      <button
+        className="table-action danger"
+        onClick={() => {
+          if (window.confirm(t('remove_demo_confirm', 'Remove demo {map} from the library?').replace('{map}', match.map ?? '')))
+            remove.mutate(match.demo_id!)
+        }}
+      >
+        {t('remove', 'Remove')}
+      </button>
+    )
+  if (match.match_id && match.demo_state === 'ready')
+    return (
+      <button
+        className="table-action"
+        disabled={rowAction.isPending}
+        onClick={() => rowAction.mutate({ action: 'download', matchId: match.match_id! })}
+      >
+        {t('download', 'Download')}
+      </button>
+    )
+  if (match.match_id && match.demo_state === 'manual')
+    return (
+      <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: 'local', matchId: match.match_id! })}>
+        {t('import', 'Import')}
+      </button>
+    )
+  if (match.demo_state === 'expired') return <span className="table-muted">{t('demo_expired', 'Download expired')}</span>
+  return null
+}
+
+export function MatchesPage() {
+  const { t, language } = useTranslations()
+  const library = useQuery({ queryKey: ['library'], queryFn: () => api<LibraryResponse>('/api/library') })
+  const importStatus = useQuery({ queryKey: ['import-status'], queryFn: () => api<ImportStatus>('/api/import/status') })
+  const { jobId, refresh, rowAction, upload, remove, finishJob } = useMatchActions()
+  const helperReady = importStatus.data?.helper_installed ?? false
+  const navigate = useNavigate()
+  const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
+
+  return (
+    <>
+      <PageHeader
+        title={t('nav_matches', 'Matches')}
+        description={t('steam_matches_history', 'Steam match history and local demo library')}
+        trailing={<MatchesHeaderActions helperReady={helperReady} refresh={refresh} upload={upload} t={t} />}
+      />
+      <ImportNotes helperReady={helperReady} status={importStatus.data} t={t} />
       {jobId && <JobProgress jobId={jobId} onFinished={finishJob} />}
       {refresh.error && <div className="state-panel state-error">{refresh.error.message}</div>}
       {rowAction.error && <div className="state-panel state-error">{rowAction.error.message}</div>}
@@ -125,41 +198,7 @@ export function MatchesPage() {
               label: t('match_action', 'Action'),
               render: (row) => {
                 const match = byKey.get(row.k)
-                if (!match) return null
-                if (match.demo_id)
-                  return (
-                    <button
-                      className="table-action danger"
-                      onClick={() => {
-                        if (window.confirm(t('remove_demo_confirm', 'Remove demo {map} from the library?').replace('{map}', match.map ?? '')))
-                          remove.mutate(match.demo_id!)
-                      }}
-                    >
-                      {t('remove', 'Remove')}
-                    </button>
-                  )
-                if (match.match_id && match.demo_state === 'ready')
-                  return (
-                    <button
-                      className="table-action"
-                      disabled={rowAction.isPending}
-                      onClick={() => rowAction.mutate({ action: 'download', matchId: match.match_id! })}
-                    >
-                      {t('download', 'Download')}
-                    </button>
-                  )
-                if (match.match_id && match.demo_state === 'manual')
-                  return (
-                    <button
-                      className="table-action"
-                      disabled={rowAction.isPending}
-                      onClick={() => rowAction.mutate({ action: 'local', matchId: match.match_id! })}
-                    >
-                      {t('import', 'Import')}
-                    </button>
-                  )
-                if (match.demo_state === 'expired') return <span className="table-muted">{t('demo_expired', 'Download expired')}</span>
-                return null
+                return match ? <RowAction match={match} rowAction={rowAction} remove={remove} t={t} /> : null
               },
             }}
           />
