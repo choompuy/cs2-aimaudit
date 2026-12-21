@@ -9,51 +9,73 @@ export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: D
   const { t } = useTranslations()
   const empty = t('no_data', 'No data for the selected filters.')
   const cond = obj(data.cond)
-  const first = rows(cond.by_first)
+  return (
+    <>
+      <DuelTiles first={rows(cond.by_first)} classified={num(data.classified)} t={t} />
+      <WinRateAndLosses cond={cond} loss={data.loss} empty={empty} t={t} />
+      <DuelTables byBand={byBand} byType={byType} t={t} />
+      <FunnelAndFirstShot cond={cond} funnel={data.funnel} empty={empty} t={t} />
+    </>
+  )
+}
+
+type DuelProps = { t: Translate }
+
+function DuelTiles({ first, classified, t }: DuelProps & { first: DataRow[]; classified: number | null }) {
   const mine = first.find((r) => r.case === 'me')
   const theirs = first.find((r) => r.case === 'opp')
   const total = first.reduce((sum, r) => sum + (num(r.n) ?? 0), 0)
   const wins = first.reduce((sum, r) => sum + (num(r.wins) ?? 0), 0)
   return (
+    <StatTiles
+      items={[
+        { key: 'n', label: t('module_duels', 'duels'), value: String(total), sub: `${wins} ${t('wins', 'Wins').toLowerCase()}` },
+        {
+          key: 'wr',
+          label: t('dc_wr_of_duels', 'Duel win rate'),
+          value: fmtPct(total ? (wins / total) * 100 : null, 0),
+          tone: tier(total ? (wins / total) * 100 : null, 55, 45),
+        },
+        {
+          key: 'me',
+          label: `${t('first_shooter', 'First shooter')}: ${t('first_me', 'me')}`,
+          value: fmtPct(num(mine?.wr), 0),
+          sub: `${mine?.wins ?? 0}/${mine?.n ?? 0}`,
+          tone: tier(num(mine?.wr), 55, 45),
+        },
+        {
+          key: 'opp',
+          label: `${t('first_shooter', 'First shooter')}: ${t('first_opponent', 'opponent')}`,
+          value: fmtPct(num(theirs?.wr), 0),
+          sub: `${theirs?.wins ?? 0}/${theirs?.n ?? 0}`,
+          tone: tier(num(theirs?.wr), 55, 45),
+        },
+        {
+          key: 'cls',
+          label: t('dc_classified_share', 'classified: {v}').replace(': {v}', ''),
+          value: fmtPct((classified ?? 0) * 100, 0),
+        },
+      ]}
+    />
+  )
+}
+
+function WinRateAndLosses({ cond, loss, empty, t }: DuelProps & { cond: DataRow; loss: unknown; empty: string }) {
+  return (
+    <div className="panel-grid">
+      <Panel title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
+        <Meters empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
+      </Panel>
+      <Panel title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
+        <Meters empty={empty} items={lossItems(loss, t)} />
+      </Panel>
+    </div>
+  )
+}
+
+function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byType: DataRow[] }) {
+  return (
     <>
-      <StatTiles
-        items={[
-          { key: 'n', label: t('module_duels', 'duels'), value: String(total), sub: `${wins} ${t('wins', 'Wins').toLowerCase()}` },
-          {
-            key: 'wr',
-            label: t('dc_wr_of_duels', 'Duel win rate'),
-            value: fmtPct(total ? (wins / total) * 100 : null, 0),
-            tone: tier(total ? (wins / total) * 100 : null, 55, 45),
-          },
-          {
-            key: 'me',
-            label: `${t('first_shooter', 'First shooter')}: ${t('first_me', 'me')}`,
-            value: fmtPct(num(mine?.wr), 0),
-            sub: `${mine?.wins ?? 0}/${mine?.n ?? 0}`,
-            tone: tier(num(mine?.wr), 55, 45),
-          },
-          {
-            key: 'opp',
-            label: `${t('first_shooter', 'First shooter')}: ${t('first_opponent', 'opponent')}`,
-            value: fmtPct(num(theirs?.wr), 0),
-            sub: `${theirs?.wins ?? 0}/${theirs?.n ?? 0}`,
-            tone: tier(num(theirs?.wr), 55, 45),
-          },
-          {
-            key: 'cls',
-            label: t('dc_classified_share', 'classified: {v}').replace(': {v}', ''),
-            value: fmtPct((num(data.classified) ?? 0) * 100, 0),
-          },
-        ]}
-      />
-      <div className="panel-grid">
-        <Panel title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
-          <Meters empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
-        </Panel>
-        <Panel title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
-          <Meters empty={empty} items={lossItems(data.loss, t)} />
-        </Panel>
-      </div>
       <section className="content-section">
         <SectionTitle title={t('duels_distance_bands', 'Duel distance bands')} />
         <RowsTable
@@ -85,15 +107,20 @@ export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: D
           ]}
         />
       </section>
-      <div className="panel-grid">
-        <Panel title={t('dc_trade_funnel', 'Trade funnel')}>
-          <Funnel value={data.funnel} t={t} />
-        </Panel>
-        <Panel title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
-          <Meters empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
-        </Panel>
-      </div>
     </>
+  )
+}
+
+function FunnelAndFirstShot({ cond, funnel, empty, t }: DuelProps & { cond: DataRow; funnel: unknown; empty: string }) {
+  return (
+    <div className="panel-grid">
+      <Panel title={t('dc_trade_funnel', 'Trade funnel')}>
+        <Funnel value={funnel} t={t} />
+      </Panel>
+      <Panel title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
+        <Meters empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
+      </Panel>
+    </div>
   )
 }
 
