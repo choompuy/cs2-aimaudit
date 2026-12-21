@@ -218,74 +218,112 @@ export function DataTable({
       {settings}
       <div className="aa-wrap" style={maxHeight ? { maxHeight } : undefined}>
         <table className={tableClass} style={fixed ? { minWidth: `calc(12rem + ${shown.length - 1} * 5rem)` } : undefined}>
-          <thead>
-            <tr>
-              {shown.map(({ c }) => {
-                const active = current.key === c.k
-                return (
-                  <th
-                    key={c.k}
-                    className={columnClass(c)}
-                    title={c.h || undefined}
-                    tabIndex={0}
-                    aria-sort={active ? (current.dir === 1 ? 'ascending' : 'descending') : undefined}
-                    style={c.mw ? { minWidth: `${c.mw}rem`, width: `${c.mw}rem` } : undefined}
-                    onClick={() => setSort(nextSort(current, c))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setSort(nextSort(current, c))
-                      }
-                    }}
-                  >
-                    <span className="lbl">{c.l}</span>
-                    <span className="arrow">{active && current.dir === 1 ? '▲' : '▼'}</span>
-                  </th>
-                )
-              })}
-              {trailing && <th className="act">{trailing.label}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const cls = [r.s ? `stripe stripe-${r.s}` : '', selected.has(r.i) ? 'sel' : '', onRowClick ? 'clk' : ''].filter(Boolean).join(' ')
-              return (
-                <tr
-                  key={r.k}
-                  className={cls || undefined}
-                  tabIndex={onRowClick ? 0 : undefined}
-                  onClick={onRowClick ? () => onRowClick(r) : undefined}
-                  onKeyDown={
-                    onRowClick
-                      ? (e) => {
-                          if (e.key === 'Enter') onRowClick(r)
-                        }
-                      : undefined
-                  }
-                >
-                  {shown.map(({ c, ci }) => {
-                    const cell = r.c[ci]
-                    return (
-                      <td key={c.k} className={columnClass(c)}>
-                        <div className={`cell tone-${c.tn}`}>
-                          {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
-                          <CellContent c={c} cell={cell} icons={payload.icons} />
-                        </div>
-                      </td>
-                    )
-                  })}
-                  {trailing && (
-                    <td className="act" onClick={(e) => e.stopPropagation()}>
-                      <div className="cell">{trailing.render(r)}</div>
-                    </td>
-                  )}
-                </tr>
-              )
-            })}
-          </tbody>
+          <TableHead shown={shown} current={current} setSort={setSort} trailing={trailing} />
+          <TableBody rows={rows} shown={shown} selected={selected} onRowClick={onRowClick} icons={payload.icons} trailing={trailing} />
         </table>
       </div>
     </div>
+  )
+}
+
+type ShownColumn = { c: TableColumn; ci: number }
+
+function TableHead({
+  shown,
+  current,
+  setSort,
+  trailing,
+}: {
+  shown: ShownColumn[]
+  current: SortState
+  setSort: (sort: SortState) => void
+  trailing?: DataTableProps['trailing']
+}) {
+  return (
+    <thead>
+      <tr>
+        {shown.map(({ c }) => {
+          const active = current.key === c.k
+          return (
+            <th
+              key={c.k}
+              className={columnClass(c)}
+              title={c.h || undefined}
+              tabIndex={0}
+              aria-sort={active ? (current.dir === 1 ? 'ascending' : 'descending') : undefined}
+              style={c.mw ? { minWidth: `${c.mw}rem`, width: `${c.mw}rem` } : undefined}
+              onClick={() => setSort(nextSort(current, c))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setSort(nextSort(current, c))
+                }
+              }}
+            >
+              <span className="lbl">{c.l}</span>
+              <span className="arrow">{active && current.dir === 1 ? '▲' : '▼'}</span>
+            </th>
+          )
+        })}
+        {trailing && <th className="act">{trailing.label}</th>}
+      </tr>
+    </thead>
+  )
+}
+
+function TableBody({
+  rows,
+  shown,
+  selected,
+  onRowClick,
+  icons,
+  trailing,
+}: {
+  rows: TableRow[]
+  shown: ShownColumn[]
+  selected: Set<unknown>
+  onRowClick?: DataTableProps['onRowClick']
+  icons: TablePayload['icons']
+  trailing?: DataTableProps['trailing']
+}) {
+  return (
+    <tbody>
+      {rows.map((r) => {
+        const cls = [r.s ? `stripe stripe-${r.s}` : '', selected.has(r.i) ? 'sel' : '', onRowClick ? 'clk' : ''].filter(Boolean).join(' ')
+        return (
+          <tr
+            key={r.k}
+            className={cls || undefined}
+            tabIndex={onRowClick ? 0 : undefined}
+            onClick={onRowClick ? () => onRowClick(r) : undefined}
+            onKeyDown={
+              onRowClick
+                ? (e) => {
+                    if (e.key === 'Enter') onRowClick(r)
+                  }
+                : undefined
+            }
+          >
+            {shown.map(({ c, ci }) => {
+              const cell = r.c[ci]
+              return (
+                <td key={c.k} className={columnClass(c)}>
+                  <div className={`cell tone-${c.tn}`}>
+                    {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
+                    <CellContent c={c} cell={cell} icons={icons} />
+                  </div>
+                </td>
+              )
+            })}
+            {trailing && (
+              <td className="act" onClick={(e) => e.stopPropagation()}>
+                <div className="cell">{trailing.render(r)}</div>
+              </td>
+            )}
+          </tr>
+        )
+      })}
+    </tbody>
   )
 }
 
