@@ -1,3 +1,4 @@
+import { Select } from './Controls'
 import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAppStore } from '../store/app'
@@ -45,10 +46,10 @@ export function AppShell() {
           </NavLink>
           <label className="language-select">
             <span>{t('language', 'Language')}</span>
-            <select value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ru')}>
+            <Select value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ru')}>
               <option value="en">English</option>
               <option value="ru">Русский</option>
-            </select>
+            </Select>
           </label>
           <div className="build-label">CS2 AimAudit · Local</div>
         </div>

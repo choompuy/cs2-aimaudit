@@ -39,7 +39,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .aim-hero {
-    grid-template-columns: 8.125rem minmax(0, 1fr);
+    grid-template-columns: 1fr;
   }
   .aim-hero-stats {
     grid-column: 1 / -1;
@@ -51,26 +51,6 @@
     justify-items: stretch;
     gap: var(--space-lg);
     padding: var(--space-lg);
-  }
-  .aim-hero-rating {
-    grid-template-columns: auto 1fr;
-    justify-items: start;
-    text-align: left;
-  }
-  .aim-hero-rating .eyebrow,
-  .aim-hero-rating > small {
-    grid-column: 2;
-  }
-  .aim-score-ring {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    width: 5.125rem;
-  }
-  .aim-score-ring strong {
-    font-size: var(--font-size-2xl);
-  }
-  .aim-hero-rating > small {
-    max-width: none;
   }
   .hitdist-content {
     grid-template-columns: minmax(4.5rem, 0.45fr) minmax(0, 1fr);

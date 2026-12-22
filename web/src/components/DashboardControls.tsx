@@ -1,3 +1,4 @@
+import { Button, Select } from './Controls'
 import { SideFilter } from './SideFilter'
 import { DistanceRange, MultiSelect } from './FilterFields'
 import { prettyMap } from '../lib/cells'
@@ -84,7 +85,7 @@ function PlayerSelect({
   const { t } = useTranslations()
   if (Object.keys(players).length <= 1) return null
   return (
-    <select
+    <Select
       aria-label={t('col_player', 'Player')}
       value={value || selected || Object.keys(players)[0] || ''}
       onChange={(event) => onChange(event.target.value)}
@@ -95,7 +96,7 @@ function PlayerSelect({
           {name}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }
 
@@ -129,7 +130,8 @@ function FilterPanel({
         <legend>{t('flt_weapons', 'Weapon')}</legend>
         <div className="weapon-options">
           {weapons.map((weapon) => (
-            <button
+            <Button
+              variant="unstyled"
               type="button"
               key={weapon}
               className={`weapon-option${selectedWeapons.includes(weapon) ? ' selected' : ''}`}
@@ -142,7 +144,7 @@ function FilterPanel({
               }}
             >
               <WeaponIcon weapon={weapon} icon={weaponIcons[weapon]} />
-            </button>
+            </Button>
           ))}
         </div>
       </fieldset>
@@ -154,15 +156,16 @@ function FilterPanel({
       />
       <label>
         {t('flt_duel_type', 'Duel type')}
-        <select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
+        <Select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
           <option value="all">{t('all', 'All')}</option>
           <option value="opening">{t('flt_opening', 'Opening')}</option>
           <option value="trades">{t('flt_trades', 'Trades')}</option>
           <option value="other">{t('flt_other', 'Other')}</option>
-        </select>
+        </Select>
       </label>
       <DistanceRange withPlaceholders />
-      <button
+      <Button
+        scale="sm"
         className="filter-reset"
         onClick={() =>
           commit((next) => {
@@ -173,7 +176,7 @@ function FilterPanel({
         }
       >
         {t('flt_reset', 'Reset filters')}
-      </button>
+      </Button>
     </div>
   )
 }

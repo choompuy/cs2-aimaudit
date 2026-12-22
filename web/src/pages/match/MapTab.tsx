@@ -1,3 +1,4 @@
+import { Input } from '../../components/Controls'
 import { useState } from 'react'
 import { fmtRatio } from '../../lib/fmt'
 import { type Translate } from '../../lib/i18n'
@@ -8,7 +9,7 @@ import { Segmented } from './TeamTables'
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
     <label className="map-toggle">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /> {label}
+      <Input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /> {label}
     </label>
   )
 }

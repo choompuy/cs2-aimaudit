@@ -1,3 +1,5 @@
+import { Button } from './Controls'
+import { ProgressBar } from './ProgressBar'
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -42,14 +44,12 @@ export function JobProgress({ jobId, onFinished }: { jobId: string; onFinished?:
         <span>{job.message}</span>
         <strong>{job.status === 'running' ? `${Math.round(job.progress * 100)}%` : job.status}</strong>
       </div>
-      <div className="job-track">
-        <i style={{ width: `${Math.round(job.progress * 100)}%` }} />
-      </div>
+      <ProgressBar value={job.progress * 100} animated label={job.message || 'Job progress'} />
       {job.error && <p>{job.error}</p>}
       {(job.status === 'queued' || job.status === 'running') && (
-        <button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+        <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}>
           Cancel
-        </button>
+        </Button>
       )}
     </div>
   )

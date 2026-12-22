@@ -1,3 +1,4 @@
+import { Button } from './Controls'
 import { createPortal } from 'react-dom'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { MatchSummary } from './MatchSummary'
@@ -54,7 +55,8 @@ export function Sparkline({
 
   return (
     <>
-      <button
+      <Button
+        variant="unstyled"
         ref={triggerRef}
         type="button"
         className="metric-spark-link"
@@ -73,7 +75,7 @@ export function Sparkline({
         <span className="metric-spark-expand" aria-hidden="true">
           ⤢
         </span>
-      </button>
+      </Button>
       {hover && (
         <FloatingSummary
           point={selected}

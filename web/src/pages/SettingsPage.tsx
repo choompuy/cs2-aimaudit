@@ -1,3 +1,4 @@
+import { Button, Input, Select } from '../components/Controls'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -99,7 +100,7 @@ function AccountSection({ data }: { data: SettingsData }) {
         {(data.local_accounts.length > 0 || steamId) && (
           <label>
             {t('steam_account_pick', 'Account on this PC')}
-            <select value={steamId} onChange={(event) => setSteamId(event.target.value)}>
+            <Select value={steamId} onChange={(event) => setSteamId(event.target.value)}>
               <option value="">{t('steam_account_auto', 'Auto: the account Steam uses now')}</option>
               {data.local_accounts.map((item) => (
                 <option key={item.steam_id64} value={item.steam_id64}>
@@ -110,13 +111,13 @@ function AccountSection({ data }: { data: SettingsData }) {
               {steamId && !data.local_accounts.some((item) => item.steam_id64 === steamId) && (
                 <option value={steamId}>{t('steam_account_custom', 'Custom SteamID64')}</option>
               )}
-            </select>
+            </Select>
           </label>
         )}
         {((importStatus.data && importStatus.data.replays_dirs.length === 0) || importStatus.isError) && (
           <label>
             {t('replays_folder', 'CS2 replays folder')}
-            <input
+            <Input
               value={replaysDir}
               onChange={(event) => setReplaysDir(event.target.value)}
               placeholder={t('replays_folder_hint', 'Leave empty to use the Steam default folder')}
@@ -126,23 +127,28 @@ function AccountSection({ data }: { data: SettingsData }) {
         {account && (
           <label>
             {t('download_to', 'Download demos of this account to')}
-            <select value={target.mode} onChange={(event) => setTarget({ ...target, mode: event.target.value as Target['mode'] })}>
+            <Select value={target.mode} onChange={(event) => setTarget({ ...target, mode: event.target.value as Target['mode'] })}>
               <option value="replays">{t('download_to_replays', 'CS2 replays folder (shared by all accounts)')}</option>
               <option value="library">{t('download_to_library', 'AimAudit library')}</option>
               <option value="custom">{t('download_to_custom', 'Another folder')}</option>
-            </select>
+            </Select>
           </label>
         )}
         {account && target.mode === 'custom' && (
           <label>
             {t('download_folder', 'Folder')}
-            <input value={target.dir} onChange={(event) => setTarget({ ...target, dir: event.target.value })} />
+            <Input value={target.dir} onChange={(event) => setTarget({ ...target, dir: event.target.value })} />
           </label>
         )}
         <div className="settings-actions">
-          <button className="primary-action" disabled={save.isPending || (steamId.length > 0 && steamId.length !== 17)} onClick={() => save.mutate()}>
+          <Button
+            variant="primary"
+            className="primary-action"
+            disabled={save.isPending || (steamId.length > 0 && steamId.length !== 17)}
+            onClick={() => save.mutate()}
+          >
             {save.isPending ? t('saving', 'Saving…') : t('save_account_settings', 'Save account settings')}
-          </button>
+          </Button>
           {save.isSuccess && <span className="success-text">{t('saved', 'Saved')}</span>}
           {save.error && <span className="error-text">{save.error.message}</span>}
         </div>
@@ -203,22 +209,22 @@ function StorageSection({ data }: { data: SettingsData }) {
         <SettingValue label={t('weapon_icons', 'Weapon icons')} value={formatBytes(data.storage.icons)} />
       </div>
       <div className="settings-actions">
-        <button
+        <Button
           disabled={clearCache.isPending}
           onClick={() => {
             if (window.confirm(t('clear_parsed_cache_confirm', 'Clear parsed and unpacked caches? Your demo files will remain.'))) clearCache.mutate()
           }}
         >
           {clearCache.isPending ? t('clearing', 'Clearing…') : t('clear_analysis_cache', 'Clear analysis cache')}
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={clearIcons.isPending}
           onClick={() => {
             if (window.confirm(t('clear_icons_confirm', 'Delete downloaded icons? They can be downloaded again.'))) clearIcons.mutate()
           }}
         >
           {clearIcons.isPending ? t('clearing', 'Clearing…') : t('clear_icons', 'Clear icons')}
-        </button>
+        </Button>
         {clearCache.isSuccess && (
           <span className="success-text">
             {t('freed', 'Freed')} {formatBytes(clearCache.data.freed_bytes)}
@@ -262,9 +268,9 @@ function SteamIntegrationSection() {
       </p>
       {importStatus.error && <p className="error-text">{importStatus.error.message}</p>}
       {importStatus.data && !importStatus.data.helper_installed && (
-        <button className="primary-action" disabled={installHelper.isPending} onClick={() => installHelper.mutate()}>
+        <Button variant="primary" className="primary-action" disabled={installHelper.isPending} onClick={() => installHelper.mutate()}>
           {installHelper.isPending ? t('refreshing', 'Starting…') : t('install_steam_helper', 'Install Steam helper')}
-        </button>
+        </Button>
       )}
       {installHelper.error && <p className="error-text">{installHelper.error.message}</p>}
       {helperJob && (

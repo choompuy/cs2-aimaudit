@@ -1,3 +1,4 @@
+import { Button } from './Controls'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -167,9 +168,9 @@ function DialogHeader({
         <span className="eyebrow">{matchesLabel}</span>
         <h2 id="metric-dialog-title">{metricLabel}</h2>
       </div>
-      <button ref={closeRef} type="button" className="metric-dialog-close" onClick={onClose} aria-label={closeLabel}>
+      <Button variant="unstyled" ref={closeRef} type="button" className="metric-dialog-close" onClick={onClose} aria-label={closeLabel}>
         ×
-      </button>
+      </Button>
     </header>
   )
 }
@@ -198,7 +199,8 @@ function MatchTimeline({
   return (
     <div ref={ref} className="metric-timeline" aria-label={matchesLabel}>
       {data.map((point, index) => (
-        <button
+        <Button
+          variant="unstyled"
           key={`${point.demo_id}-${index}`}
           data-match-index={index}
           type="button"
@@ -214,7 +216,7 @@ function MatchTimeline({
             locale={locale}
             variant="timeline"
           />
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -306,9 +308,9 @@ export default function MetricChartDialog({
           matchesLabel={matchesLabel}
         />
         <footer className="metric-dialog-selection">
-          <button type="button" className="primary-action" onClick={openMatch}>
+          <Button variant="primary" type="button" className="primary-action" onClick={openMatch}>
             {openLabel} <span aria-hidden="true">↗</span>
-          </button>
+          </Button>
         </footer>
       </section>
     </div>,

@@ -11,15 +11,13 @@ export function ImpactModule({ data }: { data: DataRow }) {
   const impactParts = rows(scores.impact_parts).map((part) => ({ part: String(part.part), value: num(part.value), weight: num(part.weight) ?? 0 }))
   return (
     <>
-      <div className="score-breakdown-grid">
-        <ScoreBreakdown
-          title={t('dc_score_impact', 'Impact score')}
-          score={num(scores.impact)}
-          parts={impactParts.filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)}
-          t={t}
-          emptyLabel={empty}
-        />
-      </div>
+      <ScoreBreakdown
+        title={t('dc_score_impact', 'Impact score')}
+        score={num(scores.impact)}
+        parts={impactParts.filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)}
+        t={t}
+        emptyLabel={empty}
+      />
       <KastAndFunnel kast={obj(data.kast)} funnel={data.funnel} empty={empty} t={t} />
       <IsolationPanel iso={obj(data.iso)} t={t} />
       <TimingAndRole timing={obj(data.timing)} role={typeof data.role === 'string' ? data.role : null} empty={empty} t={t} />

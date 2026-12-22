@@ -1,3 +1,4 @@
+import { Button, Input } from './Controls'
 import { SideFilter } from './SideFilter'
 import { DistanceRange, MultiSelect } from './FilterFields'
 import { useTranslations } from '../lib/i18n'
@@ -32,7 +33,7 @@ export function MatchControls({ rounds, weapons, classes }: { rounds: number; we
         <div className="filter-distance">
           <label>
             {t('match_round_from', 'Round from')}
-            <input
+            <Input
               type="number"
               min="1"
               max={rounds}
@@ -42,7 +43,7 @@ export function MatchControls({ rounds, weapons, classes }: { rounds: number; we
           </label>
           <label>
             {t('match_round_to', 'Round to')}
-            <input
+            <Input
               type="number"
               min="1"
               max={rounds}
@@ -73,9 +74,9 @@ export function MatchControls({ rounds, weapons, classes }: { rounds: number; we
           ]}
         />
         <DistanceRange />
-        <button className="filter-reset" onClick={() => commit((next) => MATCH_FILTER_KEYS.forEach((key) => next.delete(key)))}>
+        <Button className="filter-reset" onClick={() => commit((next) => MATCH_FILTER_KEYS.forEach((key) => next.delete(key)))}>
           {t('flt_reset', 'Reset filters')}
-        </button>
+        </Button>
       </div>
     </details>
   )

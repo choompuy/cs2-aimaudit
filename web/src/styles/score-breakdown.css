@@ -1,0 +1,103 @@
+.score-breakdown {
+  min-width: 0;
+  overflow: clip;
+  margin: var(--space-lg) 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.score-breakdown-head {
+  padding: var(--space-md);
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 160ms ease;
+}
+.score-breakdown-head:hover,
+.score-breakdown-head:focus-visible {
+  background: color-mix(in srgb, var(--secondary) 16%, var(--surface-2));
+}
+.score-breakdown-head:focus-visible {
+  outline-offset: -2px;
+}
+.score-breakdown-head::-webkit-details-marker {
+  display: none;
+}
+.score-breakdown-heading,
+.score-breakdown-reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.score-breakdown-heading {
+  margin-bottom: var(--space-sm);
+}
+.score-breakdown-heading svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.score-breakdown-heading h2 {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  font-weight: 650;
+}
+.score-breakdown-score {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+}
+.score-breakdown-score small {
+  font-size: 0.625rem;
+}
+.score-breakdown-score strong {
+  color: var(--text-primary);
+}
+.score-breakdown-caret {
+  width: 0;
+  height: 0;
+  border: 0.25rem solid transparent;
+  border-top: 0.3125rem solid currentColor;
+  border-bottom: 0;
+}
+.score-breakdown[open] > .score-breakdown-head .score-breakdown-caret {
+  transform: rotate(180deg);
+}
+.score-breakdown-rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md) var(--space-md);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+.score-breakdown-reading {
+  justify-content: space-between;
+  margin-bottom: var(--space-xs);
+  font-size: var(--font-size-xs);
+}
+.score-breakdown-empty {
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  font-size: var(--font-size-xs);
+}
+.score-breakdown-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 40em) {
+  .score-breakdown-rows {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .score-breakdown-head {
+    transition: none;
+  }
+}

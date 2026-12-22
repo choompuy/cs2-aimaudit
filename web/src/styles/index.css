@@ -10,3 +10,6 @@
 @import './responsive.css';
 @import './dashboard-extras.css';
 @import './statistics.css';
+@import './ui-controls.css';
+@import './ui-surfaces.css';
+@import './score-breakdown.css';

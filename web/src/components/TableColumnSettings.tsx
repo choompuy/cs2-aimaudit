@@ -1,3 +1,4 @@
+import { Button, Input } from './Controls'
 import { useTranslations, type Translate } from '../lib/i18n'
 import type { ColumnPreferences, TableColumn } from '../lib/tableTypes'
 
@@ -30,12 +31,12 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
           <div className="table-settings-heading">
             <strong>{t('table_columns', 'Displayed columns')}</strong>
             <div className="table-settings-actions">
-              <button type="button" onClick={() => onChange((current) => ({ ...current, visible: columns.map(({ k }) => k) }))}>
+              <Button scale="sm" type="button" onClick={() => onChange((current) => ({ ...current, visible: columns.map(({ k }) => k) }))}>
                 {t('all_columns', 'All columns')}
-              </button>
-              <button type="button" onClick={() => onChange((current) => ({ ...current, visible: defaults }))}>
+              </Button>
+              <Button scale="sm" type="button" onClick={() => onChange((current) => ({ ...current, visible: defaults }))}>
                 {t('basic_columns', 'Basic only')}
-              </button>
+              </Button>
             </div>
           </div>
           <div className="table-column-list">
@@ -60,9 +61,9 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
           </div>
           <div className="table-settings-footer">
             <span>{t('table_settings_hint', 'Your choices are saved in this browser.')}</span>
-            <button type="button" onClick={() => onChange(() => ({ visible: defaults, order: columns.map(({ k }) => k) }))}>
+            <Button scale="sm" type="button" onClick={() => onChange(() => ({ visible: defaults, order: columns.map(({ k }) => k) }))}>
               {t('reset_defaults', 'Reset to defaults')}
-            </button>
+            </Button>
           </div>
         </div>
       </details>
@@ -110,12 +111,13 @@ function ColumnItem({
   return (
     <div className="table-column-item">
       <label title={column.h || column.l}>
-        <input type="checkbox" checked={checked} disabled={onlyOne} onChange={(event) => onVisibility(key, event.currentTarget.checked)} />
+        <Input type="checkbox" checked={checked} disabled={onlyOne} onChange={(event) => onVisibility(key, event.currentTarget.checked)} />
         <span>{column.l}</span>
         {pinned && <small>{t('pinned_column', 'Pinned')}</small>}
       </label>
       <div className="table-column-order">
-        <button
+        <Button
+          scale="sm"
           type="button"
           aria-label={`${t('move_up', 'Move up')}: ${column.l}`}
           title={t('move_up', 'Move up')}
@@ -123,8 +125,9 @@ function ColumnItem({
           onClick={() => onMove(key, -1)}
         >
           ↑
-        </button>
-        <button
+        </Button>
+        <Button
+          scale="sm"
           type="button"
           aria-label={`${t('move_down', 'Move down')}: ${column.l}`}
           title={t('move_down', 'Move down')}
@@ -132,7 +135,7 @@ function ColumnItem({
           onClick={() => onMove(key, 1)}
         >
           ↓
-        </button>
+        </Button>
       </div>
     </div>
   )

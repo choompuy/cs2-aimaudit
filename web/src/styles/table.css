@@ -47,23 +47,6 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.table-settings-actions button,
-.table-settings-footer button,
-.table-column-order button {
-  min-height: 1.6875rem;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-.table-settings-actions button:hover,
-.table-settings-footer button:hover,
-.table-column-order button:not(:disabled):hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
 .table-column-list {
   display: grid;
   gap: var(--space-xs);

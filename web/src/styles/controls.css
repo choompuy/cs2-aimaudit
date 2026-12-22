@@ -116,19 +116,9 @@
   gap: var(--space-sm);
   font-size: var(--font-size-xs);
 }
-.filter-panel select,
-.filter-panel input {
+.filter-panel .ui-select,
+.filter-panel .ui-input {
   width: 100%;
-  min-width: 0;
-  min-height: 2rem;
-  padding: var(--space-sm);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0;
-  text-transform: none;
 }
 .filter-panel select[multiple] {
   min-height: 5.25rem;
@@ -162,66 +152,4 @@
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   line-height: 1.5;
-}
-
-/* buttons */
-.primary-action,
-.upload-control,
-.settings-actions .primary-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.125rem;
-  padding: 0 var(--space-lg);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--text-inverse);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  cursor: pointer;
-}
-.primary-action:hover,
-.upload-control:hover {
-  filter: brightness(1.08);
-}
-.settings-actions button,
-.table-action,
-.matches-actions > button,
-.job-status button {
-  min-height: 2rem;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-.settings-actions button:hover,
-.table-action:hover,
-.matches-actions > button:hover {
-  background: var(--surface-3);
-}
-.settings-actions button:disabled,
-.primary-action:disabled,
-.matches-actions > button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.table-action {
-  min-height: 1.625rem;
-  padding: 0 var(--space-sm);
-  font-size: var(--font-size-xs);
-}
-.table-action.danger {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-muted);
-}
-.table-action.danger:hover {
-  background: color-mix(in srgb, var(--negative) 14%, transparent);
-  color: var(--negative);
-}
-.upload-control input {
-  display: none;
 }

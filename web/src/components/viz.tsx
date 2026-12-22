@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { gradeMetric } from '../lib/grading'
+import { ProgressBar, type ProgressTone } from './ProgressBar'
 
 /** Small CSS-drawn blocks for the analysis pages: panels, meters, stat tiles,
  *  column bars and the W/L form strip. No chart library: they are static,
  *  readable at a glance and cheap to render. */
 
-export type Tone = 'positive' | 'negative' | 'accent' | 'info' | 'warning' | 'opponent' | 'muted' | null
+export type Tone = Exclude<ProgressTone, 'secondary'> | null
 
 /** A tone from the shared grading rule; normal values remain uncoloured. */
 export function tier(value: number | null | undefined, good: number, bad: number, lowerIsBetter = false): Tone {
@@ -53,9 +54,7 @@ export function Meters({ items, max, empty }: { items: MeterItem[]; max?: number
                 {item.sub && <small>{item.sub}</small>}
               </span>
             </div>
-            <div className="meter-track">
-              <i style={{ width: `${width.toFixed(1)}%` }} />
-            </div>
+            <ProgressBar value={width} tone={item.tone ?? 'secondary'} />
           </li>
         )
       })}

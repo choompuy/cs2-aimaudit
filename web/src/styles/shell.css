@@ -98,13 +98,8 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
-.language-select select {
+.language-select .ui-select {
   max-width: 7.375rem;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-primary);
 }
 .build-label {
   padding: 0 var(--space-md);

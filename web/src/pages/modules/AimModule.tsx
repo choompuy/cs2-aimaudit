@@ -23,16 +23,6 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
     .sort((a, b) => b.hits - a.hits)
   return (
     <>
-      <AimHero
-        score={num(scores.aim)}
-        firstAcc={num(obj(summary.cur).first_acc)}
-        aimErr={num(obj(summary.cur).aim_err)}
-        accuracy={num(obj(summary.cur).accuracy)}
-        headShare={num(hitgroups.find((r) => r.zone === 'head')?.share)}
-        speed={speed}
-        duels={duels}
-        t={t}
-      />
       <ScoreBreakdown
         title={t('dc_score_aim', 'Aim score')}
         score={num(scores.aim)}
@@ -41,6 +31,15 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
           .filter((part) => part.weight > 0)}
         t={t}
         emptyLabel={empty}
+      />
+      <AimHero
+        firstAcc={num(obj(summary.cur).first_acc)}
+        aimErr={num(obj(summary.cur).aim_err)}
+        accuracy={num(obj(summary.cur).accuracy)}
+        headShare={num(hitgroups.find((r) => r.zone === 'head')?.share)}
+        speed={speed}
+        duels={duels}
+        t={t}
       />
       <ErrorAndPlacement byErr={byErr} hitgroups={hitgroups} empty={empty} t={t} />
       <LadderPanel ladder={rows(data.ladder)} empty={empty} t={t} />
@@ -238,7 +237,6 @@ function AimTrends({ trends, summary, t }: AimProps & { trends: Record<string, D
 }
 
 function AimHero({
-  score,
   firstAcc,
   aimErr,
   accuracy,
@@ -247,7 +245,6 @@ function AimHero({
   duels,
   t,
 }: {
-  score: number | null
   firstAcc: number | null
   aimErr: number | null
   accuracy: number | null
@@ -270,16 +267,8 @@ function AimHero({
         ? 'First-shot accuracy drops {gap} points as movement speed rises.'
         : 'First-shot accuracy rises {gap} points in the faster movement band.'
   const insight = t(insightKey, insightFallback).replace('{gap}', Math.abs(gap ?? 0).toFixed(0))
-  const scoreVal = Math.max(0, Math.min(100, score ?? 0))
   return (
     <section className="aim-hero">
-      <div className="aim-hero-rating">
-        <span className="eyebrow">{t('aim_score', 'AIM SCORE')}</span>
-        <div className="aim-score-ring" style={{ '--score': scoreVal } as React.CSSProperties}>
-          <strong>{score == null ? '—' : Math.round(scoreVal)}</strong>
-        </div>
-        <small>{t('aim_score_caption', 'A combined view of precision and shot control')}</small>
-      </div>
       <div className="aim-hero-story">
         <span className="eyebrow">{t('aim_data_reading', 'WHAT THE SAMPLE SHOWS')}</span>
         <h2>{insight}</h2>

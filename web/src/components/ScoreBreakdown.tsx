@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { fmtRatio } from '../lib/fmt'
 import type { Translate } from '../lib/i18n'
+import { ProgressBar } from './ProgressBar'
 
 type ScorePart = { part: string; value: number; weight: number }
 
-/** Shows the exact normalized inputs and their effective contribution to a composite score. */
 export function ScoreBreakdown({
   title,
   score,
@@ -19,46 +20,43 @@ export function ScoreBreakdown({
 }) {
   const valid = parts.filter((part) => Number.isFinite(part.value) && Number.isFinite(part.weight) && part.weight > 0)
   const hasScore = score != null && Number.isFinite(score)
+  const [open, setOpen] = useState(false)
   return (
-    <details className="score-breakdown">
+    <details className="score-breakdown" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="score-breakdown-head">
-        <div>
-          <span className="eyebrow">{t('score_breakdown_label', 'SCORE BREAKDOWN')}</span>
-          <h3>{title}</h3>
+        <div className="score-breakdown-heading">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M2 5h9M2 10h15M2 15h12" />
+          </svg>
+          <h2>{title}</h2>
+          <span className="score-breakdown-score">
+            <strong>{hasScore ? fmtRatio(score, 0) : '—'}</strong>
+            <small>/100</small>
+          </span>
+          <span className="score-breakdown-caret" aria-hidden="true" />
         </div>
-        <strong>
-          {hasScore ? fmtRatio(score!, 0) : '—'}
-          <small> / 100</small>
-        </strong>
+        <ProgressBar value={hasScore ? score : 0} tone="secondary" />
       </summary>
       {valid.length ? (
         <div className="score-breakdown-rows">
           {valid.map((part) => {
-            const weight = part.weight * 100
-            const contribution = part.value * part.weight
+            const metadata = `${t('score_weight', 'Weight')} ${(part.weight * 100).toFixed(0)}% · ${t('score_contribution', 'Contribution')} ${(
+              part.value * part.weight
+            ).toFixed(1)}`
             return (
-              <div className="score-breakdown-row" key={part.part}>
-                <div className="score-breakdown-label">
+              <div className="score-breakdown-row" key={part.part} title={metadata}>
+                <div className="score-breakdown-reading">
                   <span>{t(`dc_part_${part.part}`, part.part)}</span>
-                  <small>{fmtRatio(part.value, 0)}</small>
+                  <strong>{fmtRatio(part.value, 0)}</strong>
                 </div>
-                <div className="score-breakdown-track" aria-hidden="true">
-                  <i style={{ width: `${Math.max(0, Math.min(100, part.value))}%` }} />
-                </div>
-                <div className="score-breakdown-meta">
-                  <span>
-                    {t('score_weight', 'Weight')} {weight.toFixed(0)}%
-                  </span>
-                  <b>
-                    {t('score_contribution', 'Contribution')} {contribution.toFixed(1)}
-                  </b>
-                </div>
+                <ProgressBar value={part.value} tone="secondary" />
+                <span className="score-breakdown-sr-only">{metadata}</span>
               </div>
             )
           })}
         </div>
       ) : (
-        <div className="score-breakdown-empty">{emptyLabel}</div>
+        <p className="score-breakdown-empty">{emptyLabel}</p>
       )}
     </details>
   )

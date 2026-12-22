@@ -1,7 +1,8 @@
+import { Input, Select } from './Controls'
 import { selectedValues, useFilterParams } from '../lib/params'
 import { useTranslations } from '../lib/i18n'
 
-/** A multiple <select> bound to a repeated URL parameter. */
+/** A multiple select bound to a repeated URL parameter. */
 export function MultiSelect({
   label,
   name,
@@ -17,13 +18,13 @@ export function MultiSelect({
   return (
     <label>
       {label}
-      <select multiple size={size} value={params.getAll(name)} onChange={(event) => setMany(name, selectedValues(event.target))}>
+      <Select multiple size={size} value={params.getAll(name)} onChange={(event) => setMany(name, selectedValues(event.target))}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   )
 }
@@ -35,7 +36,7 @@ export function DistanceRange({ withPlaceholders = false }: { withPlaceholders?:
   const field = (key: 'distance_min' | 'distance_max', label: string, placeholder: string) => (
     <label>
       {label}
-      <input
+      <Input
         type="number"
         min="0"
         step="50"

@@ -1,3 +1,4 @@
+import { Button, FileButton } from '../components/Controls'
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
@@ -69,22 +70,20 @@ function MatchesHeaderActions({
 }) {
   return (
     <div className="matches-actions">
-      <button disabled={!helperReady || refresh.isPending} onClick={() => refresh.mutate()}>
+      <Button disabled={!helperReady || refresh.isPending} onClick={() => refresh.mutate()}>
         {refresh.isPending ? t('refreshing', 'Starting…') : t('refresh_steam_matches', 'Refresh Steam matches')}
-      </button>
-      <label className="upload-control">
-        {upload.isPending ? t('importing', 'Importing…') : t('import_demo', 'Import demo')}
-        <input
-          type="file"
-          accept=".dem,.dem.bz2,.dem.gz,.dem.zst,.bz2,.gz,.zst,.zip"
-          disabled={upload.isPending}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) upload.mutate(file)
-            event.currentTarget.value = ''
-          }}
-        />
-      </label>
+      </Button>
+      <FileButton
+        accept=".dem,.dem.bz2,.dem.gz,.dem.zst,.bz2,.gz,.zst,.zip"
+        disabled={upload.isPending}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) upload.mutate(file)
+          event.currentTarget.value = ''
+        }}
+      >
+        {upload.isPending ? t('importing', 'Importing�') : t('import_demo', 'Import demo')}
+      </FileButton>
     </div>
   )
 }
@@ -125,7 +124,9 @@ function RowAction({
 }) {
   if (match.demo_id)
     return (
-      <button
+      <Button
+        variant="danger"
+        scale="sm"
         className="table-action danger"
         onClick={() => {
           if (window.confirm(t('remove_demo_confirm', 'Remove demo {map} from the library?').replace('{map}', match.map ?? '')))
@@ -133,23 +134,28 @@ function RowAction({
         }}
       >
         {t('remove', 'Remove')}
-      </button>
+      </Button>
     )
   if (match.match_id && match.demo_state === 'ready')
     return (
-      <button
+      <Button
         className="table-action"
         disabled={rowAction.isPending}
         onClick={() => rowAction.mutate({ action: 'download', matchId: match.match_id! })}
       >
         {t('download', 'Download')}
-      </button>
+      </Button>
     )
   if (match.match_id && match.demo_state === 'manual')
     return (
-      <button className="table-action" disabled={rowAction.isPending} onClick={() => rowAction.mutate({ action: 'local', matchId: match.match_id! })}>
+      <Button
+        scale="sm"
+        className="table-action"
+        disabled={rowAction.isPending}
+        onClick={() => rowAction.mutate({ action: 'local', matchId: match.match_id! })}
+      >
         {t('import', 'Import')}
-      </button>
+      </Button>
     )
   if (match.demo_state === 'expired') return <span className="table-muted">{t('demo_expired', 'Download expired')}</span>
   return null

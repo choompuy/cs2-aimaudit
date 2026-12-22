@@ -1,3 +1,4 @@
+import { Button } from '../../components/Controls'
 import { useState, type ReactNode } from 'react'
 import { type Translate } from '../../lib/i18n'
 import { DataTable, type SortState } from '../../components/DataTable'
@@ -7,9 +8,9 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
   return (
     <div className="period-switch">
       {options.map(([id, label]) => (
-        <button key={id} className={value === id ? 'selected' : ''} onClick={() => onChange(id)}>
+        <Button variant="unstyled" key={id} className={value === id ? 'selected' : ''} onClick={() => onChange(id)}>
           {label}
-        </button>
+        </Button>
       ))}
     </div>
   )

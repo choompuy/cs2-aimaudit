@@ -1,3 +1,4 @@
+import { Button } from './Controls'
 interface Props {
   period: string
   lastN: number
@@ -15,14 +16,14 @@ export function MatchWindow({ period, lastN, onSelect, matchLabel, allLabel, ari
       {PERIODS.map((n) => {
         const selected = period === 'last_n' && lastN === n
         return (
-          <button key={n} aria-pressed={selected} className={selected ? 'selected' : ''} onClick={() => onSelect(n)}>
+          <Button variant="unstyled" key={n} aria-pressed={selected} className={selected ? 'selected' : ''} onClick={() => onSelect(n)}>
             {n} {matchLabel}
-          </button>
+          </Button>
         )
       })}
-      <button aria-pressed={period === 'all'} className={period === 'all' ? 'selected' : ''} onClick={() => onSelect('all')}>
+      <Button variant="unstyled" aria-pressed={period === 'all'} className={period === 'all' ? 'selected' : ''} onClick={() => onSelect('all')}>
         {allLabel}
-      </button>
+      </Button>
     </div>
   )
 }

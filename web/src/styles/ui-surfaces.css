@@ -1,0 +1,41 @@
+.progress-bar {
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+.progress-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--progress-fill, var(--accent));
+}
+.progress-bar--secondary {
+  --progress-fill: var(--secondary);
+}
+.progress-bar--positive {
+  --progress-fill: var(--positive);
+}
+.progress-bar--negative {
+  --progress-fill: var(--negative);
+}
+.progress-bar--info {
+  --progress-fill: var(--info);
+}
+.progress-bar--warning {
+  --progress-fill: var(--warning);
+}
+.progress-bar--opponent {
+  --progress-fill: var(--opponent);
+}
+.progress-bar--muted {
+  --progress-fill: color-mix(in srgb, var(--text-secondary) 45%, transparent);
+}
+.progress-bar--animated .progress-bar-fill {
+  transition: width 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar--animated .progress-bar-fill {
+    transition: none;
+  }
+}
