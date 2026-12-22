@@ -88,92 +88,81 @@ def by_map(view: View) -> pd.DataFrame:
     return out.sort_values("n", ascending=False).reset_index(drop=True)
 
 
+_DUEL_COUNTS = ["weapon", "duels", "kills", "hs_kills", "open_attempts", "open_wins", "firsts"]
+
+
+def _weapon_duels(duels: pd.DataFrame) -> pd.DataFrame:
+    """The per-weapon counts of the duel rows."""
+    if not len(duels):
+        return pd.DataFrame(columns=_DUEL_COUNTS)
+    d = duels.copy()
+    d["_k"] = d["res"] == "kill"
+    d["_f"] = d["first"] == "me"
+    d["_hs"] = d["_k"] & d["hs"].fillna(False).astype(bool)
+    d["_op"] = d["op"].fillna(False).astype(bool)
+    g = d.groupby("w").agg(
+        duels=("res", "size"), kills=("_k", "sum"), hs_kills=("_hs", "sum"),
+        open_attempts=("_op", "sum"), firsts=("_f", "sum"),
+    )
+    g["open_wins"] = d[d["_op"]].groupby("w")["_k"].sum().reindex(g.index).fillna(0)
+    return pd.DataFrame(
+        {"weapon": g.index.astype(str), **{c: g[c].to_numpy() for c in _DUEL_COUNTS[1:]}}
+    )
+
+
+def _pct_of(part: pd.Series, whole: pd.Series) -> list[float]:
+    """Row-wise percentage; NaN where the whole is zero."""
+    return [100.0 * p / w if w else np.nan for p, w in zip(part, whole, strict=True)]
+
+
+def _weapon_rates(frame: pd.DataFrame) -> pd.DataFrame:
+    frame = frame.copy()
+    frame["deaths"] = frame["duels"] - frame["kills"]
+    frame["kd"] = [_kd(k, dd) for k, dd in zip(frame["kills"], frame["deaths"], strict=True)]
+    frame["hs_pct"] = _pct_of(frame["hs_kills"], frame["kills"])
+    frame["open_win_pct"] = _pct_of(frame["open_wins"], frame["open_attempts"])
+    frame["first_pct"] = _pct_of(frame["firsts"], frame["duels"])
+    return frame
+
+
+def _with_weapon_blocks(weapons: pd.DataFrame, base: pd.DataFrame) -> pd.DataFrame:
+    """Counts from the cached per-weapon blocks, the duel-only ones from the duels."""
+    ws = (
+        weapons.groupby("w")
+        .agg(
+            shots=("shots", "sum"), hits=("hits", "sum"), kills=("kills", "sum"),
+            deaths=("deaths", "sum"), hs_kills=("hs_kills", "sum"),
+        )
+        .reset_index()
+        .rename(columns={"w": "weapon"})
+    )
+    ws["weapon"] = ws["weapon"].astype(str)
+    ws["duels"] = ws["kills"] + ws["deaths"]
+    duel_only = base[["weapon", "hs_kills", "open_attempts", "open_wins", "firsts"]]
+    out = ws.drop(columns=["hs_kills"], errors="ignore").merge(duel_only, on="weapon", how="outer")
+    for c in ("hs_kills", "open_attempts", "open_wins", "firsts"):
+        out[c] = out[c].fillna(0)
+    out = _weapon_rates(out)
+    shots = pd.to_numeric(out["shots"], errors="coerce")
+    hits = pd.to_numeric(out["hits"], errors="coerce")
+    out["accuracy"] = [
+        100.0 * h / s if pd.notna(s) and s else np.nan
+        for h, s in zip(hits, shots, strict=False)
+    ]
+    return out
+
+
 def by_weapon(view: View) -> pd.DataFrame:
     """Per weapon. The counts (duels, kills, deaths, K/D, HS%) come from the cached
- per-weapon blocks (weapons frame) when no side filter applies - so a weapon I only
- fired, without a duel, still shows; under a side pick the duels frame supplies
- everything (it carries my side). "Fired first" and the opening-win share are always
- duel-based."""
-    duel = view.duels
-    if len(duel):
-        d = duel.copy()
-        d["_k"] = d["res"] == "kill"
-        d["_f"] = d["first"] == "me"
-        d["_hs"] = d["_k"] & d["hs"].fillna(False).astype(bool)
-        d["_op"] = d["op"].fillna(False).astype(bool)
-        g = d.groupby("w").agg(
-            duels=("res", "size"), kills=("_k", "sum"), hs_kills=("_hs", "sum"),
-            open_attempts=("_op", "sum"), firsts=("_f", "sum"),
-        )
-        g["open_wins"] = (
-            d[d["_op"]].groupby("w")["_k"].sum().reindex(g.index).fillna(0)
-        )
-        base = pd.DataFrame(
-            {
-                "weapon": g.index.astype(str),
-                "duels": g["duels"].to_numpy(),
-                "kills": g["kills"].to_numpy(),
-                "hs_kills": g["hs_kills"].to_numpy(),
-                "open_attempts": g["open_attempts"].to_numpy(),
-                "open_wins": g["open_wins"].to_numpy(),
-                "firsts": g["firsts"].to_numpy(),
-            }
-        )
-    else:
-        base = pd.DataFrame(
-            columns=["weapon", "duels", "kills", "hs_kills", "open_attempts",
-                     "open_wins", "firsts"]
-        )
-
-    def _finish(frame: pd.DataFrame) -> pd.DataFrame:
-        frame = frame.copy()
-        frame["deaths"] = frame["duels"] - frame["kills"]
-        frame["kd"] = [
-            _kd(k, dd) for k, dd in zip(frame["kills"], frame["deaths"], strict=True)
-        ]
-        frame["hs_pct"] = [
-            100.0 * h / k if k else np.nan
-            for h, k in zip(frame["hs_kills"], frame["kills"], strict=True)
-        ]
-        frame["open_win_pct"] = [
-            100.0 * w / a if a else np.nan
-            for w, a in zip(frame["open_wins"], frame["open_attempts"], strict=True)
-        ]
-        frame["first_pct"] = [
-            100.0 * f / n if n else np.nan
-            for f, n in zip(frame["firsts"], frame["duels"], strict=True)
-        ]
-        return frame
-
+    per-weapon blocks (weapons frame) when no side filter applies - so a weapon I only
+    fired, without a duel, still shows; under a side pick the duels frame supplies
+    everything (it carries my side). "Fired first" and the opening-win share are always
+    duel-based."""
+    base = _weapon_duels(view.duels)
     if view.side == "All" and len(view.weapons):
-        ws = (
-            view.weapons.groupby("w")
-            .agg(
-                shots=("shots", "sum"), hits=("hits", "sum"), kills=("kills", "sum"),
-                deaths=("deaths", "sum"), hs_kills=("hs_kills", "sum"),
-            )
-            .reset_index()
-        )
-        ws = ws.rename(columns={"w": "weapon"})
-        ws["weapon"] = ws["weapon"].astype(str)
-        ws["duels"] = ws["kills"] + ws["deaths"]
-        duel_only = base[
-            ["weapon", "hs_kills", "open_attempts", "open_wins", "firsts"]
-        ]
-        ws = ws.drop(columns=["hs_kills"], errors="ignore")
-        out = ws.merge(duel_only, on="weapon", how="outer")
-        out["hs_kills"] = out["hs_kills"].fillna(0)
-        for c in ("open_attempts", "open_wins", "firsts"):
-            out[c] = out[c].fillna(0)
-        out = _finish(out)
-        shots = pd.to_numeric(out["shots"], errors="coerce")
-        hits = pd.to_numeric(out["hits"], errors="coerce")
-        out["accuracy"] = [
-            100.0 * h / s if pd.notna(s) and s else np.nan
-            for h, s in zip(hits, shots, strict=False)
-        ]
+        out = _with_weapon_blocks(view.weapons, base)
     else:
-        out = _finish(base)
+        out = _weapon_rates(base)
         out["shots"] = np.nan
         out["accuracy"] = np.nan
     if not len(out):

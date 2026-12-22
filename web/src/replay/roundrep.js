@@ -30,6 +30,9 @@ import {
   PLATE_H,
   mark,
 } from './constants.js'
+import { createTimeline } from './timeline.js'
+import { createMarkers } from './markers.js'
+import { createCanvasIcons } from './canvasIcons.js'
 import { createPlayerPanel } from './playerPanel.js'
 import { createDuelPanel } from './duelPanel.js'
 import { createBombHud } from './bombHud.js'
@@ -526,196 +529,46 @@ export default function (component) {
     else selectDuel(i)
   }
 
-  // ---------- timeline ---------------------------------------------------------------------
-  const span = Math.max(1, d.t1 - d.t0)
-  const pct = (tick) => (tick - d.t0) / span
-  const sideOf = (i) => (i >= 0 && P[i] ? P[i].side : '?')
-  // ONE row above the track: the round clock and, over it, the bomb plant /
-  // defuse / explosion and the end of the round
-  const bm = el('div', 'rr-bm'),
-    bmAt = [],
-    clock = []
-  const addBm = (tick, glyph, title, iconKey) => {
-    if (tick == null || tick < d.t0 || tick > d.t1) return
-    // the end of the round on its defuse / explosion: one icon, both titles
-    const same = [...bm.children].find((e) => e.dataset.k === iconKey && Math.abs(+e.dataset.at - pct(tick)) < 0.01)
-    if (same) {
-      same.title += ' · ' + title
-      return
-    }
-    const m = el('span', 'rr-bmk')
-    m.dataset.k = iconKey || ''
-    m.dataset.at = pct(tick)
-    const ic = iconKey ? iconEl(iconKey, title, 14) : null
-    if (ic) m.appendChild(ic)
-    else if (glyph) m.textContent = glyph
-    else return
-    m.style.left = pct(tick) * 100 + '%'
-    bmAt.push(pct(tick))
-    m.title = title
-    m.addEventListener('click', () => {
-      if (playing) setPlaying(false)
-      seek(tick)
-    })
-    bm.appendChild(m)
-  }
-  for (const b of d.bomb || []) {
-    if (!BOMB_GLYPH[b[1]]) continue
-    const who = b[1] !== 'boom' && b[2] >= 0 && P[b[2]] ? ' \u00B7 ' + P[b[2]].name : ''
-    addBm(b[0], BOMB_GLYPH[b[1]], (lab['b_' + b[1]] || b[1]) + ' ' + fmtT((b[0] - T0) / d.tr) + who, BOMB_ICON[b[1]])
-  }
-  if (d.out && d.out.end != null && d.out.win) {
-    const ewhy = endWhy(d.out.why)
-    addBm(
-      d.out.end,
-      WHY_GLYPH[d.out.why] || WHY_GLYPH[ewhy] || '\u2691',
-      (d.out.win === 'CT' ? lab.won_ct || 'CT' : lab.won_t || 'T') + ' \u00B7 ' + (lab['why_' + ewhy] || ewhy),
-      WHY_ICON[ewhy],
-    )
-  }
-  const track = el('div', 'rr-track')
-  track.tabIndex = 0
-  track.setAttribute('role', 'slider')
-  track.setAttribute('aria-label', lab.time || 'time')
-  // a clock label every 10 / 15 / 30 s
-  {
-    const secs = (d.t1 - T0) / d.tr
-    const every = secs <= 60 ? 10 : secs <= 120 ? 15 : 30
-    for (let s = 0; s <= secs; s += every) {
-      const at = pct(T0 + s * d.tr)
-      // the labels at the ends stay inside the track
-      const a = el('span', 'rr-tm' + (at < 0.02 ? ' first' : at > 0.98 ? ' last' : ''), fmtT(s))
-      a.style.left = at * 100 + '%'
-      bm.insertBefore(a, bm.firstChild)
-      clock.push([a, at])
-    }
-  }
-  // a label gives way to an event it would run into
-  const clearClock = () => {
-    const w = tl.clientWidth || W
-    for (const [a, at] of clock) a.hidden = bmAt.some((b) => Math.abs(b - at) * w < 28)
-  }
-  tl.append(bm, track)
-  const fill = el('div', 'rr-fill')
-  track.appendChild(fill)
-  const killTitle = (k) => {
-    const a = k[1] >= 0 ? P[k[1]] : null,
-      v = k[2] >= 0 ? P[k[2]] : null
-    let s = (a ? a.name : '?') + ' > ' + (v ? v.name : '?')
-    if (k[3]) s += ' [' + k[3] + ']'
-    if (k[4]) s += ' \u00B7 ' + (lab.hs || 'HS')
-    return s
-  }
-  for (const k of d.kills) {
-    const m = el('div', 'rr-mark ' + sideCls(sideOf(k[1])))
-    m.style.left = pct(k[0]) * 100 + '%'
-    m.title = killTitle(k)
-    track.appendChild(m)
-  }
-  const segs = d.duels.map((z) => {
-    const s = el('div', 'rr-seg')
-    s.style.left = pct(z.a) * 100 + '%'
-    s.style.width = Math.max(0.5, (pct(z.b) - pct(z.a)) * 100) + '%'
-    track.appendChild(s)
-    return s
+  const { buildRounds, clearClock, dimA, dimB, fill, pct, ph, seek, segs, sideOf, track } = createTimeline({
+    IC,
+    P,
+    T0,
+    clampT,
+    d,
+    draw,
+    endWhy,
+    iconEl,
+    lab,
+    playBtn,
+    roundsEl,
+    setPlaying,
+    setTriggerValue,
+    stepSpeed,
+    tl,
+    toggleFull,
+    winEnd,
+    winStart,
+    live: {
+      get W() {
+        return W
+      },
+      get playing() {
+        return playing
+      },
+      get scrubbing() {
+        return scrubbing
+      },
+      set scrubbing(value) {
+        scrubbing = value
+      },
+      get t() {
+        return t
+      },
+      set t(value) {
+        t = value
+      },
+    },
   })
-  const dimA = el('div', 'rr-dim'),
-    dimB = el('div', 'rr-dim')
-  const ph = el('div', 'rr-ph')
-  track.append(dimA, dimB, ph)
-
-  const tickAt = (ev) => {
-    const r = track.getBoundingClientRect()
-    const f = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)))
-    return Math.round(d.t0 + f * span)
-  }
-  track.addEventListener('pointerdown', (e) => {
-    e.preventDefault()
-    try {
-      track.setPointerCapture(e.pointerId)
-    } catch (err) {
-      /* ignore */
-    }
-    scrubbing = true
-    if (playing) setPlaying(false)
-    seek(tickAt(e))
-  })
-  track.addEventListener('pointermove', (e) => {
-    if (scrubbing) seek(tickAt(e))
-  })
-  track.addEventListener('pointerup', () => {
-    scrubbing = false
-  })
-  track.addEventListener('pointercancel', () => {
-    scrubbing = false
-  })
-  // keys on the focused timeline: <- / -> = ONE sample (a few ticks, for
-  // frame-by-frame aim study), Shift = 1 s, Home / End, Space = play, [ ] = speed
-  track.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return
-    const k = e.code === 'BracketLeft' ? '[' : e.code === 'BracketRight' ? ']' : e.key
-    if (e.code === 'KeyF' || k === 'f') {
-      e.preventDefault()
-      toggleFull()
-      return
-    }
-    if (k === ' ' || k === 'Spacebar') {
-      e.preventDefault()
-      playBtn.click()
-      return
-    }
-    if (k === '[' || k === ']') {
-      e.preventDefault()
-      stepSpeed(k === '[' ? -1 : 1)
-      return
-    }
-    if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return
-    e.preventDefault()
-    if (playing) setPlaying(false)
-    const st = e.shiftKey ? d.tr : d.step
-    if (k === 'Home') seek(winStart())
-    else if (k === 'End') seek(winEnd())
-    else seek(t + (k === 'ArrowLeft' ? -st : st))
-  })
-  function seek(x) {
-    t = clampT(x)
-    draw()
-  }
-
-  // ---------- rounds row (below the timeline): winner colour + how it ended ------------------
-  function buildRounds() {
-    roundsEl.replaceChildren()
-    if (lab.rounds) roundsEl.setAttribute('aria-label', lab.rounds)
-    for (const [n, w, why0] of d.rounds) {
-      // the CURRENT round may carry no recorded reason: endWhy() reads it
-      // off this round's bomb story instead of leaving a bare flag
-      const why = w ? (WHY_ICON[why0] || WHY_GLYPH[why0] ? why0 : n === d.round ? endWhy(why0) : 'elim') : why0
-      const b = el('button', 'rr-rd' + (w === 'CT' ? ' wct' : w === 'T' ? ' wt' : '') + (n === d.round ? ' cur' : ''))
-      b.type = 'button'
-      b.appendChild(document.createTextNode(String(n)))
-      // the end-reason slot under the number: the icon, the glyph fallback,
-      // or an empty holder so undecided rounds keep the same chip height
-      const slot = el('span', 'rr-rgslot')
-      if (why && WHY_GLYPH[why]) {
-        slot.appendChild(WHY_ICON[why] && IC[WHY_ICON[why]] ? iconEl(WHY_ICON[why], lab['why_' + why] || why, 14) : el('i', 'rr-rg', WHY_GLYPH[why]))
-      }
-      b.appendChild(slot)
-      let tip = (lab.round || 'R') + ' ' + n
-      if (w === 'CT') tip += ' \u00B7 ' + (lab.won_ct || '')
-      else if (w === 'T') tip += ' \u00B7 ' + (lab.won_t || '')
-      if (why) tip += ' \u00B7 ' + (lab['why_' + why] || '')
-      b.title = tip
-      b.setAttribute('aria-label', tip)
-      b.addEventListener('click', () => {
-        if (n !== d.round) setTriggerValue('rnd', n)
-      })
-      roundsEl.appendChild(b)
-    }
-    const cur = roundsEl.querySelector('.rr-rd.cur')
-    if (cur) {
-      roundsEl.scrollLeft = Math.max(0, cur.offsetLeft - (roundsEl.clientWidth - cur.offsetWidth) / 2)
-    }
-  }
 
   // ---------- right: EVERY duel of the round ---------------------------------------------------
   const cardEls = []
@@ -1160,7 +1013,7 @@ export default function (component) {
     let b = null,
       best = Infinity
     if (!pan) {
-      for (const c of marks) {
+      for (const c of markersApi.marks) {
         const dist = Math.hypot(mouse.x - c.x, mouse.y - c.y)
         if (dist > c.r) continue
         const rank = dist + (c.al ? 0 : 1000)
@@ -1206,90 +1059,7 @@ export default function (component) {
     }
   }
   // ---------- drawing --------------------------------------------------------------------------------------------------
-  // ---------- weapon icons on the canvas --------------------------------------------------
-  // The silhouettes are TINTED through the alpha mask, never through the
-  // file's own fill (grenades carry none and would stay black): the icon is
-  // drawn into a throwaway canvas, then `source-in` with the team colour
-  // keeps exactly the painted pixels and recolours them.
-  const iconImgs = {} // key -> HTMLImageElement (loading promise cached)
-  const iconTinted = {} // "key|color" -> canvas of the tinted silhouette
-  const loadIconImg = (key) => {
-    const m = IC[key]
-    if (!m) return Promise.resolve(null)
-    if (iconImgs[key]) return iconImgs[key]
-    iconImgs[key] = new Promise((res) => {
-      const im = new Image()
-      im.onload = () => res(im)
-      im.onerror = () => res(null)
-      im.src = m[0]
-    })
-    return iconImgs[key]
-  }
-  function tintedIcon(key, color, h) {
-    if (!IC[key] || !color) return null
-    const k = DPR()
-    const ck = key + '|' + color + '|' + h + '|' + k
-    if (iconTinted[ck]) return iconTinted[ck]
-    const m = IC[key]
-    const ar = m[1] && m[2] ? m[1] / m[2] : 1
-    const w = Math.max(1, Math.round(h * ar))
-    const cv = document.createElement('canvas')
-    cv.width = Math.round((w + 2 * ICON_PAD) * k)
-    cv.height = Math.round((h + 2 * ICON_PAD) * k)
-    return (iconTinted[ck] = { c: cv, x: cv.getContext('2d'), w: w, h: h, k: k, ready: false, im: null })
-  }
-  // the icon cache is filled while the radar images load; draw() runs again
-  // on every Image.onload, so the icons pop in with the same mechanism
-  let iconsLoading = false
-  function loadIcons() {
-    if (iconsLoading) return
-    iconsLoading = true
-    Object.keys(IC).forEach((key) => {
-      loadIconImg(key)
-    })
-  }
-  loadIcons()
-  function drawIcon(key, x, y, color, h) {
-    // draws the silhouette centered on (x, y); returns true when painted
-    const t = tintedIcon(key, color, h)
-    if (!t) return false
-    if (!t.ready) {
-      // not tinted yet: tint as soon as the source image has loaded
-      // ONCE: every frame comes here until the image is there, and a second
-      // pass would lay one more halo over the first
-      if (!t.asked) {
-        t.asked = true
-        loadIconImg(key).then((im) => {
-          if (!im) {
-            t.ready = true
-            return
-          }
-          t.im = im
-          const tw = Math.max(1, Math.round(t.w * t.k)),
-            th = Math.max(1, Math.round(t.h * t.k))
-          const tc = document.createElement('canvas')
-          tc.width = tw
-          tc.height = th
-          const tx = tc.getContext('2d')
-          tx.drawImage(im, 0, 0, tw, th)
-          tx.globalCompositeOperation = 'source-in'
-          tx.fillStyle = color
-          tx.fillRect(0, 0, tw, th)
-          // the halo: a dark blur under the silhouette
-          t.x.shadowColor = rgba(C.bg, 0.75)
-          t.x.shadowBlur = 1.5 * t.k
-          const off = Math.round(ICON_PAD * t.k)
-          t.x.drawImage(tc, off, off)
-          t.ready = true
-          draw()
-        })
-      }
-      return false
-    }
-    if (!t.im) return false
-    ctx.drawImage(t.c, Math.round(x - t.w / 2) - ICON_PAD, Math.round(y - t.h / 2) - ICON_PAD, t.w + 2 * ICON_PAD, t.h + 2 * ICON_PAD)
-    return true
-  }
+  const { drawIcon } = createCanvasIcons({ C, IC, ctx, draw })
 
   function drawBg() {
     ctx.clearRect(0, 0, W, H)
@@ -1363,338 +1133,42 @@ export default function (component) {
     },
   })
 
-  function drawTracers() {
-    const fade = 0.22 * d.tr
-    for (const sh of d.shots) {
-      const tk = sh[0],
-        p = sh[1] >= 0 ? P[sh[1]] : null
-      if (!visible(p) || tk > t || t - tk > fade) continue
-      const s = state(p, tk)
-      if (!s || s.x == null) continue
-      const a = ((s.yaw == null ? 0 : s.yaw) * Math.PI) / 180
-      const a0 = toPx(s.lvl, s.x, s.y)
-      const b0 = toPx(s.lvl, s.x + Math.cos(a) * 700, s.y + Math.sin(a) * 700)
-      ctx.globalAlpha = 0.7 * (1 - (t - tk) / fade)
-      ctx.strokeStyle = sideCol(p.side)
-      ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.moveTo(a0[0], a0[1])
-      ctx.lineTo(b0[0], b0[1])
-      ctx.stroke()
-    }
-    ctx.globalAlpha = 1
-  }
-
-  // A marker, from the outside in: the cone he looks at, the HP ring (the team
-  // colour up to hp%, red under 30), the disc in the team colour with a nose.
-  // The name is above it, the weapon (white, with a halo) under it; names never
-  // overlap: a plate that would hit another one moves up.
-  function drawMarker(s, px, py, R, col, bl) {
-    const a = (-(s.yaw == null ? 0 : s.yaw) * Math.PI) / 180
-    // the view cone: a blinded player sees nothing, it comes back as he does
-    const far = R * 4.6,
-      seen = bl ? 1 - bl.k : 1
-    if (seen > 0.02) {
-      const g = ctx.createRadialGradient(px, py, R, px, py, far)
-      g.addColorStop(0, rgba(col, 0.42 * seen))
-      g.addColorStop(1, rgba(col, 0))
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.moveTo(px, py)
-      ctx.arc(px, py, far, a - 0.42, a + 0.42)
-      ctx.closePath()
-      ctx.fill()
-    }
-    // the dark base under everything (keeps the marker off the art)
-    ctx.fillStyle = rgba(C.bg, 0.7)
-    ctx.beginPath()
-    ctx.arc(px, py, R + 0.5, 0, Math.PI * 2)
-    ctx.fill()
-    const nx = Math.cos(a),
-      ny = Math.sin(a),
-      tipR = R + 5,
-      base = R - 0.5,
-      hw = R * 0.5
-    ctx.fillStyle = col
-    ctx.beginPath()
-    ctx.moveTo(px + nx * tipR, py + ny * tipR)
-    ctx.lineTo(px + nx * base - ny * hw, py + ny * base + nx * hw)
-    ctx.lineTo(px + nx * base + ny * hw, py + ny * base - nx * hw)
-    ctx.closePath()
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(px, py, R - 3, 0, Math.PI * 2)
-    ctx.fill()
-    // the HP ring
-    const hp = s.hp == null ? 100 : Math.max(0, Math.min(100, s.hp))
-    ctx.lineWidth = 2
-    ctx.strokeStyle = rgba(col, 0.2)
-    ctx.beginPath()
-    ctx.arc(px, py, R - 1, 0, Math.PI * 2)
-    ctx.stroke()
-    if (hp > 0) {
-      ctx.strokeStyle = hp < 30 ? C.bad : col
-      ctx.beginPath()
-      ctx.arc(px, py, R - 1, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * hp) / 100)
-      ctx.stroke()
-    }
-    if (bl) drawBlind(px, py, R, bl)
-  }
-  // Blinded: the disc is white and gets its colour back as the eyes do, an arc
-  // around it runs out like a clock.
-  function drawBlind(px, py, R, bl) {
-    ctx.fillStyle = rgba(C.flash, 0.15 + 0.8 * bl.k)
-    ctx.beginPath()
-    ctx.arc(px, py, R - 2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = rgba(C.flash, 0.9)
-    ctx.beginPath()
-    ctx.arc(px, py, R + 2.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * bl.k)
-    ctx.stroke()
-  }
-
-  // the visible players with their screen position, size and state
-  function playerDrawables(z) {
-    const R0 = Math.max(6.5, Math.min(8, H / 85))
-    const ord = []
-    P.forEach((p, pi) => {
-      if (!visible(p)) return
-      const s = state(p, t)
-      if (!s || s.x == null || s.y == null) return
-      const q = toPx(s.lvl, s.x, s.y)
-      const pn = panels[s.lvl] || panels[0]
-      // the markers grow with the zoom, much slower than the map
-      const k = pn ? Math.max(0.9, Math.min(1.5, Math.pow(pn.v.z, 0.3))) : 1
-      const hot = pi === hov || (!!z && (z.ki === pi || z.vi === pi))
-      ord.push({ p: p, pi: pi, s: s, px: q[0], py: q[1], R: R0 * k, hot: hot, bl: s.al ? blindAt(pi, t) : null, w: '' })
-    })
-    return ord
-  }
-
-  function sortDrawables(ord) {
-    // z-order on the map: the dead sink to the bottom (the earlier the death,
-    // the lower they lie); the living keep the LEFT TABLE's order - the top
-    // row of the list paints last, on top
-    ord.sort((A, B) => {
-      const ad = !A.s.al,
-        bd = !B.s.al
-      if (ad !== bd) return ad ? -1 : 1
-      if (ad) return deathTick[A.pi] - deathTick[B.pi]
-      return B.pi - A.pi
-    })
-  }
-
-  // the first pass: every marker (a dead one as the skull / cross), the rings
-  function drawMarkers(ord) {
-    for (const it of ord) {
-      const s = it.s,
-        px = it.px,
-        py = it.py,
-        R = it.R,
-        col = sideCol(it.p.side)
-      if (s.al) it.w = weaponAt(it.p, t)
-      marks.push({ x: px, y: py, r: s.al ? R + 5 : 9, pi: it.pi, al: s.al })
-      if (!s.al) {
-        // the skull of the icon set in a washed-out team colour; the cross
-        // stays as the no-icon fallback. The name shows on hover only
-        ctx.globalAlpha = it.pi === hov ? 1 : 0.6
-        if (!drawIcon('skull', px, py, col, 15)) {
-          ctx.strokeStyle = col
-          ctx.lineWidth = 2
-          const r = R * 0.65
-          ctx.beginPath()
-          ctx.moveTo(px - r, py - r)
-          ctx.lineTo(px + r, py + r)
-          ctx.moveTo(px + r, py - r)
-          ctx.lineTo(px - r, py + r)
-          ctx.stroke()
-        }
-        ctx.globalAlpha = 1
-        continue
-      }
-      drawMarker(s, px, py, R, col, it.bl)
-      // the hovered player and the two duelists of the selected duel are ringed
-      // (a blinded one has his arc already: never two of them)
-      if (it.hot && !it.bl) {
-        ctx.beginPath()
-        ctx.arc(px, py, R + 2.5, 0, Math.PI * 2)
-        ctx.strokeStyle = rgba(INK, 0.8)
-        ctx.lineWidth = 1.25
-        ctx.stroke()
-      }
-    }
-  }
-
-  // the second pass, over every marker: the weapon and the bomb on one row under it
-  function drawMarkerGear(ord) {
-    for (const it of ord) {
-      const p = it.p,
-        s = it.s,
-        px = it.px,
-        py = it.py,
-        R = it.R
-      if (!s.al) continue
-      const inv = (runAt(p.inv, t) || [0, []])[1]
-      const wy = py + R + 11,
-        ICO_H = it.w ? iconH(it.w, 15, 13) : 13
-      const wm = it.w ? IC[it.w] : null
-      let bx = px
-      if (wm) {
-        drawIcon(it.w, px, wy, it.w === 'c4' ? BOMB_WHITE : INK, ICO_H)
-        bx = px + (ICO_H * (wm[1] && wm[2] ? wm[1] / wm[2] : 1)) / 2 + 11
-      } else if (it.w) {
-        ctx.font = '11px ' + FF
-        ctx.fillStyle = C.text2
-        halo(it.w, px, wy + 4)
-        bx = px + R + 14
-      }
-      if (inv.indexOf('c4') >= 0 && it.w !== 'c4') drawIcon('c4', bx, wy, BOMB_WHITE, 15)
-      // right of the marker: defusing, the seconds of blindness left
-      let sx = px + R + 13
-      if (valAt(p.dg, t, 0) === 1 && drawIcon('defuse', sx, py, INK, 14)) sx += 11
-      if (it.bl) {
-        ctx.font = '700 12px ' + FF
-        ctx.fillStyle = C.flash
-        ctx.textAlign = 'left'
-        halo(it.bl.left.toFixed(1), sx - 5, py + 4)
-        ctx.textAlign = 'center'
-      }
-    }
-  }
-
-  // the names last, over everything
-  function drawNamePlates(ord) {
-    // their places do not depend on what is hovered: the living first, a dead
-    // one's name (hover only) gives way
-    const taken = []
-    for (let i = ord.length - 1; i >= 0; i--) {
-      const it = ord[i],
-        p = it.p,
-        s = it.s,
-        px = it.px,
-        py = it.py,
-        R = it.R
-      if (!s.al && it.pi !== hov) continue
-      if (S.labels || it.hot) {
-        ctx.font = '600 12px ' + FF
-        const nm = plateText(p.name)
-        const w = Math.ceil(ctx.measureText(nm).width) + 12
-        const y0 = py - R - 8 - PLATE_H
-        let y = y0
-        for (let n = 0; n < 12; n++) {
-          const hit = taken.find((b) => Math.abs(b.x - px) < (b.w + w) / 2 + 2 && Math.abs(b.y - y) < PLATE_H + 2)
-          if (!hit) break
-          y = hit.y - PLATE_H - 2
-        }
-        taken.push({ x: px, y: y, w: w })
-        // moved away from its marker: a thin leader line
-        if (y < y0 - 1) {
-          ctx.strokeStyle = rgba(sideCol(p.side), 0.6)
-          ctx.lineWidth = 1
-          ctx.beginPath()
-          ctx.moveTo(px, y + PLATE_H)
-          ctx.lineTo(px, py - R - 3)
-          ctx.stroke()
-        }
-        ctx.fillStyle = rgba(C.bg, it.hot ? 0.92 : 0.72)
-        roundRect(ctx, px - w / 2, y, w, PLATE_H, 4)
-        ctx.fill()
-        ctx.fillStyle = it.hot ? INK : sideCol(p.side)
-        ctx.fillText(nm, px, y + 12.5)
-      }
-    }
-  }
-
-  function drawPlayers() {
-    ctx.textAlign = 'center'
-    marks = []
-    const ord = playerDrawables(duelAt(sel))
-    sortDrawables(ord)
-    drawMarkers(ord)
-    drawMarkerGear(ord)
-    drawNamePlates(ord)
-  }
-  // the markers of the current frame, for the hover (hoverAt)
-  let marks = []
-  // a name plate is at most PLATE_W wide: a longer name (in the plate's font,
-  // set by the caller) is cut with an ellipsis; per name, measured once
-  const PLATE_W = 130,
-    plateCut = new Map()
-  if (document.fonts) document.fonts.ready.then(() => plateCut.clear()) // measured in a fallback font
-  function plateText(s) {
-    let r = plateCut.get(s)
-    if (r != null) return r
-    r = s
-    if (ctx.measureText(s).width > PLATE_W) {
-      const cs = Array.from(s)
-      while (cs.length > 1 && ctx.measureText(cs.join('') + '…').width > PLATE_W) cs.pop()
-      r = cs.join('').trimEnd() + '…'
-    }
-    plateCut.set(s, r)
-    return r
-  }
-  // the first tick each player dies (Infinity = alive the whole round,
-  // -Infinity = dead from the start): the stacking order of the corpses
-  const deathTick = P.map((p) => {
-    const al = p.al
-    if (!al || !al.length) return Infinity
-    for (let i = 1; i < al.length; i++) if (al[i - 1] && !al[i]) return d.t0 + i * d.step
-    return al[0] ? Infinity : -Infinity
+  const markersApi = createMarkers({
+    BOMB_WHITE,
+    C,
+    FF,
+    IC,
+    INK,
+    P,
+    S,
+    blindAt,
+    ctx,
+    d,
+    drawIcon,
+    duelAt,
+    halo,
+    iconH,
+    panels,
+    sideCol,
+    state,
+    toPx,
+    visible,
+    live: {
+      get H() {
+        return H
+      },
+      get hov() {
+        return hov
+      },
+      get sel() {
+        return sel
+      },
+      get t() {
+        return t
+      },
+    },
   })
-  // the hits that did not kill: the one that did is the cross of the kill
-  const wounds = d.hits.filter((h) => !d.kills.some((k) => k[2] === h[2] && Math.abs(k[0] - h[0]) <= 2))
-  function drawImpacts() {
-    const fadeHit = 0.45 * d.tr,
-      fadeKill = 1.2 * d.tr
-    for (const h of wounds) {
-      const tk = h[0],
-        v = h[2] >= 0 ? P[h[2]] : null
-      if (!visible(v) || tk > t || t - tk > fadeHit) continue
-      const s = state(v, tk)
-      if (!s || s.x == null) continue
-      const q = toPx(s.lvl, s.x, s.y),
-        px = q[0],
-        py = q[1]
-      const k = 1 - (t - tk) / fadeHit,
-        r = 9 + 7 * k
-      ctx.globalAlpha = 0.85 * k
-      ctx.strokeStyle = C.hit
-      ctx.lineWidth = 1.5
-      ctx.beginPath() // 4-point star
-      ctx.moveTo(px, py - r)
-      ctx.lineTo(px + r * 0.35, py - r * 0.35)
-      ctx.lineTo(px + r, py)
-      ctx.lineTo(px + r * 0.35, py + r * 0.35)
-      ctx.lineTo(px, py + r)
-      ctx.lineTo(px - r * 0.35, py + r * 0.35)
-      ctx.lineTo(px - r, py)
-      ctx.lineTo(px - r * 0.35, py - r * 0.35)
-      ctx.closePath()
-      ctx.stroke()
-    }
-    for (const k of d.kills) {
-      const tk = k[0],
-        v = k[2] >= 0 ? P[k[2]] : null
-      if (!visible(v) || tk > t || t - tk > fadeKill) continue
-      const s = state(v, tk)
-      if (!s || s.x == null) continue
-      const q = toPx(s.lvl, s.x, s.y),
-        px = q[0],
-        py = q[1]
-      ctx.globalAlpha = 1 - (t - tk) / fadeKill
-      ctx.strokeStyle = C.dead
-      ctx.lineWidth = 2.5
-      const r = 10
-      ctx.beginPath()
-      ctx.moveTo(px - r, py - r)
-      ctx.lineTo(px + r, py + r)
-      ctx.moveTo(px + r, py - r)
-      ctx.lineTo(px - r, py + r)
-      ctx.stroke()
-    }
-    ctx.globalAlpha = 1
-  }
+  const { drawImpacts, drawPlayers, drawTracers } = markersApi
 
   // ---------- legend + howto ------------------------------------------------------------------------------------------------
   const leg = el('div', 'rr-legend')

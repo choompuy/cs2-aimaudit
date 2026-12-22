@@ -48,95 +48,62 @@ def _trend_insights(s: dict) -> list[dict]:
     return out
 
 
+def _card(kind: str, kw: dict, score: float, *, low: bool, good) -> dict:
+    return {
+        "key": f"dash_ins_{kind}",
+        "kw": kw,
+        "score": score,
+        "low": low,
+        "hint": f"dhint_{kind}_{'good' if good else 'bad'}",
+        "hint_kw": {},
+        "kind": kind,
+        "good": good,
+    }
+
+
+def _kd_cards(kind: str, frame: pd.DataFrame, label: str, n_col: str, min_n: int) -> list[dict]:
+    """One card per row of a breakdown, judged by its K/D against 1.0."""
+    out = []
+    for _, r in frame.iterrows():
+        kd, n = r["kd"], int(r[n_col])
+        score = abs(kd - 1.0) * 4 * n if pd.notna(kd) else 0.0
+        good = pd.notna(kd) and kd >= 1.0
+        kw = {label: r[label], "kd": kd, "n": n}
+        out.append(_card(kind, kw, score, low=n < min_n, good=good))
+    return out
+
+
+def _opening_cards(view: View) -> list[dict]:
+    """One card per map side: the share of opening duels won."""
+    if not len(view.duels):
+        return []
+    op = view.duels[view.duels["op"].fillna(False).astype(bool)]
+    if not len(op):
+        return []
+    g = op.assign(_k=op["res"] == "kill").groupby(["map", "s"]).agg(
+        attempts=("res", "size"), wins=("_k", "sum")
+    )
+    out = []
+    for (map_, side), r in g.iterrows():
+        attempts = int(r["attempts"])
+        if not attempts:
+            continue
+        rate = 100.0 * r["wins"] / r["attempts"]
+        kw = {"map": map_, "side": side, "rate": rate, "n": attempts}
+        score = abs(rate - 50.0) / 10.0 * min(attempts, 40)
+        out.append(_card("map_open", kw, score, low=attempts < MIN_N_DUELS, good=rate >= 50.0))
+    return out
+
+
 def _breakdown_insights(view: View) -> list[dict]:
     """Standouts: map / map-side openings / weapon / distance band, best and worst,
- with their n. A group under its threshold becomes a grey note, not a verdict."""
-    out = []
-    maps = by_map(view)
-    for _, r in maps.iterrows():
-        low = int(r["n"]) < MIN_N_MATCHES
-        out.append(
-            {
-                "key": "dash_ins_map",
-                "kw": {"map": r["map"], "kd": r["kd"], "n": int(r["n"])},
-                "score": abs(r["kd"] - 1.0) * 4 * int(r["n"]) if pd.notna(r["kd"]) else 0.0,
-                "low": low,
-                "hint": (
-                    "dhint_map_good"
-                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
-                    else "dhint_map_bad"
-                ),
-                "hint_kw": {},
-                "kind": "map",
-                "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,
-            }
-        )
-    if len(view.duels):
-        op = view.duels[view.duels["op"].fillna(False).astype(bool)]
-        if len(op):
-            g = op.assign(_k=op["res"] == "kill").groupby(["map", "s"]).agg(
-                attempts=("res", "size"), wins=("_k", "sum")
-            )
-            for (map_, side), r in g.iterrows():
-                if not int(r["attempts"]):
-                    continue
-                rate = 100.0 * r["wins"] / r["attempts"]
-                out.append(
-                    {
-                        "key": "dash_ins_map_open",
-                        "kw": {
-                            "map": map_, "side": side, "rate": rate,
-                            "n": int(r["attempts"]),
-                        },
-                        "score": abs(rate - 50.0) / 10.0 * min(int(r["attempts"]), 40),
-                        "low": int(r["attempts"]) < MIN_N_DUELS,
-                        "hint": (
-                            "dhint_map_open_good" if rate >= 50.0 else "dhint_map_open_bad"
-                        ),
-                        "hint_kw": {},
-                        "kind": "map_open",
-                        "good": rate >= 50.0,
-                    }
-                )
-    weapons = by_weapon(view)
-    for _, r in weapons.iterrows():
-        low = int(r["duels"]) < MIN_N_DUELS
-        out.append(
-            {
-                "key": "dash_ins_weapon",
-                "kw": {"weapon": r["weapon"], "kd": r["kd"], "n": int(r["duels"])},
-                "score": abs(r["kd"] - 1.0) * 4 * int(r["duels"]) if pd.notna(r["kd"]) else 0.0,
-                "low": low,
-                "hint": (
-                    "dhint_weapon_good"
-                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
-                    else "dhint_weapon_bad"
-                ),
-                "hint_kw": {},
-                "kind": "weapon",
-                "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,
-            }
-        )
-    bands = by_band(view)
-    for _, r in bands.iterrows():
-        low = int(r["duels"]) < MIN_N_DUELS
-        out.append(
-            {
-                "key": "dash_ins_band",
-                "kw": {"band": r["band"], "kd": r["kd"], "n": int(r["duels"])},
-                "score": abs(r["kd"] - 1.0) * 4 * int(r["duels"]) if pd.notna(r["kd"]) else 0.0,
-                "low": low,
-                "hint": (
-                    "dhint_band_good"
-                    if pd.notna(r["kd"]) and r["kd"] >= 1.0
-                    else "dhint_band_bad"
-                ),
-                "hint_kw": {},
-                "kind": "band",
-                "good": pd.notna(r["kd"]) and r["kd"] >= 1.0,
-            }
-        )
-    return out
+    with their n. A group under its threshold becomes a grey note, not a verdict."""
+    return [
+        *_kd_cards("map", by_map(view), "map", "n", MIN_N_MATCHES),
+        *_opening_cards(view),
+        *_kd_cards("weapon", by_weapon(view), "weapon", "duels", MIN_N_DUELS),
+        *_kd_cards("band", by_band(view), "band", "duels", MIN_N_DUELS),
+    ]
 
 
 def insights(view: View, s: dict) -> list[dict]:
