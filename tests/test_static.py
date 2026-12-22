@@ -92,7 +92,7 @@ def test_formatting(lang):
 
 def test_navigation_labels():
     nav = re.findall(r"""key: ["'](nav_[a-z_]+)["']""", (WEB / "components" / "AppShell.tsx").read_text(encoding="utf-8"))
-    tabs = re.search(r"const tabs = \[([^\]]+)\]", (WEB / "pages" / "MatchPage.tsx").read_text(encoding="utf-8"))
+    tabs = re.search(r"const tabs = \[([^\]]+)\]", (WEB / "pages" / "match" / "model.ts").read_text(encoding="utf-8"))
     keys = nav + [f"tab_{t}" for t in re.findall(r"""["']([a-z]+)["']""", tabs.group(1))]
     assert nav and tabs and not {k for k in keys if k not in EN or k not in RU}
 

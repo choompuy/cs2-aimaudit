@@ -1,0 +1,78 @@
+import { type TablePayload } from '../../components/DataTable'
+
+export type Row = Record<string, unknown>
+
+export interface TeamPart {
+  team: string
+  name: string
+  rows: number[]
+  kinds?: Record<string, number>
+}
+
+export type PartsTable = TablePayload & { parts: TeamPart[] }
+
+export interface MatchBundle {
+  demo_id: string
+  player: string
+  match: { map: string | null; tickrate: number; players: number; rounds: number }
+  filter_options: { weapons: string[]; classes: string[] }
+  tabs: {
+    overview: {
+      scores: Record<string, { score: number; parts: Array<[string, number]> }>
+      rounds: Row[]
+      table: PartsTable | null
+      hero: Hero | null
+    }
+    shooting: {
+      shots: number
+      hits: number
+      accuracy_pct: number | null
+      headshot_hit_pct: number | null
+      moving_shot_pct: number | null
+      risky_shot_pct: number | null
+      counter_strafe_pct: number | null
+      first_shot_accuracy_pct: number | null
+      median_aim_error: number | null
+      median_duel_duration: number | null
+      hitgroups: Record<string, number>
+      damage_by_hitgroup: Record<string, number>
+      table: TablePayload | null
+    }
+    duels: { table: TablePayload | null; replay: Record<string, { round: number; tick: number; victim: string }> }
+    utility: { known: boolean; table: PartsTable | null }
+    map: { map: string | null; points: Row[]; has_positions: boolean; radar_uri: string | null; radar_size: number; has_lower: boolean }
+    replay: { rounds: Row[]; has_data: boolean }
+  }
+}
+
+interface HeroPlayer {
+  sid: string
+  name: string
+  team: string
+  team_name: string
+  me: boolean
+  rating: number | null
+  kills: number | null
+  deaths: number | null
+  adr: number | null
+}
+
+interface Hero {
+  team: string | null
+  team_name: string | null
+  score: number | null
+  opp: number | null
+  opp_name: string | null
+  result: 'win' | 'loss' | 'tie' | null
+  top: HeroPlayer[]
+}
+
+export const tabs = ['overview', 'shooting', 'duels', 'utility', 'map', 'replay'] as const
+
+export type MatchTab = (typeof tabs)[number]
+
+export function prettyMap(map: string | null): string {
+  if (!map) return 'Match'
+  const name = map.replace(/^(de|cs|ar)_/, '').replace(/_/g, ' ')
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}

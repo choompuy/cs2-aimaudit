@@ -123,6 +123,74 @@ def _filter_options(frames) -> dict[str, list[str]]:
             "classes": sorted(WEAPON_CLASSES)}
 
 
+def _empty_bundle(spec: FilterSpec) -> dict[str, Any]:
+    """What the page gets while no player is chosen."""
+    return {
+        "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},
+        "pending": [], "missing": [], "tabs": {}, "filters": spec.model_dump(mode="json"),
+        "filter_options": {"maps": [], "weapons": [], "classes": []},
+        "unsupported_filters": ["exclude_multi_target"],
+    }
+
+
+def _view_of(frames, spec: FilterSpec):
+    last_n, date_from, date_to = _period(spec)
+    view = aggregate.apply_view(
+        frames,
+        side=spec.side,
+        maps=spec.maps,
+        last_n=last_n,
+        date_from=date_from,
+        date_to=date_to,
+        weapons=spec.weapons,
+        classes=spec.classes,
+        dtype=spec.duel_type,
+        nolow=False,
+    )
+    return _apply_exact_distance(view, spec)
+
+
+def _counts(view, frames) -> dict[str, int]:
+    rounds = view.matches.get("rounds", pd.Series(dtype=float))
+    return {
+        "matches": len(view.matches),
+        "rounds": int(pd.to_numeric(rounds, errors="coerce").sum()),
+        "duels": len(view.duels),
+        "pending": len(frames.pending),
+        "missing": len(frames.missing),
+    }
+
+
+def _match_rows(view) -> pd.DataFrame:
+    rows = view.matches.copy()
+    if len(rows):
+        rows["rating"] = aggregate.rating_rows(rows)
+    if len(rows) and "played_at" in rows:
+        rows["played_at"] = pd.to_datetime(rows["played_at"], errors="coerce")
+    return rows
+
+
+def _view_blocks(view, benchmarks: dict) -> dict[str, Any]:
+    """Every aggregate block of the filtered view."""
+    summary = aggregate.summarize(view)
+    return {
+        "summary": summary,
+        "more": {
+            "clutches": aggregate.clutches(view),
+            "multikills": aggregate.multikills(view),
+            "form": aggregate.form(view),
+            "records": aggregate.records(view),
+        },
+        "data": dashagg.build_tab_data(view, summary, benchmarks),
+        "trends": {metric: aggregate.trend(view, metric, 5) for metric in aggregate.METRICS},
+        "by_map": aggregate.by_map(view),
+        "by_weapon": aggregate.by_weapon(view),
+        "by_band": aggregate.by_band(view),
+        "by_duel_type": aggregate.by_duel_type(view),
+        "matches": _match_rows(view),
+    }
+
+
 def build_dashboard_bundle(
     spec: FilterSpec,
     *,
@@ -139,12 +207,7 @@ def build_dashboard_bundle(
 
         player = str(spec.player or accounts.get("steam_id64") or "").strip() or active_steam_id64()
     if not player:
-        return {
-            "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},
-            "pending": [], "missing": [], "tabs": {}, "filters": spec.model_dump(mode="json"),
-            "filter_options": {"maps": [], "weapons": [], "classes": []},
-            "unsupported_filters": ["exclude_multi_target"],
-        }
+        return _empty_bundle(spec)
 
     stats_of = matchstats.cached_stats if stats_of is None else stats_of
     benchmarks = store.read_benchmarks() if benchmarks is None else benchmarks
@@ -168,65 +231,15 @@ def build_dashboard_bundle(
             (stats_of, player, fingerprint),
             lambda: aggregate.build_frames(entries, player, stats_of),
         )
-        filter_options = _filter_options(frames)
-        last_n, date_from, date_to = _period(spec)
-        view = aggregate.apply_view(
-            frames,
-            side=spec.side,
-            maps=spec.maps,
-            last_n=last_n,
-            date_from=date_from,
-            date_to=date_to,
-            weapons=spec.weapons,
-            classes=spec.classes,
-            dtype=spec.duel_type,
-            nolow=False,
-        )
-        view = _apply_exact_distance(view, spec)
-        summary = aggregate.summarize(view)
-        more = {
-            "clutches": aggregate.clutches(view),
-            "multikills": aggregate.multikills(view),
-            "form": aggregate.form(view),
-            "records": aggregate.records(view),
-        }
-        tab_data = dashagg.build_tab_data(view, summary, benchmarks)
-        trends = {
-            metric: aggregate.trend(view, metric, 5)
-            for metric in aggregate.METRICS
-        }
-        maps = aggregate.by_map(view)
-        weapons = aggregate.by_weapon(view)
-        bands = aggregate.by_band(view)
-        duel_types = aggregate.by_duel_type(view)
-
-        match_rows = view.matches.copy()
-        if len(match_rows):
-            match_rows["rating"] = aggregate.rating_rows(match_rows)
-        if len(match_rows) and "played_at" in match_rows:
-            match_rows["played_at"] = pd.to_datetime(match_rows["played_at"], errors="coerce")
+        view = _view_of(frames, spec)
         return _clean({
             "player": player,
             "stats_version": aggregate.STATS_VERSION,
             "library_signature": hashlib.sha256(repr(fingerprint).encode()).hexdigest()[:16],
             "filters": spec.model_dump(mode="json"),
-            "filter_options": filter_options,
-            "counts": {
-                "matches": len(view.matches),
-                "rounds": int(pd.to_numeric(view.matches.get("rounds", pd.Series(dtype=float)), errors="coerce").sum()),
-                "duels": len(view.duels),
-                "pending": len(frames.pending),
-                "missing": len(frames.missing),
-            },
-            "summary": summary,
-            "more": more,
-            "data": tab_data,
-            "trends": trends,
-            "by_map": maps,
-            "by_weapon": weapons,
-            "by_band": bands,
-            "by_duel_type": duel_types,
-            "matches": match_rows,
+            "filter_options": _filter_options(frames),
+            "counts": _counts(view, frames),
+            **_view_blocks(view, benchmarks),
             "pending": frames.pending,
             "missing": frames.missing,
             "players": frames.players,

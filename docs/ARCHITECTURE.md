@@ -30,7 +30,7 @@ browser never parses demos and the server never renders HTML.
 | `ui/radar.py` | The toned radar image as a data URI (Pillow, cached), shared by the map tab and the replay. |
 | `theme/` | Design tokens (`tokens.toml`) and the loader; `tools/sync_theme.py` generates `web/src/styles/tokens.css` and `web/src/lib/tokens.ts` from them. |
 | `core/matchlist.py` | The unified match list: provider records + library entries + summaries merged into `MatchRow`s (no parsing). |
-| `core/aggregate.py` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights, best/worst) - pandas only, unit-tested. |
+| `core/aggregate/` | The Dashboard's pure aggregates over the cached per-match summaries (frames, the filter view + previous window, summary, trend, breakdowns, distribution, insights) - pandas only, unit-tested. |
 | `core/matchstats.py` | The per-match summary cache behind the Matches table and the Dashboard (compute from a parsed demo, read/write/drop the JSON cache, resolve "me"). Schema v2 adds the raw counts, per-side / per-weapon blocks and compact duel rows; v3 the round facts of `core/roundstats.py` and the counter-strafe counts. |
 | `core/nades.py` | The utility frames `load_demo` builds into `Demo.nades / blinds / util_hurts / held`: grenade throws by kind, `player_blind` rows, grenade / fire damage, the grenades carried at each death (inventory a tick before; `None` when the parser cannot read it). |
 | `core/utility.py` | `utility_table`: per-player grenade numbers (throws, enemies / teammates flashed, blind time, flash assists, HE / fire damage, unused utility) under the round / side filter. |
@@ -239,7 +239,7 @@ of the download, `AIMAUDIT_ICON_DIR` points tests at a fixture folder.
 1. A page: a component in `web/src/pages/`, a lazy route in `main.tsx`, a
    `nav_<id>` entry in `components/AppShell.tsx` and the label in both
    locales (`test_navigation_labels` checks it).
-2. A match tab: add the id to `tabs` in `pages/MatchPage.tsx` and the
+2. A match tab: add the id to `tabs` in `pages/match/model.ts` and the
    `tab_<id>` label to both locales; put its data under
    `bundle["tabs"]["<id>"]` in `server/viewmodels/match.py` (keep it to
    what the tab draws - the bundle is one response).
@@ -278,8 +278,8 @@ shape-verified before it runs (`boiler-writter.exe` is the precedent).
 
 ## Where cross-match aggregates live
 
-The Dashboard draws its numbers from `core/aggregate.py` and
-`core/dashagg.py`, fed by the per-match summaries of `core/matchstats.py`
+The Dashboard draws its numbers from `core/aggregate/` and
+`core/dashagg/`, fed by the per-match summaries of `core/matchstats.py`
 (cached under `data/cache/matchstats/`, keyed like the parsed cache: demo
 id + code version), so an aggregate never parses demos either. Matches
 whose summary is missing, stale or belongs to another player are

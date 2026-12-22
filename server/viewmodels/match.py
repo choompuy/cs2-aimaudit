@@ -66,14 +66,12 @@ def _map_projection(points: pd.DataFrame, map_name: str) -> dict:
     span = max(float(xs.max() - xs.min()), float(ys.max() - ys.min()), 1.0) * 1.1
     pad_x = (span - float(xs.max() - xs.min())) / 2
     pad_y = (span - float(ys.max() - ys.min())) / 2
-    size = 1000.0
-    projected["my_px"] = 50 + (projected["my_x"].astype(float) - float(xs.min()) + pad_x) / span * 900
-    projected["my_py"] = 950 - (projected["my_y"].astype(float) - float(ys.min()) + pad_y) / span * 900
-    projected["opp_px"] = 50 + (projected["opp_x"].astype(float) - float(xs.min()) + pad_x) / span * 900
-    projected["opp_py"] = 950 - (projected["opp_y"].astype(float) - float(ys.min()) + pad_y) / span * 900
-    projected["my_lower"] = False
-    projected["opp_lower"] = False
-    return {"points": projected, "radar_uri": None, "radar_size": size, "has_lower": False}
+    for who in ("my", "opp"):
+        x, y = projected[f"{who}_x"].astype(float), projected[f"{who}_y"].astype(float)
+        projected[f"{who}_px"] = 50 + (x - float(xs.min()) + pad_x) / span * 900
+        projected[f"{who}_py"] = 950 - (y - float(ys.min()) + pad_y) / span * 900
+        projected[f"{who}_lower"] = False
+    return {"points": projected, "radar_uri": None, "radar_size": 1000.0, "has_lower": False}
 
 
 def _scope_rounds(demo, filters) -> set[int] | None:
@@ -99,6 +97,75 @@ def _duel_handover(demo, duels: pd.DataFrame, player: str) -> dict[str, dict]:
             "victim": player if row.result == "death" else str(row.opponent),
         }
     return out
+
+
+def _rows(frame: pd.DataFrame, column: str) -> pd.DataFrame:
+    """The frame if it has that column, else an empty one."""
+    return frame if len(frame) and column in frame else frame.iloc[0:0]
+
+
+def _values(frame: pd.DataFrame, column: str) -> pd.Series:
+    """The known values of a column; empty when the column is missing."""
+    return frame[column].dropna() if len(frame) and column in frame else pd.Series(dtype=float)
+
+
+def _pct(values: pd.Series) -> float | None:
+    return float(values.mean() * 100) if len(values) else None
+
+
+def _median(values: pd.Series) -> float | None:
+    return float(values.median()) if len(values) else None
+
+
+def _shooting_stats(
+    shots: pd.DataFrame, duels: pd.DataFrame,
+    hitgroups: pd.Series, damage: pd.Series, thr: float,
+) -> dict:
+    """The player's numbers on the Shooting tab."""
+    speed = _values(shots, "speed")
+    risk = (shots.loc[shots["dist"].notna() & shots["speed"].notna(), "risky"]
+            if len(shots) else pd.Series(dtype=float))
+    stops = _rows(shots, "stop")
+    stops = stops[stops["stop"] == "stopped"] if len(stops) else stops
+    first = _rows(shots, "first_shot")
+    first = first[first["first_shot"]] if len(first) else first
+    return {
+        "shots": len(shots),
+        "hits": int(shots["hit"].sum()) if len(shots) else 0,
+        "accuracy_pct": _pct(shots["hit"]) if len(shots) else None,
+        "headshot_hit_pct": float(hitgroups.get("head", 0) / hitgroups.sum() * 100) if hitgroups.sum() else None,
+        "moving_shot_pct": _pct(speed > thr),
+        "risky_shot_pct": _pct(risk),
+        "counter_strafe_pct": _pct(stops["counter_strafe"]) if len(stops) and "counter_strafe" in stops else None,
+        "first_shot_accuracy_pct": _pct(first["hit"]) if len(first) else None,
+        "duel_kills": int((duels["result"] == "kill").sum()) if len(duels) else 0,
+        "duel_deaths": int((duels["result"] == "death").sum()) if len(duels) else 0,
+        "median_aim_error": _median(_values(duels, "my_err")),
+        "median_duel_duration": float(duels["duration_s"].median()) if len(duels) else None,
+        "hitgroups": hitgroups.to_dict(),
+        "damage_by_hitgroup": damage.to_dict(),
+    }
+
+
+def _round_rows(demo, outcomes: dict) -> list[dict]:
+    windows = demo.round_windows or {}
+    return [
+        {"round": int(n), "winner": row.get("winner"), "reason": row.get("reason"),
+         "start_tick": windows.get(int(n), (None, None))[0],
+         "end_tick": windows.get(int(n), (None, None))[1]}
+        for n, row in sorted(outcomes.items())
+    ]
+
+
+def _match_header(demo) -> dict:
+    windows = (demo.round_windows or {}).values()
+    return {
+        "map": demo.header.get("map_name"),
+        "tickrate": demo.tickrate,
+        "players": len(demo.players),
+        "rounds": len(windows),
+        "duration_ticks": max((int(v[1]) for v in windows if v and v[1] is not None), default=0),
+    }
 
 
 def build_match_bundle(
@@ -145,7 +212,8 @@ def build_match_bundle(
         demo, duels_f, shots_f, thr, safe_dist, strict_dist,
         hurts=hurts_f, f=filters,
     ))
-    winners = {int(r): outcome["winner"] for r, outcome in core.round_outcomes(demo).items()
+    outcomes = core.round_outcomes(demo)
+    winners = {int(r): outcome["winner"] for r, outcome in outcomes.items()
                if outcome.get("winner")}
     scores = core.team_scores(demo, winners, _scope_rounds(demo, filters), filters.side)
 
@@ -154,35 +222,12 @@ def build_match_bundle(
         my_duels = my_duels[my_duels["result"].isin(filters.results)].copy()
 
     my_shots = shots_f[shots_f["sid"].astype(str) == player].copy() if len(shots_f) else shots_f.copy()
-    my_hurts = hurts_f[hurts_f["attacker_steamid"].astype(str) == player].copy() if len(hurts_f) and "attacker_steamid" in hurts_f else hurts_f.iloc[0:0].copy()
+    my_hurts = (hurts_f[hurts_f["attacker_steamid"].astype(str) == player].copy()
+                if len(hurts_f) and "attacker_steamid" in hurts_f else hurts_f.iloc[0:0].copy())
     hitgroups = core.hitgroup_counts(demo, player, my_hurts) if player else pd.Series(dtype=float)
     hit_damage = core.hitgroup_damage(demo, player, my_hurts) if player else pd.Series(dtype=float)
     weapon_stats = core.weapon_stats(demo, shots_f, player, thr, safe_dist, strict_dist, hurts_f) if player else pd.DataFrame()
-
-    duels_for_stats = my_duels
-    duel_kills = int((duels_for_stats["result"] == "kill").sum()) if len(duels_for_stats) else 0
-    duel_deaths = int((duels_for_stats["result"] == "death").sum()) if len(duels_for_stats) else 0
-    known_speed = my_shots["speed"].dropna() if len(my_shots) and "speed" in my_shots else pd.Series(dtype=float)
-    known_risk = my_shots.loc[my_shots["dist"].notna() & my_shots["speed"].notna(), "risky"] if len(my_shots) else pd.Series(dtype=float)
-    stops = my_shots[my_shots["stop"] == "stopped"] if len(my_shots) and "stop" in my_shots else my_shots.iloc[0:0]
-    duel_errors = duels_for_stats["my_err"].dropna() if len(duels_for_stats) and "my_err" in duels_for_stats else pd.Series(dtype=float)
-    first_shots = my_shots[my_shots["first_shot"]] if len(my_shots) and "first_shot" in my_shots else my_shots.iloc[0:0]
-    shooting = {
-        "shots": len(my_shots),
-        "hits": int(my_shots["hit"].sum()) if len(my_shots) else 0,
-        "accuracy_pct": float(my_shots["hit"].mean() * 100) if len(my_shots) else None,
-        "headshot_hit_pct": float(hitgroups.get("head", 0) / hitgroups.sum() * 100) if hitgroups.sum() else None,
-        "moving_shot_pct": float((known_speed > thr).mean() * 100) if len(known_speed) else None,
-        "risky_shot_pct": float(known_risk.mean() * 100) if len(known_risk) else None,
-        "counter_strafe_pct": float(stops["counter_strafe"].mean() * 100) if len(stops) and "counter_strafe" in stops else None,
-        "first_shot_accuracy_pct": float(first_shots["hit"].mean() * 100) if len(first_shots) else None,
-        "duel_kills": duel_kills,
-        "duel_deaths": duel_deaths,
-        "median_aim_error": float(duel_errors.median()) if len(duel_errors) else None,
-        "median_duel_duration": float(duels_for_stats["duration_s"].median()) if len(duels_for_stats) else None,
-        "hitgroups": hitgroups.to_dict(),
-        "damage_by_hitgroup": hit_damage.to_dict(),
-    }
+    shooting = _shooting_stats(my_shots, my_duels, hitgroups, hit_damage, thr)
 
     weapon_options = sorted(
         set(shots["weapon"].dropna().astype(str)) if len(shots) and "weapon" in shots else set()
@@ -196,25 +241,13 @@ def build_match_bundle(
     if len(map_points):
         map_points["opponent_name"] = map_points["opponent"].astype(str).map(demo.names).fillna(map_points["opponent"].astype(str))
     map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
-    outcomes = core.round_outcomes(demo)
-    rounds = [
-        {"round": int(n), "winner": row.get("winner"), "reason": row.get("reason"),
-         "start_tick": (demo.round_windows or {}).get(int(n), (None, None))[0],
-         "end_tick": (demo.round_windows or {}).get(int(n), (None, None))[1]}
-        for n, row in sorted(outcomes.items())
-    ]
+    rounds = _round_rows(demo, outcomes)
     t = i18n.make_t(lang if lang in i18n.STR else "en")
     names = {str(k): str(v) for k, v in (demo.names or {}).items()}
     bundle = _clean({
         "demo_id": demo_id,
         "player": player,
-        "match": {
-            "map": demo.header.get("map_name"),
-            "tickrate": demo.tickrate,
-            "players": len(demo.players),
-            "rounds": len(demo.round_windows or {}),
-            "duration_ticks": max((int(v[1]) for v in (demo.round_windows or {}).values() if v and v[1] is not None), default=0),
-        },
+        "match": _match_header(demo),
         "filters": spec.model_dump(mode="json"),
         "filter_options": {"weapons": weapon_options, "classes": sorted(WEAPON_CLASSES)},
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,

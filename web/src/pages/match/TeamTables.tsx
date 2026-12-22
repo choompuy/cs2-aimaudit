@@ -1,0 +1,59 @@
+import { useState, type ReactNode } from 'react'
+import { type Translate } from '../../lib/i18n'
+import { DataTable, type SortState } from '../../components/DataTable'
+import { type TeamPart, type PartsTable } from './model'
+
+export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: Array<[V, string]>; onChange: (value: V) => void }) {
+  return (
+    <div className="period-switch">
+      {options.map(([id, label]) => (
+        <button key={id} className={value === id ? 'selected' : ''} onClick={() => onChange(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** One table per team (shared sort and column widths) or one table of everybody. */
+export function TeamTables({
+  table,
+  t,
+  head,
+  settingsKey,
+}: {
+  table: PartsTable
+  t: Translate
+  head?: (part: TeamPart | null) => ReactNode
+  settingsKey: string
+}) {
+  const [mode, setMode] = useState<'team' | 'players'>('team')
+  const [sort, setSort] = useState<SortState>({ key: null, dir: 1 })
+  return (
+    <>
+      <div className="table-controls">
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            ['team', t('ov_mode_team', 'By team')],
+            ['players', t('ov_mode_players', 'All players')],
+          ]}
+        />
+      </div>
+      {mode === 'players' ? (
+        <section className="team-block">
+          {head?.(null)}
+          <DataTable payload={table} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
+        </section>
+      ) : (
+        table.parts.map((part) => (
+          <section className="team-block" key={part.team}>
+            {head?.(part)}
+            <DataTable payload={table} only={part.rows} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
+          </section>
+        ))
+      )}
+    </>
+  )
+}
