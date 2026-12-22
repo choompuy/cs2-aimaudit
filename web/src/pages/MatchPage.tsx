@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useTranslations, type Translate } from '../lib/i18n'
 import { MATCH_FILTER_KEYS, MatchControls } from '../components/MatchControls'
 import { type MatchBundle, tabs, type MatchTab } from './match/model'
+import { withoutDuel } from './match/replayParams'
 import { MatchHero } from './match/MatchHero'
 import { Overview } from './match/OverviewTab'
 import { Shooting } from './match/ShootingTab'
@@ -41,7 +42,7 @@ export function MatchPage() {
               {tabs.map((item) => (
                 <Link
                   key={item}
-                  to={`/match/${encodeURIComponent(demoId)}/${item}?${searchParams.toString()}`}
+                  to={`/match/${encodeURIComponent(demoId)}/${item}?${withoutDuel(searchParams).toString()}`}
                   className={item === activeTab ? 'selected' : ''}
                 >
                   {t(`tab_${item}`, item === 'replay' ? '2D replay' : item)}

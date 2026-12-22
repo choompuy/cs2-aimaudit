@@ -202,31 +202,28 @@ def _window_weapon(ctx: _DuelCtx, sid: str, shots: np.ndarray) -> str:
     return max(votes, key=votes.get)
 
 
+class _Aim(NamedTuple):
+    """One duelist at their first shot; NaN when they never fired."""
+
+    err: float
+    dyaw: float
+    dpitch: float
+    speed: float
+
+
+def _aim_at(ctx: _DuelCtx, me: str, opp: str, fire_tick) -> _Aim:
+    if fire_tick is None:
+        return _Aim(np.nan, np.nan, np.nan, np.nan)
+    mine, theirs = ctx.rows.get((fire_tick, me)), ctx.rows.get((fire_tick, opp))
+    return _Aim(angle_err(mine, theirs), *aim_bias(mine, theirs), _speed(mine))
+
+
 def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
     """The build_duels output row for one enemy-kill event."""
     demo = ctx.demo
     k, v, t = r.attacker_steamid, r.user_steamid, int(r.tick)
     kf, vf = s.kf, s.vf
-    k_err = (
-        angle_err(ctx.rows.get((kf, k)), ctx.rows.get((kf, v)))
-        if kf is not None
-        else np.nan
-    )
-    v_err = (
-        angle_err(ctx.rows.get((vf, v)), ctx.rows.get((vf, k)))
-        if vf is not None
-        else np.nan
-    )
-    k_dyaw, k_dpitch = (
-        aim_bias(ctx.rows.get((kf, k)), ctx.rows.get((kf, v)))
-        if kf is not None
-        else (np.nan, np.nan)
-    )
-    v_dyaw, v_dpitch = (
-        aim_bias(ctx.rows.get((vf, v)), ctx.rows.get((vf, k)))
-        if vf is not None
-        else (np.nan, np.nan)
-    )
+    killer, victim = _aim_at(ctx, k, v, kf), _aim_at(ctx, v, k, vf)
     k_ang = head_ang(_duel_dist(ctx, r, k, v, kf))
     v_ang = head_ang(_duel_dist(ctx, r, v, k, vf))
     start = (
@@ -265,18 +262,18 @@ def _duel_row(ctx: _DuelCtx, r, rd: int, s: DuelShots) -> dict:
         "victim_first_hit": _first_hit(ctx, v, k, vf),
         "last_fire_tick": s.last_fire,
         "duration_s": round((t - start) / demo.tickrate, 2),
-        "killer_speed": _speed(ctx.rows.get((kf, k))) if kf is not None else np.nan,
-        "victim_speed": _speed(ctx.rows.get((vf, v))) if vf is not None else np.nan,
-        "killer_err": k_err,
-        "victim_err": v_err,
-        "killer_dyaw": k_dyaw,
-        "killer_dpitch": k_dpitch,
-        "victim_dyaw": v_dyaw,
-        "victim_dpitch": v_dpitch,
-        "killer_err_hw": _err_hw(k_err, k_ang),
-        "victim_err_hw": _err_hw(v_err, v_ang),
-        "killer_would_head": _would_head(k_err, k_ang),
-        "victim_would_head": _would_head(v_err, v_ang),
+        "killer_speed": killer.speed,
+        "victim_speed": victim.speed,
+        "killer_err": killer.err,
+        "victim_err": victim.err,
+        "killer_dyaw": killer.dyaw,
+        "killer_dpitch": killer.dpitch,
+        "victim_dyaw": victim.dyaw,
+        "victim_dpitch": victim.dpitch,
+        "killer_err_hw": _err_hw(killer.err, k_ang),
+        "victim_err_hw": _err_hw(victim.err, v_ang),
+        "killer_would_head": _would_head(killer.err, k_ang),
+        "victim_would_head": _would_head(victim.err, v_ang),
     }
 
 
