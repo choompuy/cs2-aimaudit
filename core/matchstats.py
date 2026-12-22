@@ -778,8 +778,14 @@ def drop_cached(path: str) -> bool:
 
 def cached_stats(entry: dict) -> dict | None:
     """The stats_of callable of core.build_rows: the cached summary of a
- library entry, with the date and score parsed back from JSON."""
-    stats = read_cached(store.demo_path(entry))
+    library entry, with the date and score parsed back from JSON. A linked demo whose
+    file was deleted still reads the summary computed while it was there."""
+    if entry.get("status") == "missing":
+        stats = store.read_gone_matchstats(entry, PARSE_VERSION)
+        if stats and stats.get("version") != STATS_VERSION:
+            stats = None
+    else:
+        stats = read_cached(store.demo_path(entry))
     if not stats:
         return None
     iso = stats.get("played_at")

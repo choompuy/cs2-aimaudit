@@ -137,6 +137,89 @@ function DialogChart({
   )
 }
 
+/** The match under a click at `clientX` on the chart, from the plot area's width; null without a chart. */
+export function matchAtX(chart: HTMLElement | null, clientX: number, count: number): number | null {
+  const bounds = chart?.querySelector<SVGSVGElement>('.recharts-surface')?.getBoundingClientRect()
+  if (!bounds || count < 1) return null
+  const plotLeft = 58
+  const plotRight = 16
+  const step = (bounds.width - plotLeft - plotRight) / count
+  const index = Math.round((clientX - bounds.left - plotLeft - step / 2) / step)
+  return Math.max(0, Math.min(count - 1, index))
+}
+
+function DialogHeader({
+  metricLabel,
+  matchesLabel,
+  closeLabel,
+  closeRef,
+  onClose,
+}: {
+  metricLabel: string
+  matchesLabel: string
+  closeLabel: string
+  closeRef: React.RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
+  return (
+    <header className="metric-dialog-head">
+      <div>
+        <span className="eyebrow">{matchesLabel}</span>
+        <h2 id="metric-dialog-title">{metricLabel}</h2>
+      </div>
+      <button ref={closeRef} type="button" className="metric-dialog-close" onClick={onClose} aria-label={closeLabel}>
+        ×
+      </button>
+    </header>
+  )
+}
+
+function MatchTimeline({
+  ref,
+  data,
+  selectedIndex,
+  onSelect,
+  metricLabel,
+  formatValue,
+  resultLabel,
+  locale,
+  matchesLabel,
+}: {
+  ref: React.RefObject<HTMLDivElement | null>
+  data: ChartPoint[]
+  selectedIndex: number
+  onSelect: (index: number) => void
+  metricLabel: string
+  formatValue: (value: number | null) => string
+  resultLabel: (result: string) => string
+  locale: string
+  matchesLabel: string
+}) {
+  return (
+    <div ref={ref} className="metric-timeline" aria-label={matchesLabel}>
+      {data.map((point, index) => (
+        <button
+          key={`${point.demo_id}-${index}`}
+          data-match-index={index}
+          type="button"
+          className={`metric-timeline-item${index === selectedIndex ? ' selected' : ''}`}
+          onClick={() => onSelect(index)}
+          aria-pressed={index === selectedIndex}
+        >
+          <MatchSummary
+            point={point}
+            metricLabel={metricLabel}
+            valueLabel={formatValue(point.value)}
+            resultLabel={resultLabel}
+            locale={locale}
+            variant="timeline"
+          />
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export default function MetricChartDialog({
   points,
   initialIndex,
@@ -182,14 +265,8 @@ export default function MetricChartDialog({
   const openMatch = () => navigate(`/match/${encodeURIComponent(selected.demo_id)}/overview`)
   const chartData = data.map((point) => ({ ...point, value: point.value }))
   const selectByChartX = (event: React.MouseEvent<HTMLDivElement>) => {
-    const svg = chartRef.current?.querySelector<SVGSVGElement>('.recharts-surface')
-    const bounds = svg?.getBoundingClientRect()
-    if (!bounds || data.length < 1) return
-    const plotLeft = 58
-    const plotRight = 16
-    const step = (bounds.width - plotLeft - plotRight) / data.length
-    const index = Math.round((event.clientX - bounds.left - plotLeft - step / 2) / step)
-    setSelectedIndex(Math.max(0, Math.min(data.length - 1, index)))
+    const index = matchAtX(chartRef.current, event.clientX, data.length)
+    if (index !== null) setSelectedIndex(index)
   }
 
   return createPortal(
@@ -200,15 +277,7 @@ export default function MetricChartDialog({
       }}
     >
       <section className="metric-dialog" role="dialog" aria-modal="true" aria-labelledby="metric-dialog-title" aria-describedby="metric-dialog-help">
-        <header className="metric-dialog-head">
-          <div>
-            <span className="eyebrow">{matchesLabel}</span>
-            <h2 id="metric-dialog-title">{metricLabel}</h2>
-          </div>
-          <button ref={closeRef} type="button" className="metric-dialog-close" onClick={onClose} aria-label={closeLabel}>
-            ×
-          </button>
-        </header>
+        <DialogHeader metricLabel={metricLabel} matchesLabel={matchesLabel} closeLabel={closeLabel} closeRef={closeRef} onClose={onClose} />
         <div className="metric-dialog-copy">
           {detailText && <p className="metric-dialog-description">{detailText}</p>}
           <p id="metric-dialog-help" className="metric-dialog-help">
@@ -225,27 +294,17 @@ export default function MetricChartDialog({
             locale={locale}
           />
         </div>
-        <div ref={timelineRef} className="metric-timeline" aria-label={matchesLabel}>
-          {data.map((point, index) => (
-            <button
-              key={`${point.demo_id}-${index}`}
-              data-match-index={index}
-              type="button"
-              className={`metric-timeline-item${index === selectedIndex ? ' selected' : ''}`}
-              onClick={() => setSelectedIndex(index)}
-              aria-pressed={index === selectedIndex}
-            >
-              <MatchSummary
-                point={point}
-                metricLabel={metricLabel}
-                valueLabel={formatValue(point.value)}
-                resultLabel={resultLabel}
-                locale={locale}
-                variant="timeline"
-              />
-            </button>
-          ))}
-        </div>
+        <MatchTimeline
+          ref={timelineRef}
+          data={data}
+          selectedIndex={selectedIndex}
+          onSelect={setSelectedIndex}
+          metricLabel={metricLabel}
+          formatValue={formatValue}
+          resultLabel={resultLabel}
+          locale={locale}
+          matchesLabel={matchesLabel}
+        />
         <footer className="metric-dialog-selection">
           <button type="button" className="primary-action" onClick={openMatch}>
             {openLabel} <span aria-hidden="true">↗</span>

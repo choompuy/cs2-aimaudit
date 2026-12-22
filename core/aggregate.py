@@ -303,21 +303,22 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
     """Read the cached summaries of every library entry and build the frames. `stats_of`
  is core.matchstats.cached_stats (or a test's stand-in): a missing / stale / other
  player's cache reads as None or a foreign me_sid -> the entry lands in `pending`
- (the background queue recomputes it). A gone linked file is `missing`: the cache is
- keyed by its path, so with the path gone there is nothing to read - the entry is
- reported and left out. `players` collects every identity seen in any cache (the
+ (the background queue recomputes it). A gone linked file is `missing`: it cannot be
+ recomputed, so it counts with what was cached while it was there, or is left out.
+ `players` collects every identity seen in any cache (the
  profile picker's candidates)."""
     match_rows, duel_rows, weapon_parts = [], [], []
     pending: list[str] = []
     missing: list[str] = []
     players: dict[str, str] = {}
     for e in entries:
-        if e.get("status") == "missing":
+        gone = e.get("status") == "missing"
+        if gone:
             missing.append(e["id"])
-            continue
         stats = stats_of(e)
         if not stats:
-            pending.append(e["id"])
+            if not gone:  # nothing to recompute a deleted file from
+                pending.append(e["id"])
             continue
         sid = str(stats.get("me_sid") or "")
         if sid:

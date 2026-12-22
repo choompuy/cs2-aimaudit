@@ -26,7 +26,7 @@ import contextlib
 
 __all__ = [
     "clear_cache", "clear_icons", "drop_matchstats", "parse_key", "prune_parsed",
-    "read_matchstats", "read_parsed", "storage_report", "write_matchstats",
+    "read_gone_matchstats", "read_matchstats", "read_parsed", "storage_report", "write_matchstats",
     "write_parsed",
 ]
 
@@ -129,9 +129,22 @@ def _matchstats_file(path: str, code_ver: str) -> str | None:
     return os.path.join(matchstats_dir(), f"{key}-{code_ver}.json")
 
 
+def read_gone_matchstats(entry: dict, code_ver: str) -> dict | None:
+    """The cached summary of a LINKED demo whose file was deleted (e.g. in CS2): the
+    key a linked file had is rebuilt from the size and time the library remembers."""
+    path, size, mtime_ns = entry.get("path"), entry.get("size"), entry.get("mtime_ns")
+    if not path or size is None or mtime_ns is None:
+        return None
+    key = f"{link_id(os.path.realpath(os.path.abspath(path)))[:8]}-{size:x}{mtime_ns:x}"
+    return _read_stats_file(os.path.join(matchstats_dir(), f"{key}-{code_ver}.json"))
+
+
 def read_matchstats(path: str, code_ver: str) -> dict | None:
     """The cached match summary (JSON), or None (missing, stale, broken)."""
-    f = _matchstats_file(path, code_ver)
+    return _read_stats_file(_matchstats_file(path, code_ver))
+
+
+def _read_stats_file(f: str | None) -> dict | None:
     if not f or not os.path.isfile(f):
         return None
     d = read_json(f)
