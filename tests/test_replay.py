@@ -18,7 +18,8 @@ from ui.roundrep import round_payload
 
 def test_round_windows():
     _bw = core.build_round_windows
-    _ev = lambda rows: pd.DataFrame(rows, columns=["tick", "round"])
+    def _ev(rows):
+        return pd.DataFrame(rows, columns=["tick", "round"])
     # bug 1: the first event comes < 3 s after the freeze end. The old heuristic
     # started the window 3 s before that event, found the round's OWN freeze end
     # "ahead" of it and cut the round at that freeze end: a 1-second round.
@@ -482,7 +483,8 @@ def test_round_winners():
 
 
 _rnames = {S1: "alpha", S2: "Bravo", S3: "charlie", S4: "Delta"}
-_rside = lambda s: "T" if s in (S1, S2) else "CT"
+def _rside(s):
+    return "T" if s in (S1, S2) else "CT"
 _rpl = round_payload(
     _rrd,
     names=_rnames,

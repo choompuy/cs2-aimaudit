@@ -138,8 +138,6 @@ def test_build_frames_empty():
     s = agg.summarize(v)
     assert s["n"] == 0 and np.isnan(s["cur"]["kd"])
     assert agg.insights(v, s) == [] and agg.by_map(v).empty
-    assert agg.best_worst(v) == {"map": (None, None), "side": (None, None),
-                                 "weapon": (None, None)}
     assert agg.distribution(v, "err")["n"] == 0
     assert agg.trend(v, "kd").empty
 
@@ -178,9 +176,6 @@ def test_side_filter():
     assert s_ct["cur"]["kd"] < s_all["cur"]["kd"]  # CT halves are weaker here
     assert set(v_ct.duels["s"]) == {"CT"}
     assert set(v_all.duels["s"]) <= {"CT", "T"}
-    sides = agg.by_side(v_all)
-    assert set(sides["side"]) == {"CT", "T"}
-    assert int(sides.loc[sides["side"] == "CT", "kills"].iloc[0]) == tot_kills_ct
 
 
 def test_window_delta():
@@ -254,18 +249,6 @@ def test_insights_rules():
     assert greys, "n=2 maps and n=24 weapon duels stay grey / low"
 
 
-def test_best_worst():
-    entries, frames = _frames_of(8)
-    v = agg.apply_view(frames)
-    bw = agg.best_worst(v)
-    assert bw["weapon"][0]["label"] == "ak47" and bw["weapon"][1]["label"] == "deagle"
-    assert bw["weapon"][1]["n"] == 8 * 3
-    # one candidate only: no "worst"
-    entries, frames = _frames_of(1)
-    bw = agg.best_worst(agg.apply_view(frames))
-    assert bw["map"][1] is None
-
-
 def _rating10(kills, died, rounds, mk):
     """HLTV Rating 1.0 written out, the reference for the aggregate."""
     rmk = (mk[1] + 4 * mk[2] + 9 * mk[3] + 16 * mk[4] + 25 * mk[5]) / rounds
@@ -293,12 +276,6 @@ def test_round_level_metrics():
     assert mkb["rounds"] == 72 and mkb["k"] == {1: 30, 2: 15, 3: 6, 4: 3, 5: 0}
     tr = agg.trend(v, "rating", 1)
     assert tr["value"].iloc[0] == pytest.approx(_rating10(18, 12, 24, [6, 10, 5, 2, 1, 0]))
-    sides = agg.by_side(v).set_index("side")
-    assert sides.loc["CT", "round_win"] == pytest.approx(100 * 8 / 12)
-    assert sides.loc["T", "clutch_att"] == 12
-    assert sides.loc["CT", "rating"] == pytest.approx(
-        _rating10(sum((18 + i) // 2 for i in range(3)), 18, 36, [9, 15, 9, 3, 0, 0])
-    )
     s_ct = agg.summarize(agg.apply_view(frames, side="CT"))
     assert s_ct["cur"]["kast"] == pytest.approx(100 * 27 / 36)
     # the maps' halves

@@ -46,11 +46,12 @@ def test_shots_and_risk(demo, shots):
     s4 = shots[shots["sid"] == S4]
     assert not bool(s4["hit"].iloc[0]), "hurt without matching fire not counted"
     # own speed: exact 1-tick position delta, capped on teleports
-    sp = lambda sid, t: float(
-        demo.ticks[(demo.ticks["steamid"] == sid) & (demo.ticks["tick"] == t)][
-            "speed"
-        ].iloc[0]
-    )
+    def sp(sid, t):
+        return float(
+            demo.ticks[(demo.ticks["steamid"] == sid) & (demo.ticks["tick"] == t)][
+                "speed"
+            ].iloc[0]
+        )
     assert abs(sp(S1, 100)) < 1e-9, "speed standing = 0"
     assert abs(sp(S1, 120) - 256.0) < 1e-6, "speed moving = 256"
     assert pd.isna(sp(S3, 115)), "teleport capped to NaN"

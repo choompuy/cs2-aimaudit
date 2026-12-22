@@ -101,10 +101,10 @@ def _parse_players(p):
         }
     )
     players = (
-        players[players["sid"].isin(["0", NA]) == False]
+        players[~players["sid"].isin(["0", NA])]
         .drop_duplicates("sid")
         .reset_index(drop=True)
-    )  # noqa: E712
+    )
     try:
         header = p.parse_header()
     except Exception:  # noqa: BLE001

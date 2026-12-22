@@ -5,8 +5,8 @@ Everything the Dashboard draws comes from here, so it is unit-testable on its ow
 - build_frames(): library entries + cached stats -> the matches / duels / weapons frames
 - apply_view(): the filter bar's choices (side, maps, sources, period, dates) and the
  previous window of the same size for the deltas
-- summarize() / trend() / by_map() / by_side() / by_weapon() / by_band() /
- by_duel_type() / distribution() / insights() / best_worst()
+- summarize() / trend() / by_map() / by_weapon() / by_band() /
+ by_duel_type() / distribution() / insights()
 - the round-level blocks (cache v3): clutches() / multikills() / form() / records()
 
 Column names stay language-neutral (metric ids); the view translates them. The metric
@@ -29,8 +29,8 @@ from core.roundstats import rating1
 __all__ = [
     "METRICS", "MIN_N_DUELS", "MIN_N_MATCHES", "MIN_WINDOW_MATCHES", "BANDS",
     "ERR_BINS", "CS_SPEED", "DELTA_MAX", "Frames", "View", "apply_view",
-    "best_worst", "build_frames", "by_band", "by_duel_type", "by_map",
-    "by_side", "by_weapon", "clutches", "delta_block", "delta_windows",
+    "build_frames", "by_band", "by_duel_type", "by_map",
+    "by_weapon", "clutches", "delta_block", "delta_windows",
     "distribution", "form", "insights", "metric_value", "multikills",
     "records", "summarize", "trend",
 ]
@@ -901,53 +901,6 @@ def by_map(view: View) -> pd.DataFrame:
     return out.sort_values("n", ascending=False).reset_index(drop=True)
 
 
-def by_side(view: View) -> pd.DataFrame:
-    """Per side (CT / T): the side blocks of the selected matches - the split the side
- FILTER would hide (it always shows both sides)."""
-    base = view.base
-    if not len(base):
-        return pd.DataFrame(
-            columns=["side", "n", "rounds", "kills", "deaths", "kd", "adr",
-                     "hs_pct", "open_win_pct", "accuracy", "rating", "kast",
-                     "round_win", "clutch_att", "clutch_won", "cs_pct"]
-        )
-    rows = []
-    for side in _SIDES:
-        p = f"{side.lower()}_"
-        rounds = _sum(base, f"{p}rounds")
-        kills, deaths = _sum(base, f"{p}kills"), _sum(base, f"{p}deaths")
-        shots, hits = _sum(base, f"{p}shots"), _sum(base, f"{p}hits")
-        hs = _sum(base, f"{p}hs_kills")
-        oa, ow = _sum(base, f"{p}open_attempts"), _sum(base, f"{p}open_wins")
-        n = int(
-            (base[[f"{p}rounds", f"{p}kills", f"{p}deaths", f"{p}shots"]] > 0).any(axis=1).sum()
-        )
-        blk = pd.DataFrame(
-            {c: base[f"{p}{c}"] for c in _MATCH_COLS if f"{p}{c}" in base.columns}
-        )
-        rows.append(
-            {
-                "side": side,
-                "n": n,
-                "rounds": rounds,
-                "kills": kills,
-                "deaths": deaths,
-                "kd": _kd(kills, deaths),
-                "adr": _wmean(base, f"{p}adr", f"{p}rounds"),
-                "hs_pct": 100.0 * hs / kills if kills else np.nan,
-                "open_win_pct": 100.0 * ow / oa if oa else np.nan,
-                "accuracy": 100.0 * hits / shots if shots else np.nan,
-                "rating": _rating_of(blk),
-                "kast": _share(blk, "kast_rounds", "rounds", 100.0),
-                "round_win": _share(blk, "rounds_won", "rounds", 100.0),
-                "clutch_att": _sum(blk, "clutch_att"),
-                "clutch_won": _sum(blk, "clutch_won"),
-                "cs_pct": _share(blk, "still_shots", "speed_shots", 100.0),
-            }
-        )
-    return pd.DataFrame(rows)
-
-
 # ------------------------------------------------------- round-level blocks
 def clutches(view: View) -> pd.DataFrame:
     """1v1..1v5 of the view: attempts, wins and the win share per enemy count."""
@@ -1407,33 +1360,3 @@ def insights(view: View, s: dict) -> list[dict]:
         grey_seen.add(c["kind"])
         greys.append(c)
     return top[:5] + greys[:2]
-
-
-def _pair(frame: pd.DataFrame, label_col: str, n_col: str, min_n: int) -> tuple:
-    """(best, worst) of a breakdown, None when nothing clears its threshold or there
- is only one candidate (one map is neither best nor worst)."""
-    ok = frame[frame[n_col] >= min_n] if len(frame) else frame
-    if not len(ok):
-        return (None, None)
-    ok = ok.dropna(subset=["kd"])
-    if not len(ok):
-        return (None, None)
-
-    def _cell(r):
-        return {"label": str(r[label_col]), "value": float(r["kd"]), "n": int(r[n_col])}
-
-    best = ok.loc[ok["kd"].idxmax()]
-    worst = ok.loc[ok["kd"].idxmin()]
-    if best[label_col] == worst[label_col]:
-        return (_cell(best), None)
-    return (_cell(best), _cell(worst))
-
-
-def best_worst(view: View) -> dict:
-    """The two compact columns: best and worst of map / side / weapon, each with n
- (None when nothing clears its threshold)."""
-    return {
-        "map": _pair(by_map(view), "map", "n", MIN_N_MATCHES),
-        "side": _pair(by_side(view), "side", "n", MIN_N_MATCHES),
-        "weapon": _pair(by_weapon(view), "weapon", "duels", MIN_N_DUELS),
-    }

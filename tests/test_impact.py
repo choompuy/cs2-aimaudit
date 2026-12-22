@@ -13,7 +13,6 @@ from fakes import FakeParser, IDS, S1, S2, S3, S4, _tiny_png, f64_sid
 
 def test_live_match_start():
     NAMES = {S1: "Alpha", S2: "Bravo", S3: "Charlie", S4: "Delta"}
-    NAMES_I = {int(s): NAMES[s] for s in IDS}
     def make_live_match(bnm_tick, knife=True, pistol_trp=0, warmup_round=False):
         """
     FACEIT-shaped demo: [knife round] [warmup round] begin_new_match,

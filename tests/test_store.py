@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from datetime import datetime as _datetime, timezone as _timezone, UTC
+from datetime import datetime as _datetime, UTC
 from pathlib import Path
 
 import pytest
