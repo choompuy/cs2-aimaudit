@@ -1,4 +1,5 @@
 import { gradeColor, gradeMetric, type GradeThresholds } from '../lib/grading'
+import { ProgressBar, type ProgressTone } from './ProgressBar'
 
 export function RatingBadge({
   value,
@@ -16,18 +17,13 @@ export function RatingBadge({
   const level = gradeMetric(value, thresholds)
   const text = value == null || !Number.isFinite(value) ? '—' : value.toFixed(2)
   const color = gradeColor(level)
-  const fill =
-    value == null || !Number.isFinite(value)
-      ? 0
-      : Math.max(0, Math.min(100, ((value - thresholds.bad) / Math.max(1e-9, (thresholds.excellent ?? thresholds.good) - thresholds.bad)) * 100))
+  const range = (thresholds.excellent ?? thresholds.good) - thresholds.bad
+  const fill = value == null || !Number.isFinite(value) ? 0 : range === 0 ? 0 : Math.max(0, Math.min(100, ((value - thresholds.bad) / range) * 100))
+  const tone: ProgressTone = level === 'excellent' ? 'gold' : level === 'good' ? 'positive' : level === 'poor' ? 'negative' : 'normal'
   return (
     <span className={`rating-badge${className ? ` ${className}` : ''}`} aria-label={`${text}${level ? `, ${labels[level]}` : ''}`}>
       <strong style={color ? { color } : undefined}>{text}</strong>
-      {showTrack && (
-        <i className="rating-badge-track" aria-hidden="true">
-          <i className="rating-badge-fill" style={{ width: `${fill}%`, ...(color ? { background: color } : {}) }} />
-        </i>
-      )}
+      {showTrack && <ProgressBar value={fill} tone={tone} className="rating-badge-track" />}
       {level && <small>{labels[level]}</small>}
     </span>
   )

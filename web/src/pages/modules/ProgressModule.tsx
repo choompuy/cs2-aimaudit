@@ -3,6 +3,7 @@ import { fmtMetric, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
+import { ProgressBar, type ProgressTone } from '../../components/ProgressBar'
 import { gradeMetric, type GradeLevel } from '../../lib/grading'
 import { Columns, FormStrip, Meters, Panel, StatTiles, type StatItem } from '../../components/viz'
 import { type DataRow, TrendSection, SectionTitle, obj, rows, num } from './shared'
@@ -24,8 +25,12 @@ export function ProgressModule({
   return (
     <>
       <FormAndRecords more={more} t={t} />
+      <section className="progress-rating-history">
+        <SectionTitle title={t('progress_rating_history', 'Rating history')} />
+        <TrendSection values={summary?.cur} trends={trends} metrics={['rating']} />
+      </section>
       <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
-      <TrendSection values={summary?.cur} trends={trends} metrics={PAGE_TRENDS.progress} />
+      <TrendSection values={summary?.cur} trends={trends} metrics={PAGE_TRENDS.progress.filter((metric) => metric !== 'rating')} />
       <MultikillsAndClutches more={more} t={t} />
       <MatchHistory matches={matches} ratingBands={ratingBands} t={t} />
     </>
@@ -96,7 +101,7 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
             value: num(mk[k]),
             text: String(mk[k] ?? 0),
             title: mRounds ? fmtPct(((num(mk[k]) ?? 0) / mRounds) * 100, 1) : undefined,
-            tone: Number(k) >= 3 ? ('accent' as const) : ('info' as const),
+            tone: Number(k) >= 3 ? ('accent' as const) : ('normal' as const),
           }))}
         />
       </Panel>
@@ -181,13 +186,18 @@ function RatingDistribution({ rows: history, bands, t }: { rows: DataRow[]; band
         </strong>
       </header>
       <div className="rating-distribution-grid">
-        {bandsView.map(({ level, label }) => (
-          <article className={`rating-distribution-item rating-${level}`} key={level}>
-            <span>{label}</span>
-            <strong>{counts[level]}</strong>
-            <small>{total ? `${Math.round((counts[level] / total) * 100)}%` : '—'}</small>
-          </article>
-        ))}
+        {bandsView.map(({ level, label }) => {
+          const percent = total ? (counts[level] / total) * 100 : 0
+          const tone: ProgressTone = level === 'excellent' ? 'gold' : level === 'good' ? 'positive' : level === 'poor' ? 'negative' : 'normal'
+          return (
+            <article className={`rating-distribution-item rating-${level}`} key={level}>
+              <span>{label}</span>
+              <strong>{counts[level]}</strong>
+              <small>{total ? `${Math.round(percent)}%` : '—'}</small>
+              <ProgressBar value={percent} tone={tone} />
+            </article>
+          )
+        })}
       </div>
     </section>
   )

@@ -47,7 +47,7 @@ __all__ = [
 
 
 # ------------------------------------------------------------ radar map
-RADAR_SIZE = 1024  # awpy-data radars are square; calibration is for this size
+RADAR_SIZE = 1024  # overview calibration uses this reference size
 
 
 def radar_roots() -> list[str]:

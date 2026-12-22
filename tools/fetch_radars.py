@@ -1,120 +1,140 @@
 #!/usr/bin/env python3
-"""
-Downloads the radar images and their calibration for the Map page.
-
-The images are Valve's radar art converted to PNG and published in the open
-awpy-data release (github.com/pnxenopoulos/awpy-data). They are kept on YOUR
-machine in the data folder next to start.bat and are not part of this
-repository. The app itself never touches the network: only this script does.
-
-    python tools\\fetch_radars.py               # download (or re-download) now
-    python tools\\fetch_radars.py --if-missing  # what start.bat runs on every start
-    python tools\\fetch_radars.py --dest DIR    # another folder (AIMAUDIT_RADAR_DIR=DIR)
-    python tools\\fetch_radars.py --tag 2000942 # another awpy-data release
-
---if-missing is made for the launcher and never blocks it:
-  * the radars are already there  -> does nothing, instantly;
-  * AIMAUDIT_NO_RADARS=1 is set   -> does nothing (opt out of the download);
-  * no internet / GitHub blocked  -> says so, exits 0, and does not retry for
-    a day (the Map page still works on a plain grid in game units).
-
-Result: DIR/map_data.json and DIR/<map>.png (+ <map>_lower.png for two-level
-maps), flat in one folder.
-"""
+"""Download calibrated radar images from the same source as the map artwork."""
 
 from __future__ import annotations
 
 import argparse
 import io
 import json
+import math
 import os
 import re
 import sys
-import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-# the data folder lives next to the launcher (see store/)
+from PIL import Image
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import store  # noqa: E402
 from tools import fetchutil  # noqa: E402
-from tools.fetchutil import FAILED_MARK  # noqa: F401 - tests read this
+from tools.map_asset_source import BASE, NAME, MANIFEST_URL  # noqa: E402
 
-# the seams tests monkeypatch: module-level names, shared code in fetchutil
 _get = fetchutil.get
 _write = fetchutil.write
-
-REPO = "pnxenopoulos/awpy-data"
-DEFAULT_TAG = "2000942"
-URL = "https://github.com/{repo}/releases/download/{tag}/{name}"
-SAFE_PNG = re.compile(r"^radars/[a-z0-9_]+\.png$")
+FAILED_MARK = fetchutil.FAILED_MARK
+SOURCE_MARK = ".radar-source.json"
+SOURCE = {"version": 1, "manifest": MANIFEST_URL}
 
 
 def present(dest: str) -> bool:
-    """The radars are installed: the calibration and at least one image."""
     try:
-        names = os.listdir(dest)
-    except OSError:
+        root = Path(dest)
+        source = json.loads((root / SOURCE_MARK).read_text(encoding="utf-8"))
+        meta = json.loads((root / "map_data.json").read_text(encoding="utf-8"))
+        return source == SOURCE and bool(meta) and all(
+            NAME.fullmatch(name) and (root / f"{name}.png").is_file() for name in meta
+        )
+    except (OSError, ValueError, TypeError):
         return False
-    return "map_data.json" in names and any(n.endswith(".png") for n in names)
 
 
-def download_radar_set(dest: str, tag: str, timeout: float) -> int:
-    """Download into `dest`; returns the number of images. Raises on any failure."""
-    meta = _get(URL.format(repo=REPO, tag=tag, name="map_data.json"), timeout)
-    json.loads(meta)  # fail early on an error page
-    archive = _get(URL.format(repo=REPO, tag=tag, name="images.zip"), timeout)
+def _calibration(entry: dict) -> dict | None:
+    info = entry.get("radar_info")
+    if not isinstance(info, dict):
+        return None
+    try:
+        values = {key: float(info[key]) for key in ("pos_x", "pos_y", "scale")}
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in values.values()) or values["scale"] <= 0:
+        return None
+    for key in ("rotate", "zoom", "verticalsections"):
+        if info.get(key) is not None:
+            values[key] = info[key]
+    return values
+
+
+def _radar_urls(name: str, entry: dict) -> dict[str, str]:
+    urls = {}
+    for url in entry.get("radar_paths", []):
+        if not isinstance(url, str) or not url.startswith(BASE + "/images/radars/"):
+            continue
+        filename = url.removeprefix(BASE + "/images/radars/")
+        match = re.fullmatch(re.escape(name) + r"(_lower)?_radar(?:_psd)?\.png", filename)
+        if match:
+            suffix = "_lower" if match[1] else ""
+            urls[suffix] = url
+    return urls
+
+
+def download_radar_set(dest: str, timeout: float = 60) -> int:
+    manifest = json.loads(_get(MANIFEST_URL, timeout))
+    maps = manifest.get("maps")
+    if not isinstance(maps, dict):
+        raise ValueError("invalid map manifest")
+    metadata = {}
+    jobs = []
+    for name, entry in maps.items():
+        if not NAME.fullmatch(name) or not isinstance(entry, dict):
+            continue
+        calibration = _calibration(entry)
+        urls = _radar_urls(name, entry)
+        if not calibration or "" not in urls:
+            continue
+        if "_lower" not in urls and isinstance(calibration.get("verticalsections"), dict):
+            calibration["verticalsections"] = {
+                key: value for key, value in calibration["verticalsections"].items() if key != "lower"
+            }
+        metadata[name] = calibration
+        for suffix, url in urls.items():
+            jobs.append((f"{name}{suffix}.png", url))
+    if not metadata:
+        raise ValueError("no calibrated radars in the manifest")
+
+    def fetch(job):
+        filename, url = job
+        data = _get(url, timeout)
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != "PNG" or image.width != image.height:
+                raise ValueError(f"invalid radar image: {filename}")
+            image.verify()
+        return filename, data
+
+    # Download and validate the whole set before replacing any existing files.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        images = list(pool.map(fetch, jobs))
     os.makedirs(dest, exist_ok=True)
-    n = 0
-    with zipfile.ZipFile(io.BytesIO(archive)) as zf:
-        for name in zf.namelist():
-            if SAFE_PNG.match(name):  # only plain radars/<map>.png members
-                _write(os.path.join(dest, os.path.basename(name)), zf.read(name))
-                n += 1
-    if n == 0:
-        raise ValueError("the archive holds no radar images")
-    # the calibration goes last: its presence means the set is complete
-    _write(os.path.join(dest, "map_data.json"), meta)
-    return n
+    for filename, data in images:
+        _write(os.path.join(dest, filename), data)
+    _write(os.path.join(dest, "map_data.json"), json.dumps(metadata).encode("utf-8"))
+    _write(os.path.join(dest, SOURCE_MARK), json.dumps(SOURCE).encode("utf-8"))
+    return len(metadata)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--dest", default=None, help="folder for the radars (default: data\\radars)")
-    ap.add_argument("--tag", default=DEFAULT_TAG)
-    ap.add_argument(
-        "--if-missing",
-        action="store_true",
-        help="launcher mode: do nothing when the radars are there, never fail",
-    )
-    args = ap.parse_args(argv)
-    dest = args.dest or store.radars_dir()
-    auto = args.if_missing
-
-    if auto:
-        if os.environ.get("AIMAUDIT_NO_RADARS"):
-            return 0
-        if present(dest):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dest", default=None, help="radar folder (default: data/radars)")
+    parser.add_argument("--if-missing", action="store_true")
+    args = parser.parse_args(argv)
+    dest = args.dest or os.environ.get("AIMAUDIT_RADAR_DIR") or store.radars_dir()
+    if args.if_missing:
+        if os.environ.get("AIMAUDIT_NO_RADARS") or present(dest):
             return 0
         if fetchutil.recently_failed(dest):
-            print("  Radar images: the last download failed, not retrying yet.")
-            print("  Retry any time with:  python tools\\fetch_radars.py")
+            print("  Radar download failed recently; retrying tomorrow.")
             return 0
-        print("  Downloading the radar images for the Map page (about 3 MB, once)...")
-
+        print("  Downloading calibrated CS2 Map Icons radars...")
     try:
-        n = download_radar_set(dest, args.tag, timeout=20 if auto else 60)
-    except Exception as e:  # noqa: BLE001 - one friendly message for any failure
-        if not auto:
-            print(f"download failed: {e}", file=sys.stderr)
-            return 1
-        fetchutil.mark_failed(dest, e)
-        print(f"  Could not download the radars ({e}).")
-        print("  The Map page still works on a plain grid. Retry later with:")
-        print("      python tools\\fetch_radars.py")
-        return 0
+        count = download_radar_set(dest, timeout=20 if args.if_missing else 60)
+    except Exception as exc:
+        print(f"Radar download failed: {exc}", file=sys.stderr)
+        if args.if_missing:
+            fetchutil.mark_failed(dest, exc)
+            return 0
+        return 1
     fetchutil.clear_failed(dest)
-    print(f"  Radar images ready: {n} maps in {dest}")
-    if os.path.abspath(dest) != os.path.abspath(store.radars_dir()):
-        print(f"  set AIMAUDIT_RADAR_DIR={dest} before starting the app")
+    print(f"  Radar images ready: {count} maps in {dest}")
     return 0
 
 

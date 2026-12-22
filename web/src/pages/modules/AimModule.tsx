@@ -109,7 +109,7 @@ function LadderPanel({ ladder, empty, t }: AimProps & { ladder: DataRow[]; empty
             value: num(r.acc),
             text: fmtPct(num(r.acc), 0),
             title: `#${r.idx}: ${fmtPct(num(r.acc), 1)} · ${shots} ${t('dc_shots_n', 'shots')}`,
-            tone: r.idx === 1 ? ('accent' as const) : ('info' as const),
+            tone: r.idx === 1 ? ('accent' as const) : ('normal' as const),
             muted: shots < ladderMax * 0.08,
           }
         })}

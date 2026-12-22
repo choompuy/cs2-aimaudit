@@ -20,7 +20,7 @@ html {
   text-rendering: optimizeLegibility;
   --sidebar-w: 14.75rem;
   --label: var(--font-size-xs);
-  --card-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-1), white 2%), var(--surface-1));
+  --card-bg: var(--surface-1);
 }
 *,
 *::before,

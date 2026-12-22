@@ -147,7 +147,7 @@ export function Funnel({ value, t }: { value: unknown; t: Translate }) {
       value: num(f.in_zone),
       text: String(f.in_zone ?? 0),
       sub: fmtPct(((num(f.in_zone) ?? 0) / base) * 100, 0),
-      tone: 'info',
+      tone: 'normal',
     },
     {
       key: 'avenged',

@@ -1466,3 +1466,5 @@ rating_distribution_note = "HLTV Rating 1.0 по матчам, распреде�
 
 map_small_sample = "Мало матчей · оценка предварительная"
 map_side_win_rate = "Винрейт за CT / T"
+map_sort_label = "Сортировка"
+map_artwork_missing = "Изображения карт ещё не скачаны."

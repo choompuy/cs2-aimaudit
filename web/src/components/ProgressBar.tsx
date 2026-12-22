@@ -1,4 +1,4 @@
-export type ProgressTone = 'accent' | 'secondary' | 'positive' | 'negative' | 'info' | 'warning' | 'opponent' | 'muted'
+export type ProgressTone = 'accent' | 'secondary' | 'positive' | 'negative' | 'normal' | 'info' | 'warning' | 'opponent' | 'muted' | 'gold'
 
 export function ProgressBar({
   value,
@@ -15,7 +15,7 @@ export function ProgressBar({
 }) {
   const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0
   return (
-    <div
+    <span
       className={`progress-bar progress-bar--${tone}${animated ? ' progress-bar--animated' : ''}${className ? ` ${className}` : ''}`}
       role={label ? 'progressbar' : undefined}
       aria-label={label}
@@ -25,6 +25,6 @@ export function ProgressBar({
       aria-hidden={label ? undefined : true}
     >
       <i className="progress-bar-fill" style={{ width: `${percent}%` }} />
-    </div>
+    </span>
   )
 }

@@ -3,6 +3,8 @@ import { DataTable, simplePayload, type SimpleColumn } from './DataTable'
 import { formatCell, metricLabel } from '../lib/cells'
 import { useTranslations } from '../lib/i18n'
 import type { GradeThresholds } from '../lib/grading'
+import { useMapArtwork } from '../lib/mapArtwork'
+import { MapIcon } from './MapIcon'
 
 type Row = Record<string, unknown>
 
@@ -18,7 +20,7 @@ const TIERS: Record<string, [number, number]> = {
   wr: [55, 45],
   open_win_pct: [55, 45],
 }
-const RESULT_TONE: Record<string, string> = { win: 'positive', loss: 'negative', tie: 'info', kill: 'positive', death: 'negative' }
+const RESULT_TONE: Record<string, string> = { win: 'positive', loss: 'negative', tie: 'normal', kill: 'positive', death: 'negative' }
 
 /** Plain API rows through the one DataTable: [key, label] columns, generic formatting. */
 export function RowsTable({
@@ -33,6 +35,7 @@ export function RowsTable({
   settingsKey?: string
 }) {
   const { t } = useTranslations()
+  const artwork = useMapArtwork(rows.flatMap((row) => typeof row.map === 'string' ? [row.map] : []), false, true)
   const payload = useMemo(() => {
     const fields =
       columns ??
@@ -70,5 +73,14 @@ export function RowsTable({
       rowKey: (row, i) => String(row.demo_id ?? row.map ?? row.weapon ?? row.band ?? row.type ?? row.cause ?? row.tick ?? i),
     })
   }, [rows, columns, ratingBands, t])
-  return <DataTable payload={payload} settingsKey={settingsKey} />
+  return <DataTable
+    payload={payload}
+    settingsKey={settingsKey}
+    renderCell={(column, row) => {
+      if (column.k !== 'map' || typeof rows[row.i]?.map !== 'string') return undefined
+      const name = String(rows[row.i].map).toLowerCase()
+      const index = payload.cols.findIndex((item) => item.k === 'map')
+      return <span className="map-identity"><MapIcon src={artwork.data?.images[name]?.icon} />{row.c[index][1]}</span>
+    }}
+  />
 }

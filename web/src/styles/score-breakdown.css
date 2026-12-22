@@ -4,7 +4,7 @@
   margin: var(--space-lg) 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--card-bg);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -16,7 +16,7 @@
 }
 .score-breakdown-head:hover,
 .score-breakdown-head:focus-visible {
-  background: color-mix(in srgb, var(--secondary) 16%, var(--surface-2));
+  background: color-mix(in srgb, var(--secondary) 16%, var(--card-bg));
 }
 .score-breakdown-head:focus-visible {
   outline-offset: -2px;

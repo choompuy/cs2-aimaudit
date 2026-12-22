@@ -1,6 +1,9 @@
+import { useState } from 'react'
+import { useMapArtwork } from '../../lib/mapArtwork'
 import { useTranslations } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
 import { MapCard } from '../../components/MapCard'
+import { Select } from '../../components/Controls'
 import { type DataRow, SectionTitle, num } from './shared'
 
 export function MapsModule({
@@ -13,10 +16,11 @@ export function MapsModule({
   winRateBands?: [number, number, number]
 }) {
   const { t } = useTranslations()
+  const [sort, setSort] = useState<'rating' | 'win_rate' | 'n'>('rating')
   const rating = ratingBands ?? [1.4, 1.1, 0.9]
   const winRate = winRateBands ?? [60, 50, 40]
   const ratingThresholds = { excellent: rating[0], good: rating[1], bad: rating[2] }
-  const winRateThresholds = { good: winRate[1], bad: winRate[2] }
+  const winRateThresholds = { excellent: winRate[0], good: winRate[1], bad: winRate[2] }
   const labels = {
     excellent: t('grade_excellent', 'Excellent'),
     good: t('grade_good', 'Good'),
@@ -26,31 +30,57 @@ export function MapsModule({
     winRate: t('win_rate', 'Win rate'),
     kd: t('m_kd', 'K/D'),
     adr: t('col_adr', 'ADR'),
+    kast: t('col_kast', 'KAST'),
     sides: t('map_side_win_rate', 'CT / T win rate'),
+    headshots: t('headshots', 'Headshots'),
+    accuracy: t('col_accuracy', 'Accuracy'),
+    opening: t('opening_win_rate', 'Opening win rate'),
+    details: t('details', 'Details'),
   }
-  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.rating) ?? -Infinity) - (num(a.rating) ?? -Infinity))
+  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b[sort]) ?? -Infinity) - (num(a[sort]) ?? -Infinity))
+  const images = useMapArtwork(best.map((row) => String(row.map)))
   return (
     <>
-      <div className="map-cards">
-        {best.map((r) => (
-          <MapCard
-            key={String(r.map)}
-            map={String(r.map)}
-            matches={num(r.n) ?? 0}
-            rating={num(r.rating)}
-            winRate={num(r.win_rate)}
-            kd={num(r.kd)}
-            adr={num(r.adr)}
-            ctWin={num(r.ct_round_win)}
-            tWin={num(r.t_round_win)}
-            ratingThresholds={ratingThresholds}
-            winRateThresholds={winRateThresholds}
-            labels={labels}
-            sampleLabel={t('map_small_sample', 'Small sample · interpret carefully')}
-            matchesLabel={t('module_matches', 'matches')}
-          />
-        ))}
-      </div>
+      <section className="maps-overview">
+        <div className="maps-overview-header">
+          <h2>{t('dash_map_performance', 'Map performance')}</h2>
+          <label>
+            <span>{t('map_sort_label', 'Sort by')}</span>
+            <Select scale="sm" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+              <option value="rating">{labels.rating}</option>
+              <option value="win_rate">{labels.winRate}</option>
+              <option value="n">{t('module_matches', 'Matches')}</option>
+            </Select>
+          </label>
+        </div>
+        {images.data?.status === 'missing' && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
+        {best.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
+        <div className="map-cards">
+          {best.map((r) => (
+            <MapCard
+              key={String(r.map)}
+              map={String(r.map)}
+              artwork={images.data?.images[String(r.map).toLowerCase()]}
+              matches={num(r.n) ?? 0}
+              rating={num(r.rating)}
+              winRate={num(r.win_rate)}
+              kd={num(r.kd)}
+              adr={num(r.adr)}
+              kast={num(r.kast)}
+              ctWin={num(r.ct_round_win)}
+              tWin={num(r.t_round_win)}
+              headshots={num(r.hs_pct)}
+              accuracy={num(r.accuracy)}
+              opening={num(r.open_win_pct)}
+              ratingThresholds={ratingThresholds}
+              winRateThresholds={winRateThresholds}
+              labels={labels}
+              sampleLabel={t('map_small_sample', 'Small sample · interpret carefully')}
+              matchesLabel={t('module_matches', 'matches')}
+            />
+          ))}
+        </div>
+      </section>
       <section className="content-section">
         <SectionTitle title={t('maps_performance', 'Map performance')} />
         <RowsTable

@@ -74,12 +74,13 @@ if errorlevel 1 (
 rem The Map page draws on the real radars, and the tables / the 2D replay
 rem show the weapon and status silhouettes of the CS2 kill feed. Both are
 rem Valve's art and never committed here: they are downloaded once into
-rem data\radars and data\icons and never again; without internet the app
+rem data\radars, data\map-artwork and data\icons; without internet the app
 rem still works (a plain grid, weapon names as text) and this step retries
 rem tomorrow. To skip a download for good: set AIMAUDIT_NO_RADARS=1 /
-rem AIMAUDIT_NO_ICONS=1 (the Windows setx command makes them permanent).
-echo [3/5] Checking the radar images and the weapon icons ...
+rem AIMAUDIT_NO_ICONS=1 or AIMAUDIT_NO_MAP_ARTWORK=1.
+echo [3/5] Checking the radar images, map artwork and icons ...
 if not defined AIMAUDIT_NO_RADARS python tools\fetch_radars.py --if-missing
+if not defined AIMAUDIT_NO_MAP_ARTWORK python tools\fetch_map_artwork.py --if-missing
 if not defined AIMAUDIT_NO_ICONS python tools\fetch_icons.py --if-missing
 
 rem The interface is a React app in web\: it is built here when Node.js is

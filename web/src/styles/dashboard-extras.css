@@ -8,8 +8,8 @@
 /* Dashboard skill profile */
 .dashboard-profile-card {
   display: grid;
-  grid-template-columns: minmax(10rem, 0.85fr) minmax(15.625rem, 1fr) minmax(16.875rem, 1.15fr);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: var(--space-lg);
   min-width: 0;
   margin-top: var(--space-lg);
@@ -23,7 +23,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-lg);
-  margin-bottom: var(--space-sm);
+  margin-bottom: 0;
 }
 .dashboard-section-head h2 {
   margin: var(--space-xs) 0;
@@ -54,46 +54,41 @@
 }
 .dashboard-profile-card .score-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   gap: var(--space-sm);
 }
 .dashboard-profile-card .score-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  align-content: start;
   gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xs);
+  padding: var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-1);
+  color: var(--text-secondary);
+  text-decoration: none;
 }
 .dashboard-profile-card .score-card > span {
   font-size: var(--font-size-xs);
-  letter-spacing: 0.04em;
+  font-weight: 600;
 }
-.score-ring {
-  --score: 0;
-  display: grid;
-  place-items: center;
-  width: 3.875rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: conic-gradient(var(--score-color, var(--accent)) calc(var(--score) * 1%), var(--surface-3) 0);
-  position: relative;
+.dashboard-profile-card .score-card:hover {
+  background: var(--surface-2);
 }
-.score-ring::before {
-  content: '';
-  position: absolute;
-  inset: var(--space-xs);
-  border-radius: 50%;
-  background: var(--surface-1);
-}
-.score-ring strong {
-  position: relative;
+.dashboard-profile-card .score-card > strong {
+  color: var(--text-primary);
   font-size: var(--font-size-xl);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.dashboard-profile-card .score-card small {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+.dashboard-profile-card .score-card .progress-bar {
+  width: 100%;
 }
 .reading-callout {
   padding: var(--space-md) var(--space-lg);
@@ -126,17 +121,12 @@
   letter-spacing: -0.04em;
 }
 @media (max-width: 65em) {
-  .dashboard-profile-card {
-    grid-template-columns: 1fr 1.2fr;
-  }
-  .dashboard-profile-card .dashboard-section-head {
-    grid-column: 1/-1;
+  .dashboard-profile-card .score-card {
+    padding: var(--space-md);
   }
 }
 @media (max-width: 42.5em) {
   .dashboard-profile-card {
-    display: flex;
-    flex-direction: column;
     padding: var(--space-lg);
   }
   .dashboard-section-head {

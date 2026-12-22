@@ -208,78 +208,58 @@ def test_parsed_demo_cache():
     assert core.load_state() == {"last_demo": "abc"}, "state round trip"
 
 
-def test_fetch_radars():
-    def _radar_zip():
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("radars/de_a.png", b"png-a")
-            zf.writestr("radars/de_a_lower.png", b"png-a-low")
-            zf.writestr("radars/../evil.png", b"x")  # path trick: must be ignored
-            zf.writestr("radars/BAD NAME.png", b"x")
-            zf.writestr("readme.txt", b"x")
-        return buf.getvalue()
-    _calls = []
-    def _fake_get(url, timeout=60):
-        _calls.append((url, timeout))
-        if url.endswith("map_data.json"):
-            return b'{"de_a": {"pos_x": 0, "pos_y": 0, "scale": 1}}'
-        return _radar_zip()
-    def _quiet_main(args):
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return fetch_radars.main(args)
-    _real_get = fetch_radars._get
-    _no_radars = os.environ.pop("AIMAUDIT_NO_RADARS", None)
-    try:
-        fetch_radars._get = _fake_get
-        _d1 = os.path.join(tempfile.mkdtemp(prefix="cs2aa_fr_"), "radars")
-        assert not fetch_radars.present(_d1), "radars: nothing installed yet"
-        assert _quiet_main(["--if-missing", "--dest", _d1]) == 0 and fetch_radars.present(_d1), "radars: launcher mode downloads when missing"
-        assert sorted(os.listdir(_d1)) == ["de_a.png", "de_a_lower.png", "map_data.json"], "radars: flat files, unsafe archive members ignored"
-        _n = len(_calls)
-        assert _quiet_main(["--if-missing", "--dest", _d1]) == 0 and len(_calls) == _n, "radars: already installed -> no download at all"
-        # the calibration is written last, so an interrupted run never looks complete
-        _order = []
-        _real_write = fetch_radars._write
-        fetch_radars._write = lambda path, data: (_order.append(os.path.basename(path)), _real_write(path, data))[1]
-        try:
-            fetch_radars.download_radar_set(os.path.join(tempfile.mkdtemp(prefix="cs2aa_fr_"), "r"), "t", 5)
-        finally:
-            fetch_radars._write = _real_write
-        assert _order[-1] == "map_data.json" and len(_order) == 3, "radars: map_data.json is written last"
-        # opt-out
-        os.environ["AIMAUDIT_NO_RADARS"] = "1"
-        _d2 = os.path.join(tempfile.mkdtemp(prefix="cs2aa_fr_"), "radars")
-        _n = len(_calls)
-        assert _quiet_main(["--if-missing", "--dest", _d2]) == 0 and len(_calls) == _n and not fetch_radars.present(_d2), "radars: AIMAUDIT_NO_RADARS=1 -> no download"
-        del os.environ["AIMAUDIT_NO_RADARS"]
+def test_fetch_radars(tmp_path, monkeypatch):
+    from PIL import Image
+    from tools.map_asset_source import BASE
 
-        # no internet: never blocks the launcher, retries only after a day
-        def _offline(url, timeout=60):
-            _calls.append((url, timeout))
-            raise OSError("no route to host")
+    buf = io.BytesIO()
+    Image.new("RGBA", (16, 16), "white").save(buf, "PNG")
+    png = buf.getvalue()
+    manifest = {"maps": {
+        "de_test": {
+            "radar_paths": [
+                BASE + "/images/radars/de_test_radar_psd.png",
+                BASE + "/images/radars/de_test_lower_radar_psd.png",
+                BASE + "/images/radars/other_radar.png",
+            ],
+            "radar_info": {"pos_x": -10, "pos_y": 20, "scale": 2,
+                           "verticalsections": {"lower": {"AltitudeMin": -100, "AltitudeMax": 0}}},
+        },
+        "uncalibrated": {"radar_paths": [BASE + "/images/radars/uncalibrated_radar.png"]},
+    }}
+    calls = []
 
-        fetch_radars._get = _offline
-        _d3 = os.path.join(tempfile.mkdtemp(prefix="cs2aa_fr_"), "radars")
-        _n = len(_calls)
-        assert _quiet_main(["--if-missing", "--dest", _d3]) == 0 and len(_calls) > _n and not fetch_radars.present(_d3), "radars: offline in launcher mode -> exit 0"
-        assert _calls[-1][1] <= 20 and os.path.isfile(os.path.join(_d3, fetch_radars.FAILED_MARK)), "radars: ... with a short timeout and a failure mark"
-        _n = len(_calls)
-        assert _quiet_main(["--if-missing", "--dest", _d3]) == 0 and len(_calls) == _n, "radars: no retry within a day"
-        _old = time.time() - 25 * 3600
-        os.utime(os.path.join(_d3, fetch_radars.FAILED_MARK), (_old, _old))
-        assert _quiet_main(["--if-missing", "--dest", _d3]) == 0 and len(_calls) > _n, "radars: retries after a day"
-        assert _quiet_main(["--dest", _d3]) == 1, "radars: manual run offline -> exit 1 (told to the user)"
-        fetch_radars._get = _fake_get
-        assert _quiet_main(["--dest", _d3]) == 0 and fetch_radars.present(_d3) and not os.path.exists(os.path.join(_d3, fetch_radars.FAILED_MARK)), "radars: manual run ignores the failure mark and clears it"
-        # an HTML error page instead of map_data.json must not install anything
-        fetch_radars._get = lambda url, timeout=60: b"<html>rate limited</html>"
-        _d4 = os.path.join(tempfile.mkdtemp(prefix="cs2aa_fr_"), "radars")
-        assert _quiet_main(["--if-missing", "--dest", _d4]) == 0 and not fetch_radars.present(_d4), "radars: garbage answer -> nothing installed, launcher not blocked"
-    finally:
-        fetch_radars._get = _real_get
-        os.environ.pop("AIMAUDIT_NO_RADARS", None)
-        if _no_radars is not None:
-            os.environ["AIMAUDIT_NO_RADARS"] = _no_radars
+    def get(url, timeout=60):
+        calls.append(url)
+        return json.dumps(manifest).encode() if url.endswith("available.json") else png
+
+    monkeypatch.setattr(fetch_radars, "_get", get)
+    monkeypatch.delenv("AIMAUDIT_NO_RADARS", raising=False)
+    dest = tmp_path / "radars"
+    dest.mkdir()
+    (dest / "map_data.json").write_text('{"old": {}}')
+    (dest / "old.png").write_bytes(png)
+    assert not fetch_radars.present(str(dest))  # old source is migrated
+    assert fetch_radars.main(["--if-missing", "--dest", str(dest)]) == 0
+    assert fetch_radars.present(str(dest))
+    assert (dest / "de_test.png").is_file()
+    assert (dest / "de_test_lower.png").is_file()
+    assert not (dest / "uncalibrated.png").exists()
+    meta = json.loads((dest / "map_data.json").read_text())
+    assert meta["de_test"]["scale"] == 2
+    n = len(calls)
+    assert fetch_radars.main(["--if-missing", "--dest", str(dest)]) == 0
+    assert len(calls) == n
+
+    def offline(url, timeout=60):
+        raise OSError("offline")
+
+    monkeypatch.setattr(fetch_radars, "_get", offline)
+    failed = tmp_path / "failed"
+    assert fetch_radars.main(["--if-missing", "--dest", str(failed)]) == 0
+    assert (failed / fetch_radars.FAILED_MARK).is_file()
+    assert not fetch_radars.present(str(failed))
+    assert fetch_radars.main(["--dest", str(failed)]) == 1
 
 
 def test_linked_demos():

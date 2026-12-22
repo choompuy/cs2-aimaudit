@@ -7,7 +7,7 @@ import { ProgressBar, type ProgressTone } from './ProgressBar'
  *  column bars and the W/L form strip. No chart library: they are static,
  *  readable at a glance and cheap to render. */
 
-export type Tone = Exclude<ProgressTone, 'secondary'> | null
+export type Tone = Exclude<ProgressTone, 'secondary' | 'gold'> | null
 
 /** A tone from the shared grading rule; normal values remain uncoloured. */
 export function tier(value: number | null | undefined, good: number, bad: number, lowerIsBetter = false): Tone {

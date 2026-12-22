@@ -38,16 +38,16 @@
   color: var(--text-secondary);
 }
 .stat-grade-excellent {
-  color: var(--tier-rating-excellent);
+  color: var(--text-secondary);
 }
 .stat-grade-good {
-  color: var(--tier-rating-good);
+  color: var(--text-secondary);
 }
 .stat-grade-normal {
-  color: var(--tier-rating-normal);
+  color: var(--text-secondary);
 }
 .stat-grade-poor {
-  color: var(--tier-rating-poor);
+  color: var(--text-secondary);
 }
 .stat-tile-foot {
   color: var(--text-secondary);
@@ -81,19 +81,7 @@
   font-weight: 700;
 }
 .rating-badge-track {
-  position: relative;
-  display: inline-block;
   width: 1.625rem;
-  height: 0.25rem;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-3);
-}
-.rating-badge-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
 }
 .rating-badge > small {
   color: var(--text-secondary);
@@ -112,6 +100,9 @@
 .stat-tile-extra {
   min-width: 0;
 }
+.progress-rating-history .trend-grid {
+  grid-template-columns: 1fr;
+}
 
 /* Match-history rating distribution; labels describe benchmark bands, not matchmaking rank. */
 .rating-distribution {
@@ -119,7 +110,7 @@
   padding: var(--space-lg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-1);
+  background: var(--card-bg);
 }
 .rating-distribution > header {
   display: flex;
@@ -179,6 +170,9 @@
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
+.rating-distribution-item .progress-bar {
+  grid-column: 1 / -1;
+}
 .rating-distribution-item.rating-excellent strong {
   color: var(--gold);
 }
@@ -197,25 +191,6 @@
   }
 }
 
-.map-card-sample {
-  margin-top: calc(-1 * var(--space-sm));
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-.map-card-main .rating-badge {
-  align-items: center;
-  gap: var(--space-sm);
-}
-.map-card-main .rating-badge > strong {
-  font-size: var(--font-size-2xl);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1;
-}
-.map-card-main .rating-badge > small {
-  display: none;
-}
-
 .rating-cell {
   position: relative;
   z-index: 1;
@@ -228,4 +203,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+}
+.rating-cell:not(.rating-excellent, .rating-good, .rating-poor) {
+  background: transparent;
+}
+.rating-cell.rating-normal {
+  background: color-mix(in srgb, var(--tier-rating-normal) 16%, transparent);
 }

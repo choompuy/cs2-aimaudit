@@ -8,6 +8,7 @@ import { DashboardControls } from '../components/DashboardControls'
 import { PendingStats } from '../components/PendingStats'
 import { Sparkline } from '../components/Sparkline'
 import { StatTile } from '../components/StatTile'
+import { ProgressBar } from '../components/ProgressBar'
 import { prettyMap } from '../lib/cells'
 import type { GradeThresholds } from '../lib/grading'
 
@@ -62,7 +63,7 @@ export function DashboardPage() {
             </div>
           )}
           <MetricGrid data={query.data} summary={summary} t={t} language={language} />
-          <ProfileCard data={query.data} summary={summary} t={t} />
+          <ProfileCard data={query.data} summary={summary} params={params} t={t} />
           <InsightSection data={query.data} params={params} t={t} />
         </>
       )}
@@ -99,7 +100,7 @@ function MetricGrid({ data, summary, t, language }: SectionProps & { summary: No
   )
 }
 
-function ProfileCard({ data, summary, t }: SectionProps & { summary: NonNullable<DashboardData['summary']> }) {
+function ProfileCard({ data, summary, params, t }: SectionProps & { summary: NonNullable<DashboardData['summary']>; params: URLSearchParams }) {
   return (
     <article className="dashboard-profile-card">
       <div className="dashboard-section-head">
@@ -110,9 +111,9 @@ function ProfileCard({ data, summary, t }: SectionProps & { summary: NonNullable
         </div>
       </div>
       <div className="score-grid">
-        <Score label={t('nav_shooting', 'Aim')} value={data.data?.scores?.aim} />
-        <Score label={t('nav_utility', 'Utility')} value={data.data?.scores?.utility} />
-        <Score label={t('nav_impact', 'Impact')} value={data.data?.scores?.impact} />
+        <Score label={t('nav_shooting', 'Aim')} value={data.data?.scores?.aim} href={insightPath(['aim', null], params)!} />
+        <Score label={t('nav_utility', 'Utility')} value={data.data?.scores?.utility} href={insightPath(['utility', null], params)!} />
+        <Score label={t('nav_impact', 'Impact')} value={data.data?.scores?.impact} href={insightPath(['impact', null], params)!} />
       </div>
       <div className="reading-callout">
         <strong>{t('dash_reading_title', 'Period takeaway')}</strong>
@@ -347,16 +348,16 @@ function insightPath(chart?: [string | null, string | null], params?: URLSearchP
   return `/${tab}${search ? `?${search}` : ''}`
 }
 
-function Score({ label, value }: { label: string; value: number | null | undefined }) {
+function Score({ label, value, href }: { label: string; value: number | null | undefined; href: string }) {
   const known = value != null && Number.isFinite(value)
   const score = known ? Math.max(0, Math.min(100, value)) : 0
-  const tone = known && score >= 90 ? 'var(--gold)' : known && score >= 60 ? 'var(--positive)' : 'var(--text-primary)'
   return (
-    <article className="score-card">
+    <Link className="score-card" to={href}>
       <span>{label}</span>
-      <div className="score-ring" style={{ '--score': score, '--score-color': tone } as React.CSSProperties}>
-        <strong style={{ color: tone }}>{known ? Math.round(score) : '—'}</strong>
-      </div>
-    </article>
+      <strong>
+        {known ? Math.round(score) : '—'} <small>/100</small>
+      </strong>
+      <ProgressBar value={score} tone="secondary" />
+    </Link>
   )
 }

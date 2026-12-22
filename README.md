@@ -122,7 +122,7 @@ Open *Library and storage* in the app to see the folder, the sizes, remove or de
 
 ## Radar images for the Map page
 
-The Map page draws points on the real radar. The radar images are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (about 3 MB from the public [awpy-data](https://github.com/pnxenopoulos/awpy-data) release into `data\radars` next to `start.bat`). After that nothing is downloaded again. Without internet the app still works: points are drawn on a plain grid in game units, and `start.bat` tries again the next day.
+The Map page draws points on the real radar. The radar images are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (from [CS2 Map Icons](https://github.com/MurkyYT/cs2-map-icons) into `data\radars` next to `start.bat`). After that nothing is downloaded again. Without internet the app still works: points are drawn on a plain grid in game units, and `start.bat` tries again the next day.
 
 - Skip the download for good: set the environment variable `AIMAUDIT_NO_RADARS=1` (for example `setx AIMAUDIT_NO_RADARS 1`).
 - Download or update by hand: `python tools\fetch_radars.py`.

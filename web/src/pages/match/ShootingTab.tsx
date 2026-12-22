@@ -25,7 +25,7 @@ export function Shooting({ data, t }: { data: MatchBundle['tabs']['shooting']; t
     value: data.hitgroups[group],
     text: String(data.hitgroups[group]),
     sub: `${total ? Math.round((data.hitgroups[group] / total) * 100) : 0}% · ${Math.round(data.damage_by_hitgroup[group] ?? 0)} ${t('damage', 'Damage')}`,
-    tone: group === 'head' ? 'accent' : 'info',
+    tone: group === 'head' ? 'accent' : 'normal',
   }))
   return (
     <>

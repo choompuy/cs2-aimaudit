@@ -12,7 +12,7 @@
   padding: var(--space-xl);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: radial-gradient(ellipse at 8% 50%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 42%), var(--surface-1);
+  background: var(--card-bg);
 }
 .aim-hero .eyebrow {
   color: var(--text-muted);
@@ -804,81 +804,6 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   line-height: 1.5;
-}
-
-.map-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
-  gap: var(--space-md);
-}
-.map-card {
-  display: grid;
-  gap: var(--space-lg);
-  padding: var(--space-lg);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--card-bg);
-}
-.map-card header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.map-card header strong {
-  font-size: var(--font-size-lg);
-  font-weight: 750;
-  letter-spacing: -0.02em;
-}
-.map-card header span {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-.map-card-main {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-sm);
-}
-.map-card-main b {
-  color: var(--tone, var(--text-primary));
-  font-size: var(--font-size-2xl);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.map-card-main small {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.map-card dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-md) var(--space-lg);
-  margin: 0;
-  padding-top: var(--space-md);
-  border-top: 1px solid var(--border-subtle);
-}
-.map-card dt {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.map-card dd {
-  margin: var(--space-xs) 0 0;
-  font-size: var(--font-size-md);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.map-card dd[class*='tone-'] {
-  color: var(--tone);
-}
-.map-card dd.tone-muted {
-  color: var(--text-primary);
 }
 
 .nade-chips {

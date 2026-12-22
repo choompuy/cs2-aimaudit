@@ -123,7 +123,7 @@ function ThrowShare({ util, thrown, t }: UtilityProps & { thrown: number }) {
             value: num(util[key]),
             text: String(util[key]),
             sub: fmtPct(((num(util[key]) ?? 0) / thrown) * 100, 0),
-            tone: 'info',
+            tone: 'normal',
           }))}
         />
       </Panel>

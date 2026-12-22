@@ -40,6 +40,7 @@ interface DataTableProps {
   sort?: SortState
   onSort?: (sort: SortState) => void
   onRowClick?: (row: TableRow) => void
+  renderCell?: (column: TableColumn, row: TableRow) => ReactNode
   /** extra trailing cell per row (row actions) */
   trailing?: { label: string; render: (row: TableRow) => ReactNode }
   /** fixed widths: stacked tables of one page line up */
@@ -172,6 +173,7 @@ export function DataTable({
   sort,
   onSort,
   onRowClick,
+  renderCell,
   trailing,
   fixed = false,
   maxHeight,
@@ -219,7 +221,7 @@ export function DataTable({
       <div className="aa-wrap" style={maxHeight ? { maxHeight } : undefined}>
         <table className={tableClass} style={fixed ? { minWidth: `calc(12rem + ${shown.length - 1} * 5rem)` } : undefined}>
           <TableHead shown={shown} current={current} setSort={setSort} trailing={trailing} />
-          <TableBody rows={rows} shown={shown} selected={selected} onRowClick={onRowClick} icons={payload.icons} trailing={trailing} />
+          <TableBody rows={rows} shown={shown} selected={selected} onRowClick={onRowClick} icons={payload.icons} trailing={trailing} renderCell={renderCell} />
         </table>
       </div>
     </div>
@@ -278,6 +280,7 @@ function TableBody({
   onRowClick,
   icons,
   trailing,
+  renderCell,
 }: {
   rows: TableRow[]
   shown: ShownColumn[]
@@ -285,6 +288,7 @@ function TableBody({
   onRowClick?: DataTableProps['onRowClick']
   icons: TablePayload['icons']
   trailing?: DataTableProps['trailing']
+  renderCell?: DataTableProps['renderCell']
 }) {
   return (
     <tbody>
@@ -310,7 +314,7 @@ function TableBody({
                 <td key={c.k} className={columnClass(c)}>
                   <div className={`cell tone-${c.tn}`}>
                     {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
-                    <CellContent c={c} cell={cell} icons={icons} />
+                    {renderCell?.(c, r) ?? <CellContent c={c} cell={cell} icons={icons} />}
                   </div>
                 </td>
               )
@@ -364,7 +368,7 @@ export function simplePayload<R extends Record<string, unknown>>(
         l: c.label,
         t: kind,
         b: Boolean(c.bar),
-        tn: 'info',
+        tn: 'normal',
         h: '',
         f: kind === 'text' || kind === 'badge' || c.best === 'low' ? 'asc' : 'desc',
         s: Boolean(c.sticky),

@@ -1,4 +1,5 @@
 .progress-bar {
+  display: block;
   height: 0.25rem;
   overflow: hidden;
   border-radius: var(--radius-pill);
@@ -16,8 +17,17 @@
 .progress-bar--positive {
   --progress-fill: var(--positive);
 }
+.progress-bar--gold {
+  --progress-fill: var(--gold);
+}
 .progress-bar--negative {
   --progress-fill: var(--negative);
+}
+.progress-bar--normal {
+  --progress-fill: var(--tier-rating-normal);
+}
+.tone-normal {
+  --tone: var(--tier-rating-normal);
 }
 .progress-bar--info {
   --progress-fill: var(--info);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradeMetric } from './grading'
+import { gradeColor, gradeMetric } from './grading'
 
 describe('gradeMetric', () => {
   const rating = { bad: 0.9, good: 1.1, excellent: 1.4 }
@@ -21,5 +21,13 @@ describe('gradeMetric', () => {
   it('does not grade missing or non-finite values', () => {
     expect(gradeMetric(null, rating)).toBeNull()
     expect(gradeMetric(Number.NaN, rating)).toBeNull()
+  })
+
+  it('only assigns emphasis colors to non-neutral grades', () => {
+    expect(gradeColor('normal')).toBeUndefined()
+    expect(gradeColor(null)).toBeUndefined()
+    expect(gradeColor('excellent')).toBe('var(--tier-rating-excellent)')
+    expect(gradeColor('good')).toBe('var(--tier-rating-good)')
+    expect(gradeColor('poor')).toBe('var(--tier-rating-poor)')
   })
 })

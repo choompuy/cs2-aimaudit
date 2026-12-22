@@ -34,6 +34,10 @@ https://github.com/lucide-icons/lucide/blob/main/LICENSE.
 
 ## Tools referenced but not distributed
 
+Map icons and loading screens are downloaded from
+https://github.com/MurkyYT/cs2-map-icons into the local data folder.
+The artwork belongs to Valve Corporation and is not included in this repository.
+
 These are invoked by name on the user's machine and never shipped:
 
   * Source2Viewer-CLI (https://github.com/ValveResourceFormat/Source2Viewer-CLI)

@@ -14,6 +14,13 @@ router = APIRouter(prefix="/api/dashboard")
 DashboardTab = Literal["overview", "aim", "duels", "movement", "utility", "impact", "maps", "progress"]
 
 
+@router.get("/maps/images")
+def dashboard_map_images(maps: str = Query(default="", max_length=6000), gallery: bool = False, icons_only: bool = False):
+    from server.services.map_images import map_images
+
+    return map_images(maps.split(","), gallery=gallery, icons_only=icons_only)
+
+
 @router.get("/bundle")
 def dashboard_bundle(
     spec: FilterSpec = Depends(_filter_spec),

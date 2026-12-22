@@ -27,7 +27,7 @@ import contextlib
 __all__ = [
     "LOG_MAX_LINES", "accounts_path", "data_dir", "data_dir_is_fallback", "demo_key",
     "demos_dir", "human_size", "icons_dir", "log_note", "logs_dir",
-    "matches_cache_path", "matchstats_dir", "parsed_dir", "radars_dir", "state_path",
+    "map_artwork_dir", "matches_cache_path", "matchstats_dir", "parsed_dir", "radars_dir", "state_path",
     "tools_dir", "unpacked_dir", "user_desktop", "user_env",
 ]
 
@@ -129,6 +129,10 @@ def matchstats_dir() -> str:
 
 def radars_dir() -> str:
     return _sub("radars")
+
+
+def map_artwork_dir() -> str:
+    return os.environ.get("AIMAUDIT_MAP_ARTWORK_DIR") or _sub("map-artwork")
 
 
 def icons_dir() -> str:

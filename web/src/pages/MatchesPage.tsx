@@ -9,6 +9,8 @@ import { PageHeader } from '../components/PageHeader'
 import { JobProgress, type JobData } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
 import { prettyMap } from '../lib/cells'
+import { useMapArtwork } from '../lib/mapArtwork'
+import { MapIcon } from '../components/MapIcon'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
@@ -169,6 +171,7 @@ export function MatchesPage() {
   const helperReady = importStatus.data?.helper_installed ?? false
   const navigate = useNavigate()
   const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
+  const artwork = useMapArtwork((library.data?.matches ?? []).flatMap((match) => match.map ? [match.map] : []), false, true)
 
   return (
     <>
@@ -196,6 +199,12 @@ export function MatchesPage() {
           <DataTable
             settingsKey="matches-list"
             payload={matchesPayload(library.data.matches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
+            renderCell={(column, row) => {
+              if (column.k !== 'map') return undefined
+              const map = byKey.get(row.k)?.map
+              const icon = map ? artwork.data?.images[map.toLowerCase()]?.icon : undefined
+              return <span className="map-identity"><MapIcon src={icon} />{row.c[0][1]}</span>
+            }}
             onRowClick={(row) => {
               const id = byKey.get(row.k)?.demo_id
               if (id) navigate(`/match/${encodeURIComponent(id)}/overview`)
@@ -214,7 +223,7 @@ export function MatchesPage() {
   )
 }
 
-const RESULT_TONE: Record<string, string> = { win: 'positive', loss: 'negative', tie: 'info' }
+const RESULT_TONE: Record<string, string> = { win: 'positive', loss: 'negative', tie: 'normal' }
 
 function matchesPayload(matches: LibraryMatch[], t: Translate, language: string, ratingBands?: [number, number, number]) {
   const dateFmt = new Intl.DateTimeFormat(language, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })

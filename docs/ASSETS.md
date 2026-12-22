@@ -1,13 +1,14 @@
 # Assets: where the art comes from and why it is not in this repository
 
-CS2-AimAudit draws on three kinds of third-party art. None of the Valve
+CS2-AimAudit draws on several kinds of third-party art. None of the Valve
 artwork is committed here - it lives on the user's machine in the data
 folder, downloaded by a script that pins exactly what it takes. The repo
 ships only the code: the fetchers, the loaders and the tests.
 
 | Art | Used by | Written by | Provenance |
 | --- | --- | --- | --- |
-| Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art, published as PNG in the open [awpy-data](https://github.com/pnxenopoulos/awpy-data) release |
+| Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art and calibration published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
+| Map icons and loading screens | map cards, match headers and map columns | `tools/fetch_map_artwork.py` | Valve's game artwork published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
 | Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (flat white silhouettes, kill-feed style), published in the open [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project; or decompiled by the user from their own CS2 install |
 | The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
@@ -23,7 +24,8 @@ not cover Valve's artwork, and this repository does not rely on it.
 `start.bat` runs the fetchers with `--if-missing` on every start:
 
 * everything is already there -> does nothing, instantly;
-* the matching `AIMAUDIT_NO_RADARS` / `AIMAUDIT_NO_ICONS` is set -> the
+* the matching `AIMAUDIT_NO_RADARS` / `AIMAUDIT_NO_ICONS` /
+  `AIMAUDIT_NO_MAP_ARTWORK` is set -> the
   download is opted out for good;
 * no internet / the host is blocked -> a note, exit code 0, and a
   `.fetch_failed` marker (in the same folder) makes the next automatic
@@ -34,12 +36,21 @@ asset folder is a normal state: the Map page falls back to a plain grid
 in game units, and every weapon / status slot falls back to the localized
 text name, exactly what the app showed before the icons existed.
 
+## Map artwork
+
+`tools/fetch_map_artwork.py` downloads map icons and loading screens from
+cs2-map-icons into `data/map-artwork`, converting them to WebP locally.
+The launcher skips the download when the manifest and files are present.
+Run the script without `--if-missing` to refresh the assets. Set
+`AIMAUDIT_MAP_ARTWORK_DIR` to use a different folder. CS2 is not required.
+
 ## Radar images
 
 See the README section "Radar images for the Map page". In short:
-`python tools\fetch_radars.py` (or the launcher) downloads the PNGs from
-a pinned awpy-data release into `data\radars` and writes
-`map_data.json`. `AIMAUDIT_RADAR_DIR` points somewhere else.
+`python tools\fetch_radars.py` (or the launcher) downloads the PNGs and
+calibration from cs2-map-icons into `data\radars` and writes
+`map_data.json`. A source marker triggers a one-time migration from the
+previous radar source. `AIMAUDIT_RADAR_DIR` points somewhere else.
 
 ## Weapon / status icons
 

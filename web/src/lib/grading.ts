@@ -29,6 +29,6 @@ export function gradeMetric(value: number | null | undefined, rule: GradeRule): 
 }
 
 export function gradeColor(level: GradeLevel | null): string | undefined {
-  if (level == null) return undefined
+  if (level == null || level === 'normal') return undefined
   return `var(--tier-rating-${level})`
 }

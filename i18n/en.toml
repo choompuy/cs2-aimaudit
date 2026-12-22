@@ -1497,3 +1497,5 @@ rating_distribution_note = "Your match-level HLTV Rating 1.0, grouped by the edi
 
 map_small_sample = "Small sample · interpret carefully"
 map_side_win_rate = "CT / T win rate"
+map_sort_label = "Sort by"
+map_artwork_missing = "Map artwork has not been downloaded."
