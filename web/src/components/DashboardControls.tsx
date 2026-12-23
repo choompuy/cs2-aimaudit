@@ -143,7 +143,7 @@ function FilterPanel({
                 setMany('weapons', next)
               }}
             >
-              <WeaponIcon weapon={weapon} icon={weaponIcons[weapon]} />
+              <WeaponIcon icon={weaponIcons[weapon]} />
             </Button>
           ))}
         </div>
@@ -186,8 +186,8 @@ function weaponLabel(weapon: string, t: (key: string, fallback: string) => strin
   return t(`weapon_${key}`, weapon.toUpperCase())
 }
 
-function WeaponIcon({ weapon, icon }: { weapon: string; icon?: [string, number, number] }) {
-  if (!icon) return <span className="weapon-icon-fallback">{weapon.toUpperCase().slice(0, 3)}</span>
+function WeaponIcon({ icon }: { icon?: [string, number, number] }) {
+  if (!icon) return null
   return (
     <span
       aria-hidden="true"

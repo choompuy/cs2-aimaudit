@@ -21,16 +21,15 @@ ships only the code: the fetchers, the loaders and the tests.
 | --- | --- | --- | --- |
 | Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art and calibration published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
 | Map icons and loading screens | map cards, match headers and map columns | `tools/fetch_map_artwork.py` | Valve's game artwork published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
-| Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (flat white silhouettes, kill-feed style), published in the open [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project; or decompiled by the user from their own CS2 install |
+| Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (the Panorama icons, flat silhouettes in the kill-feed style), mirrored in the open [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) project; or decompiled by the user from their own CS2 install |
 | Competitive rank icons | match scoreboard | `tools/fetch_ranks.py` | Valve's CS2 skill group artwork from [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) |
 | The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
 Counter-Strike, Counter-Strike 2 and all related artwork are trademarks
-and/or copyrighted works of Valve Corporation. The mirror in
-cs2-react-hud distributes the art under its own terms; this repository
+and/or copyrighted works of Valve Corporation. The counter-strike-icons
+mirror republishes the Panorama images; this repository
 claims no rights to it and only points a downloader at it, exactly like
-the radar flow does. The HUD project's *code* is MIT - that license does
-not cover Valve's artwork, and this repository does not rely on it.
+the radar flow does.
 
 ## The flow, one rule for both fetchers
 
@@ -74,17 +73,23 @@ data\icons\<key>.svg        one silhouette per icon
 data\icons\manifest.json    {"<key>": {"file", "w", "h", "sha256", "source"}}
 ```
 
-The icons are the flat white silhouettes the CS2 kill feed itself shows.
-Two families, one folder:
+The icons are the flat silhouettes the CS2 kill feed itself shows.
+Two families, one folder, all mirrored under
+`cs2/panorama/images/` in counter-strike-icons:
 
-* **weapons** - the file names in the HUD repo equal the demo weapon
-  names (`ak47`, `awp`, `knife_karambit`, ...); the app additionally maps
-  a few aliases (`usp` -> `usp_silencer`, `p2000` -> `hkp2000`, ...) in
-  `ui/icons.py`.
-* **status icons** - the HUD repo names them differently than the app
-  (`icon_skull_default`, `icon_defuse_default`, ...); `IMAGE_FILE` in
-  `tools/fetch_icons.py` holds the mapping. The `c4` key exists in both
-  families; the badge set wins.
+* **weapons** - `icons/equipment/<name>.svg`; the file names equal the
+  demo weapon names (`ak47`, `awp`, `knife_karambit`, ...), the app
+  additionally maps a few aliases (`usp` -> `usp_silencer`,
+  `p2000` -> `hkp2000`, ...) in `ui/icons.py`.
+* **status icons** - `hud/deathnotice/*.svg` (the kill-feed modifiers:
+  `penetrate` -> `wallbang`, `blind_kill` -> `flashed_kill`, ...),
+  `hud/teamcounter/*.svg` (the armor / helmet badges) and
+  `icons/ui` / `icons/equipment` for the rest (`hourglass`, `defuser`,
+  `kill`, ...); `ICON_PATH` / `IMAGE_FILE` in
+  `tools/icon_sources.py` hold the mapping. The `c4` key is a weapon
+  icon (`equipment/c4.svg`) that also marks the bomb carrier; the
+  planted bomb (`bomb`) reuses it tinted red, the explosion
+  (`bomb_explode`) shows `equipment/planted_c4.svg`.
 
 ### Security: sanitize, pin, verify
 
@@ -97,11 +102,9 @@ added. The sanitizer is idempotent - a clean file passes through
 byte-for-byte.
 
 The **SHA-256 pins in `tools/icon_sources.py` are hashes of the sanitized
-content**, not of the raw download. Two upstream files would differ after
-sanitizing anyway (`flashbang.svg` has no `xmlns`; `suicide.svg` carries
-a DOCTYPE with an external DTD), and pinning the sanitized bytes keeps
-the loader's re-sanitization stable: what was downloaded is exactly what
-the loader later verifies.
+content**, not of the raw download, so re-sanitizing a fetched file never
+changes it: what was downloaded is exactly what the loader later
+verifies.
 
 The mirror flow re-checks every file: a download whose sanitized content
 does not hash to its pin is **skipped, not saved**. The loader
@@ -129,7 +132,7 @@ pinned mirror commit:
    must be on `PATH` or at `AIMAUDIT_S2V`;
 3. the `.vsvg_c` paths inside `pak01_dir.vpk` are **discovered** through
    `--vpk_list --vpk_extensions vsvg_c`, never assumed - the file names
-   inside the VPK are not guaranteed to match the HUD repo's;
+   inside the VPK are not guaranteed to match the mirror's;
 4. each icon is decompiled with `--vpk_filepath <path> --vpk_decompile
    --output <dir>` (output files, not stdout - the CLI's stdout mixes
    resource types), sanitized, and written with `"source": "game"` in

@@ -2,7 +2,7 @@
 import { NADE_IC, NADE_R, NADE_TRAIL_S, nadeIconH } from './constants.js'
 
 // `live` reads the player state that changes while it runs: t
-export function createNades({ C, IC, P, ctx, d, drawIcon, sideCol, sideOf, toPx, visible, live }) {
+export function createNades({ IC, P, ctx, d, drawIcon, sideCol, sideOf, toPx, visible, live }) {
   const ND = d.nades || { fly: [], fx: [] }
   const nadeCol = (pi) => sideCol(sideOf(pi))
   const nadeIcon = (kind, pi) => {
@@ -17,16 +17,8 @@ export function createNades({ C, IC, P, ctx, d, drawIcon, sideCol, sideOf, toPx,
     ctx.arc(q[0], q[1], Math.max(1, r), 0, 2 * Math.PI)
   }
   function nadeMark(kind, pi, q, h, col) {
-    // the icon, or a dot when the icon set is missing
-    if (drawIcon(nadeIcon(kind, pi), q[0], q[1], col, h)) return
-    const a = ctx.globalAlpha
-    disc(q, 3.5)
-    ctx.fillStyle = col
-    ctx.fill()
-    ctx.strokeStyle = C.bg
-    ctx.lineWidth = 1.5
-    ctx.globalAlpha = a
-    ctx.stroke()
+    // the icon only: nothing at all when the icon set is missing
+    drawIcon(nadeIcon(kind, pi), q[0], q[1], col, h)
   }
   function drawNadeFx() {
     for (const f of ND.fx) {

@@ -7,20 +7,12 @@ export const fmtT = (sec) => {
   sec = Math.floor(sec + 1e-6)
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
 }
-// glyphs of how a round ended / what the bomb did - the FALLBACK when the
-// icon of a badge is missing; every use also carries a title / text label
-export const WHY_GLYPH = {
-  bomb: '\u{1F4A5}',
-  defuse: '\u2702',
-  elim: '\u2620',
-  time: '\u23F1',
-  surrender: '\u2691',
-  hostage: '\u2691',
-  draw: '\u2691',
-}
-export const BOMB_GLYPH = { plant: '\u{1F4A3}', defuse: '\u2702', boom: '\u{1F4A5}' }
-// the icons of the same things (ui/icons.py): silhouettes in the CS2
-// kill-feed style, delivered in d.icons (the whole set)
+// the known round-end reasons / bomb event kinds (validity lookups; the
+// badges themselves are icons only - no glyph fallback)
+export const WHY_REASONS = new Set(['bomb', 'defuse', 'elim', 'time', 'surrender', 'hostage', 'draw'])
+export const BOMB_KINDS = new Set(['plant', 'defuse', 'boom'])
+// the icons of how a round ended / what the bomb did (ui/icons.py):
+// silhouettes in the CS2 kill-feed style, delivered in d.icons (the whole set)
 export const WHY_ICON = { bomb: 'bomb_explode', defuse: 'defuse', elim: 'skull', time: 'hourglass' }
 export const BOMB_ICON = { plant: 'bomb', defuse: 'defuse', boom: 'bomb_explode' }
 export const GRENADES = ['hegrenade', 'flashbang', 'smokegrenade', 'molotov', 'incgrenade', 'decoy']
@@ -74,14 +66,6 @@ const EYE_ON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
 const EYE_OFF =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>'
-// Lucide again (ISC): the kills / deaths marks of the card, static markup
-export const SVG_O =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-export const svgSpan = (markup, cls) => {
-  const i = el('span', cls)
-  i.innerHTML = markup
-  return i
-}
 export function setEye(b, on, title) {
   b.innerHTML = on ? EYE_ON : EYE_OFF // static markup, no data inside
   b.title = title

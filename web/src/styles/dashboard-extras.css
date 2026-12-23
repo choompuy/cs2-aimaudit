@@ -115,11 +115,6 @@
   -webkit-mask: var(--weapon-icon) center/contain no-repeat;
   mask: var(--weapon-icon) center/contain no-repeat;
 }
-.weapon-icon-fallback {
-  font-size: var(--font-size-xs);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
 @media (max-width: 65em) {
   .dashboard-profile-card .score-card {
     padding: var(--space-md);

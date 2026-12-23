@@ -33,12 +33,6 @@
   mask: var(--ico) center / contain no-repeat;
   flex: none;
 }
-/* the weapon / utility text fallback when an icon is missing */
-.rr-wtxt {
-  color: var(--text-secondary);
-  font-size: var(--rr-sm);
-  white-space: nowrap;
-}
 
 /* ---------- controls: groups of buttons, 36px targets --------------------- */
 .rr-ctl {

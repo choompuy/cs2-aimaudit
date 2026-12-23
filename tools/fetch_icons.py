@@ -4,8 +4,8 @@ Downloads the weapon / status icons (flat white silhouettes, CS2 kill-feed
 style) and their manifest.
 
 The icons are Valve's artwork (the same HUD art Counter-Strike itself
-shows), published in the open HUD project github.com/lexogrine/cs2-react-hud
-(code there is MIT; the art belongs to Valve and is NOT licensed by this
+shows), mirrored in the open icon collection github.com/Juknum/counter-strike-icons
+(the art belongs to Valve and is NOT licensed by this
 repository). They are kept on YOUR machine in the data folder next to
 start.bat, exactly like the radar images, and are never committed here.
 The app itself never touches the network: only this script does.
@@ -54,6 +54,7 @@ import store  # noqa: E402
 from tools import fetchutil  # noqa: E402
 from tools.icon_sources import (  # noqa: E402
     COMMIT,
+    ICON_PATH,
     IMAGE_FILE,
     IMAGE_SHA,
     REPO,
@@ -70,8 +71,21 @@ TIMEOUT_AUTO, TIMEOUT_FULL = 12.0, 60.0
 
 
 def present(dest: str) -> bool:
-    """The icons are installed: a manifest that covers every pinned key."""
-    return set(WEAPON_SHA) | set(IMAGE_SHA) <= set(_read_manifest(dest))
+    """The icons are installed: a manifest that covers every pinned key with
+    the CURRENT pins. A set downloaded from an older mirror commit (the
+    recorded sha256 no longer matches the pin) counts as missing, so the
+    launcher re-downloads it once. ``"source": "game"`` entries are exempt:
+    they were decompiled locally and never match a mirror pin."""
+    manifest = _read_manifest(dest)
+    for key, pin in {**WEAPON_SHA, **IMAGE_SHA}.items():
+        meta = manifest.get(key)
+        if not isinstance(meta, dict):
+            return False
+        if meta.get("source") == "game":
+            continue
+        if meta.get("sha256") != pin:
+            return False
+    return True
 
 
 def _read_manifest(dest: str) -> dict:
@@ -265,12 +279,12 @@ def download_mirror(dest: str, timeout: float) -> tuple[int, int]:
     os.makedirs(dest, exist_ok=True)
     manifest = _read_manifest(dest)
     wanted: dict[str, tuple[str, str]] = {}
-    wanted.update({k: (k, h) for k, h in WEAPON_SHA.items()})
-    wanted.update({k: (f, IMAGE_SHA[k]) for k, f in IMAGE_FILE.items()})
+    wanted.update({k: (ICON_PATH[k], h) for k, h in WEAPON_SHA.items()})
+    wanted.update({k: (ICON_PATH[k], IMAGE_SHA[k]) for k in IMAGE_SHA})
     saved = skipped = 0
     import hashlib
 
-    for key, (name, pin) in wanted.items():
+    for key, (path, pin) in wanted.items():
         target = os.path.join(dest, f"{key}.svg")
         if os.path.isfile(target):
             try:
@@ -280,19 +294,13 @@ def download_mirror(dest: str, timeout: float) -> tuple[int, int]:
             except OSError:
                 pass
         raw = _get(
-            URL.format(
-                repo=REPO,
-                commit=COMMIT,
-                # c4 exists in both folders: the badge set wins for its key
-                folder="images" if key in IMAGE_FILE else "weapons",
-                name=name,
-            ),
+            URL.format(repo=REPO, commit=COMMIT, path=path),
             timeout,
         )
         text = sanitize_svg(raw)
         if hashlib.sha256(text.encode("utf-8")).hexdigest() != pin:
             skipped += 1
-            print(f"  SHA-256 mismatch for {name}.svg - skipped")
+            print(f"  SHA-256 mismatch for {path} - skipped")
             continue
         size = svg_size(text) or (0, 0)
         _write(target, text.encode("utf-8"))
@@ -304,11 +312,13 @@ def download_mirror(dest: str, timeout: float) -> tuple[int, int]:
             "source": "mirror",
         }
         saved += 1
-    # drop entries whose file is gone, keep the rest (game-sourced too)
+    # drop entries whose file is gone or whose key is no longer pinned
+    # (a mirror-set migration leaves the old keys behind), keep the rest
     manifest = {
         k: v
         for k, v in manifest.items()
-        if os.path.isfile(os.path.join(dest, str(v.get("file") or "")))
+        if k in wanted
+        and os.path.isfile(os.path.join(dest, str(v.get("file") or "")))
     }
     _write(os.path.join(dest, "manifest.json"), json.dumps(manifest, indent=1).encode("utf-8"))
     return saved, skipped
@@ -324,7 +334,7 @@ def _gate(dest: str) -> bool:
         print("  Icons: the last download failed, not retrying yet.")
         print("  Retry any time with:  python tools\\fetch_icons.py")
         return False
-    print("  Downloading the weapon icons for the UI (about 200 KB, once)...")
+    print("  Downloading the weapon icons for the UI (about 1 MB, once)...")
     return True
 
 

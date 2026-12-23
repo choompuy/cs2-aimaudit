@@ -8,7 +8,6 @@ const RESULT_LABEL: Record<string, [string, string]> = { win: ['hero_win', 'Vict
 /** The match header: result, score, the map behind it and the three best ratings. */
 export function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) {
   const hero = bundle.tabs.overview.hero
-  const radar = bundle.tabs.map.radar_uri
   const { artOf } = useMapArtwork(bundle.match.map ? [bundle.match.map] : [])
   const artwork = artOf(bundle.match.map)
   const result = hero?.result ?? null
@@ -22,7 +21,7 @@ export function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) 
     .join(' · ')
   return (
     <header className={`match-hero ${result ?? 'none'}${artwork?.background ? ' match-hero--scene' : ''}`}>
-      {(artwork?.background || radar) && <div className="match-hero-bg" style={{ backgroundImage: `url(${artwork?.background || radar})` }} />}
+      {artwork?.background && <div className="match-hero-bg" style={{ backgroundImage: `url(${artwork.background})` }} />}
       <div className="match-hero-main">
         <div className="match-hero-title">
           {result && <span className="match-result">{t(...RESULT_LABEL[result])}</span>}

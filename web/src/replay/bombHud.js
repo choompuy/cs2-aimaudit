@@ -178,21 +178,13 @@ export function createBombHud({ C, P, T0, ctx, d, disc, drawIcon, iconEl, lab, p
         ctx.stroke()
       }
       ctx.globalAlpha = 0.85
-      if (!drawIcon('bomb_explode', q[0], q[1], C.bad, 18)) {
-        disc(q, 5)
-        ctx.fillStyle = C.bad
-        ctx.fill()
-      }
+      drawIcon('bomb_explode', q[0], q[1], C.bad, 18)
       ctx.globalAlpha = 1
       return
     }
     if (defT != null && live.t >= defT) {
       ctx.globalAlpha = 0.85
-      if (!drawIcon('bomb', q[0], q[1], C.ct, 16)) {
-        disc(q, 5)
-        ctx.fillStyle = C.ct
-        ctx.fill()
-      }
+      drawIcon('bomb', q[0], q[1], C.ct, 16)
       ctx.globalAlpha = 1
       return
     }
@@ -210,11 +202,7 @@ export function createBombHud({ C, P, T0, ctx, d, disc, drawIcon, iconEl, lab, p
     ctx.globalAlpha = 0.22
     ctx.fill()
     ctx.globalAlpha = 1
-    if (!drawIcon('bomb', q[0], q[1], C.bad, 16)) {
-      disc(q, 5)
-      ctx.fillStyle = C.bad
-      ctx.fill()
-    }
+    drawIcon('bomb', q[0], q[1], C.bad, 16)
   }
 
   return { drawBomb, hud, updateHud }

@@ -158,20 +158,10 @@ export function createMarkers({
       if (s.al) it.w = weaponAt(it.p, live.t)
       marks.push({ x: px, y: py, r: s.al ? R + 5 : 9, pi: it.pi, al: s.al })
       if (!s.al) {
-        // the skull of the icon set in a washed-out team colour; the cross
-        // stays as the no-icon fallback. The name shows on hover only
+        // the skull of the icon set in a washed-out team colour; nothing
+        // without it. The name shows on hover only
         ctx.globalAlpha = it.pi === live.hov ? 1 : 0.6
-        if (!drawIcon('skull', px, py, col, 15)) {
-          ctx.strokeStyle = col
-          ctx.lineWidth = 2
-          const r = R * 0.65
-          ctx.beginPath()
-          ctx.moveTo(px - r, py - r)
-          ctx.lineTo(px + r, py + r)
-          ctx.moveTo(px + r, py - r)
-          ctx.lineTo(px - r, py + r)
-          ctx.stroke()
-        }
+        drawIcon('skull', px, py, col, 15)
         ctx.globalAlpha = 1
         continue
       }
@@ -205,11 +195,6 @@ export function createMarkers({
       if (wm) {
         drawIcon(it.w, px, wy, it.w === 'c4' ? BOMB_WHITE : INK, ICO_H)
         bx = px + (ICO_H * (wm[1] && wm[2] ? wm[1] / wm[2] : 1)) / 2 + 11
-      } else if (it.w) {
-        ctx.font = '11px ' + FF
-        ctx.fillStyle = C.text2
-        halo(it.w, px, wy + 4)
-        bx = px + R + 14
       }
       if (inv.indexOf('c4') >= 0 && it.w !== 'c4') drawIcon('c4', bx, wy, BOMB_WHITE, 15)
       // right of the marker: defusing, the seconds of blindness left

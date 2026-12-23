@@ -507,14 +507,14 @@ if (Object.keys(payload.icons || {}).length) {
     ok("the round clock starts at the end of the freeze");
   }
 
-  // the no-icon fallback: same payload without icons -> plain text everywhere
+  // without the icon set the slots stay empty - no text fallback either
   cleanup();
   cleanup = mount({ ...payload, icons: {}, wlab: {} });
   await new Promise((r) => setTimeout(r, 120));
   seekFrac(0.95);
   assert.strictEqual($$(".rr-ico").length, 0);
-  assert.ok($$(".rr-pw").some((n) => n.textContent.trim() === "ak47"));
-  ok("without the icon set everything falls back to text (no .rr-ico at all)");
+  assert.ok($$(".rr-pw").every((n) => !n.textContent.trim()));
+  ok("without the icon set the slots stay empty (no .rr-ico, no text)");
 }
 
 cleanup();

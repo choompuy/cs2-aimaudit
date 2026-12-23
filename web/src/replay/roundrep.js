@@ -9,10 +9,7 @@
 import { btn, el, mixHex, rgba } from './helpers.js'
 import {
   fmtT,
-  WHY_GLYPH,
-  BOMB_GLYPH,
-  WHY_ICON,
-  BOMB_ICON,
+  WHY_REASONS,
   SPEEDS,
   sideCls,
   spdTxt,
@@ -79,7 +76,7 @@ export default function (component) {
   // mark, else read it off the bomb story (explosion / defuse) or the wipe -
   // never a bare flag where the fight or the bomb already says what happened
   const endWhy = (why) => {
-    if (WHY_GLYPH[why]) return why
+    if (WHY_REASONS.has(why)) return why
     const bs = d.bomb || []
     for (let i = bs.length - 1; i >= 0; i--) {
       if (bs[i][1] === 'boom') return 'bomb'
@@ -475,10 +472,9 @@ export default function (component) {
       const meta = el('span', 'rr-cmeta')
       const wIco = iconEl(z.w, wl(z.w), iconH(z.w, 20, 16))
       if (wIco) meta.appendChild(wIco)
-      else if (z.w) meta.appendChild(el('span', null, z.w))
       if (z.hs) {
         const hsIco = iconEl('headshot', lab.hs || 'HS', 16)
-        meta.appendChild(hsIco || el('span', null, lab.hs || 'HS'))
+        if (hsIco) meta.appendChild(hsIco)
       }
       for (const [flag, key, text] of [
         [z.wb, 'wallbang', lab.wallbang || 'wallbang'],
@@ -489,7 +485,6 @@ export default function (component) {
         if (!flag) continue
         const f = iconEl(key, text, 15)
         if (f) meta.appendChild(f)
-        else meta.appendChild(el('span', null, text))
       }
       top.append(kn, meta, vn)
       const sub = el('div', 'rr-csub')
@@ -818,11 +813,12 @@ export default function (component) {
   const nadeLeg = (k) => {
     const s = el('span')
     const ic = iconEl(NADE_IC[k], lab['n_' + k] || k, 14, C.text2)
-    s.append(ic || document.createTextNode('●'), document.createTextNode(' ' + (lab['n_' + k] || k)))
+    s.append(...(ic ? [ic] : []), document.createTextNode((ic ? ' ' : '') + (lab['n_' + k] || k)))
     return s
   }
   const deadLeg = el('span')
-  deadLeg.append(iconEl('skull', lab.dead || 'dead', 14) || document.createTextNode('\u2715 '), document.createTextNode(' ' + (lab.dead || 'dead')))
+  const dIco = iconEl('skull', lab.dead || 'dead', 14)
+  deadLeg.append(...(dIco ? [dIco] : []), document.createTextNode((dIco ? ' ' : '') + (lab.dead || 'dead')))
   leg.append(
     mark('rr-dot', C.ct, 'CT'),
     mark('rr-dot', C.t, 'T'),

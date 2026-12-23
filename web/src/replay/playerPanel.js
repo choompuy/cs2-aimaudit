@@ -1,5 +1,5 @@
 // The team lists beside the map: one live row per player.
-import { GRENADES, SVG_O, armorKey, countKeys, money, runAt, setEye, sideCls, svgSpan, valAt, weaponAt } from './constants.js'
+import { GRENADES, armorKey, countKeys, money, runAt, setEye, sideCls, valAt, weaponAt } from './constants.js'
 import { el } from './helpers.js'
 
 // `live` reads the player state that changes while it runs: t
@@ -23,21 +23,16 @@ export function createPlayerPanel({
   wl,
   live,
 }) {
-  const ICO_KILLS = SVG_O + '<circle cx="12" cy="12" r="9"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></svg>'
-  const ICO_SKULL =
-    SVG_O +
-    '<path d="m12.5 17-.5-1-.5 1h1z"/><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg>'
   const lrows = []
   const sideHeads = {} // side -> the count span of its group header
   let masterEye = null
-  // one count of the K/D line: [mark] number; iconKey swaps the drawn mark
-  // for the icon set's silhouette (the deaths skull is the game's own)
-  function kdCell(markup, cls, title, iconKey) {
+  // one count of the K/D line: [icon] number; no icon -> just the number
+  function kdCell(cls, title, iconKey) {
     const w = el('span', 'rr-pk ' + cls)
     w.title = title
     const n = el('b', null, '0')
     const ic = iconKey ? iconEl(iconKey, title, 13) : null
-    w.append(ic || svgSpan(markup, 'rr-pki'), n)
+    w.append(...(ic ? [ic] : []), n)
     return { w: w, n: n }
   }
   function buildLeftHeader() {
@@ -123,8 +118,8 @@ export function createPlayerPanel({
     // armor sits right before the HP number
     L1.r.append(wc, ac, hc)
     const kdLine = el('span', 'rr-pkd')
-    const kk = kdCell(ICO_KILLS, 'rr-pkk', lab.pt_kills || 'Kills')
-    const dk = kdCell(ICO_SKULL, 'rr-pdk', lab.pt_deaths || 'Deaths', 'skull')
+    const kk = kdCell('rr-pkk', lab.pt_kills || 'Kills', 'domination')
+    const dk = kdCell('rr-pdk', lab.pt_deaths || 'Deaths', 'skull')
     kdLine.append(kk.w, dk.w)
     const util = el('span', 'rr-putil')
     const bc = el('span', 'rr-pbm', '')
@@ -243,7 +238,7 @@ export function createPlayerPanel({
     }
   }
 
-  // weapon in hands: icon with the localized tooltip, plain text without icons
+  // weapon in hands: icon with the localized tooltip; nothing without it
   function updateWeapon(lr, p, alive) {
     const w = alive ? weaponAt(p, live.t) : ''
     if (lr.wk !== w) {
@@ -252,7 +247,6 @@ export function createPlayerPanel({
       if (w) {
         const wIco = iconEl(w, wl(w), iconH(w, 22, 18))
         if (wIco) lr.wc.appendChild(wIco)
-        else lr.wc.appendChild(el('span', 'rr-wtxt', wl(w) || w))
       }
       lr.wc.title = w ? wl(w) : ''
     }
@@ -286,8 +280,9 @@ export function createPlayerPanel({
         lr.hk = 'dead'
         lr.hv = null
         lr.bw = 0
-        // the skull of the icon set; the drawn one when the set is not installed
-        lr.hc.replaceChildren(iconEl('skull', lab.dead || 'dead', 17) || svgSpan(ICO_SKULL, 'rr-pdead'))
+        // the skull of the icon set; nothing at all without it
+        const dIco = iconEl('skull', lab.dead || 'dead', 17)
+        lr.hc.replaceChildren(...(dIco ? [dIco] : []))
         lr.hc.title = lab.dead || 'dead'
         lr.hc.className = 'rr-php dead'
         lr.barf.style.width = '0%'
@@ -341,7 +336,6 @@ export function createPlayerPanel({
         for (let n = 0; n < (cnt[g] || 0); n++) {
           const gIco = iconEl(g, wl(g), 16)
           if (gIco) lr.util.appendChild(gIco)
-          else lr.util.append(el('span', 'rr-wtxt', wl(g) || g))
         }
       }
     }

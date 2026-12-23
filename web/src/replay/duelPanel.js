@@ -52,11 +52,10 @@ export function createDuelPanel({ C, FF, P, T0, THR, d, duelAt, duelWrap, iconEl
     }
     if (z.dist != null) head.appendChild(el('span', 'rr-dpf', (lab.tel_dist || 'distance') + ' ' + z.dist + ' u'))
     // the duel's weapon: the silhouette between the duelists' names, its
-    // localized name as the tooltip (text only when icons are missing)
+    // localized name as the tooltip
     const wh = el('span', 'rr-dpw')
     const wIco = iconEl(z.w, wl(z.w), iconH(z.w, 23, 18))
     if (wIco) wh.appendChild(wIco)
-    else if (z.w) wh.appendChild(document.createTextNode(wl(z.w) || z.w))
     wh.title = wl(z.w) || z.w || ''
     if (z.w) head.appendChild(wh)
     duelWrap.appendChild(head)

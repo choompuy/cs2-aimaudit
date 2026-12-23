@@ -56,24 +56,6 @@ interface DataTableProps {
 
 const NO_SORT: SortState = { key: null, dir: 1 }
 
-// the 2D replay's kill / death marks (Lucide, ISC): a crosshair, a skull
-const MARKS: Record<string, ReactNode> = {
-  kill: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M22 12h-4M6 12H2M12 6V2M12 22v-4" />
-    </>
-  ),
-  death: (
-    <>
-      <path d="m12.5 17-.5-1-.5 1h1z" />
-      <path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" />
-      <circle cx="15" cy="12" r="1" />
-      <circle cx="9" cy="12" r="1" />
-    </>
-  ),
-}
-
 /** a text cut by the CSS max-width gets its whole text as the tooltip */
 const revealCut = (text: string) => (event: MouseEvent<HTMLElement>) => {
   const node = event.currentTarget
@@ -131,26 +113,8 @@ function CellContent({ c, cell, icons }: { c: TableColumn; cell: Cell; icons: Da
   }
   if (c.t === 'badge' && cell[1] !== '') {
     const raw = String(cell[0])
-    const skull = raw === 'death' ? icon('skull') : undefined
-    const mark = !c.mk ? null : skull ? (
-      <span className="mk ic" style={iconStyle(skull, 1)} />
-    ) : (
-      MARKS[raw] && (
-        <span className="mk">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            {MARKS[raw]}
-          </svg>
-        </span>
-      )
-    )
+    const ico = c.mk && (raw === 'death' || raw === 'kill') ? icon('skull') : undefined
+    const mark = ico ? <span className="mk ic" style={iconStyle(ico, 1)} /> : null
     return (
       <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ''}`}>
         {mark}

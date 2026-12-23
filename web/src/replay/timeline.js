@@ -1,6 +1,6 @@
 // The timeline under the map, its bomb and round marks and the rounds row.
 import { el } from './helpers.js'
-import { BOMB_GLYPH, BOMB_ICON, WHY_GLYPH, WHY_ICON, fmtT, sideCls } from './constants.js'
+import { BOMB_KINDS, BOMB_ICON, WHY_REASONS, WHY_ICON, fmtT, sideCls } from './constants.js'
 
 // `live` reads the player state that changes while it runs: W, playing, scrubbing, t
 export function createTimeline({
@@ -33,7 +33,7 @@ export function createTimeline({
   const bm = el('div', 'rr-bm'),
     bmAt = [],
     clock = []
-  const addBm = (tick, glyph, title, iconKey) => {
+  const addBm = (tick, title, iconKey, color) => {
     if (tick == null || tick < d.t0 || tick > d.t1) return
     // the end of the round on its defuse / explosion: one icon, both titles
     const same = [...bm.children].find((e) => e.dataset.k === iconKey && Math.abs(+e.dataset.at - pct(tick)) < 0.01)
@@ -41,13 +41,12 @@ export function createTimeline({
       same.title += ' · ' + title
       return
     }
+    const ic = iconKey ? iconEl(iconKey, title, 14, color) : null
+    if (!ic) return // no icon -> no mark at all
     const m = el('span', 'rr-bmk')
     m.dataset.k = iconKey || ''
     m.dataset.at = pct(tick)
-    const ic = iconKey ? iconEl(iconKey, title, 14) : null
-    if (ic) m.appendChild(ic)
-    else if (glyph) m.textContent = glyph
-    else return
+    m.appendChild(ic)
     m.style.left = pct(tick) * 100 + '%'
     bmAt.push(pct(tick))
     m.title = title
@@ -58,15 +57,14 @@ export function createTimeline({
     bm.appendChild(m)
   }
   for (const b of d.bomb || []) {
-    if (!BOMB_GLYPH[b[1]]) continue
+    if (!BOMB_KINDS.has(b[1])) continue
     const who = b[1] !== 'boom' && b[2] >= 0 && P[b[2]] ? ' \u00B7 ' + P[b[2]].name : ''
-    addBm(b[0], BOMB_GLYPH[b[1]], (lab['b_' + b[1]] || b[1]) + ' ' + fmtT((b[0] - T0) / d.tr) + who, BOMB_ICON[b[1]])
+    addBm(b[0], (lab['b_' + b[1]] || b[1]) + ' ' + fmtT((b[0] - T0) / d.tr) + who, BOMB_ICON[b[1]], b[1] === 'defuse' ? undefined : (d.col || {}).bad)
   }
   if (d.out && d.out.end != null && d.out.win) {
     const ewhy = endWhy(d.out.why)
     addBm(
       d.out.end,
-      WHY_GLYPH[d.out.why] || WHY_GLYPH[ewhy] || '\u2691',
       (d.out.win === 'CT' ? lab.won_ct || 'CT' : lab.won_t || 'T') + ' \u00B7 ' + (lab['why_' + ewhy] || ewhy),
       WHY_ICON[ewhy],
     )
@@ -187,15 +185,15 @@ export function createTimeline({
     for (const [n, w, why0] of d.rounds) {
       // the CURRENT round may carry no recorded reason: endWhy() reads it
       // off this round's bomb story instead of leaving a bare flag
-      const why = w ? (WHY_ICON[why0] || WHY_GLYPH[why0] ? why0 : n === d.round ? endWhy(why0) : 'elim') : why0
+      const why = w ? (WHY_REASONS.has(why0) ? why0 : n === d.round ? endWhy(why0) : 'elim') : why0
       const b = el('button', 'rr-rd' + (w === 'CT' ? ' wct' : w === 'T' ? ' wt' : '') + (n === d.round ? ' cur' : ''))
       b.type = 'button'
       b.appendChild(document.createTextNode(String(n)))
-      // the end-reason slot under the number: the icon, the glyph fallback,
-      // or an empty holder so undecided rounds keep the same chip height
+      // the end-reason slot under the number: the icon, or an empty holder
+      // so undecided rounds keep the same chip height
       const slot = el('span', 'rr-rgslot')
-      if (why && WHY_GLYPH[why]) {
-        slot.appendChild(WHY_ICON[why] && IC[WHY_ICON[why]] ? iconEl(WHY_ICON[why], lab['why_' + why] || why, 14) : el('i', 'rr-rg', WHY_GLYPH[why]))
+      if (why && WHY_ICON[why] && IC[WHY_ICON[why]]) {
+        slot.appendChild(iconEl(WHY_ICON[why], lab['why_' + why] || why, 14))
       }
       b.appendChild(slot)
       let tip = (lab.round || 'R') + ' ' + n
