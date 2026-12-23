@@ -1,4 +1,5 @@
 import type { SparkPoint } from './Sparkline'
+import type { ReactNode } from 'react'
 
 export function MatchSummary({
   point,
@@ -11,7 +12,7 @@ export function MatchSummary({
 }: {
   point: SparkPoint
   metricLabel: string
-  valueLabel: string
+  valueLabel: ReactNode
   resultLabel: (result: string) => string
   locale: string
   variant: 'float' | 'chart' | 'timeline'

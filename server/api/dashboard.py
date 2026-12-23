@@ -14,11 +14,100 @@ router = APIRouter(prefix="/api/dashboard")
 DashboardTab = Literal["overview", "aim", "duels", "movement", "utility", "impact", "maps", "progress"]
 
 
+@router.get("/ranks")
+def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
+    """Rank history for the selected player and the same matches as the dashboard."""
+    import store
+    import core.matchstats as matchstats
+    from datetime import datetime, UTC
+    from server.services import library_ranks
+    from server.viewmodels.tables import _rank_images
+
+    bundle = build_dashboard_bundle(spec)
+    player = bundle.get("player")
+    matches = bundle.get("matches") or []
+    ids = {row.get("demo_id") for row in matches}
+    library = store.list_demos()
+    entries = {entry["id"]: entry for entry in library if entry["id"] in ids}
+    pending = library_ranks.schedule(request.app.state.jobs, list(entries.values())) if player else False
+    rows = []
+    last = {}
+
+    def timestamp(value):
+        try:
+            parsed = datetime.fromisoformat(value)
+            return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+        except (TypeError, ValueError):
+            return None
+
+    # Seed the last known rank from matches before the selected period.
+    start = timestamp(matches[0].get("played_at")) if matches else None
+    history = []
+    if player and start:
+        for entry in library:
+            if entry["id"] in ids:
+                continue
+            rank = (library_ranks.read_ranks(entry) or {}).get(str(player))
+            if not rank or rank.get("type") not in (11, 12) or not rank.get("new"):
+                continue
+            stats = matchstats.read_cached(store.demo_path(entry)) or {}
+            when = timestamp(stats.get("played_at"))
+            if not when or when >= start:
+                continue
+            meta = entry.get("match") or {}
+            from core.matchlist import kind_of
+            if kind_of(meta.get("provider"), meta.get("mode")) == "faceit":
+                continue
+            kind = "premier" if rank["type"] == 11 else "competitive"
+            group = (kind, stats.get("map") if kind == "competitive" else None)
+            history.append((when, group, rank["new"]))
+        for _, group, value in sorted(history, key=lambda row: row[0]):
+            last[group] = value
+    for match in matches:
+        entry = entries.get(match.get("demo_id"))
+        if not entry or not player:
+            continue
+        cached = library_ranks.read_ranks(entry)
+        if cached is None or match.get("kind") == "faceit":
+            continue
+        rank = cached.get(str(player))
+        if rank and (rank.get("type") not in (11, 12) or not rank.get("new")):
+            rank = None
+        observed_types = {r.get("type") for r in cached.values() if r.get("type") in (11, 12)}
+        kind = ("premier" if rank["type"] == 11 else "competitive") if rank else (
+            "premier" if observed_types == {11} else "competitive" if observed_types == {12} else match.get("kind")
+        )
+        if kind not in ("premier", "competitive"):
+            continue
+        group = (kind, match.get("map") if kind == "competitive" else None)
+        previous = last.get(group)
+        value = rank["new"] if rank else previous
+        if not value:
+            continue
+        last[group] = value
+        rows.append({
+            "demo_id": match["demo_id"], "map": match.get("map"), "date": match.get("played_at"),
+            "kind": kind, "type": 11 if kind == "premier" else 12, "value": value,
+            "inferred": rank is None, "result": match.get("result") or "",
+            "score": match.get("score"),
+        })
+    images = _rank_images({str(i): {"type": 12, "new": i} for i in range(1, 19)})
+    return {"rows": rows, "pending": pending, "rank_images": images}
+
+
 @router.get("/maps/images")
 def dashboard_map_images(maps: str = Query(default="", max_length=6000), gallery: bool = False, icons_only: bool = False):
     from server.services.map_images import map_images
 
     return map_images(maps.split(","), gallery=gallery, icons_only=icons_only)
+
+
+def _weapon_icons(rows) -> dict[str, str]:
+    """Data URIs of the weapon icons of the by-weapon rows, when icons are installed."""
+    from ui import icons
+
+    names = [str(row.get("weapon")) for row in rows or [] if isinstance(row, dict)]
+    return {name: icons.icon(key)["uri"] for name in names if (key := icons.weapon_key(name))}
 
 
 @router.get("/bundle")
@@ -31,6 +120,7 @@ def dashboard_bundle(
     """`trends`: the metric ids whose per-match series the page draws (absent = all,
     empty = none); `matches`: the per-match table. The page asks for what it shows."""
     bundle = localize_dashboard_bundle(build_dashboard_bundle(spec), lang)
+    bundle = {**bundle, "weapon_icons": _weapon_icons(bundle.get("by_weapon"))}
     if trends is None and matches:
         return bundle
     bundle = dict(bundle)

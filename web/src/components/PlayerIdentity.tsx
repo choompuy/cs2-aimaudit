@@ -75,6 +75,7 @@ export function RankDisplay({ rank, rankImages }: { rank?: MatchRank | null; ran
         </span>
       )}
       {icon && <img className="competitive-rank" src={icon} alt={rankTitle} title={rankTitle} />}
+      {rank.type === 12 && !icon && <span className="rank-name">{rankTitle}</span>}
 
       {delta !== 0 && (
         <span className={`rank-change ${delta > 0 ? 'rank-up' : 'rank-down'}`}>{rank.type === 11 ? signedDelta : delta > 0 ? '+' : '−'}</span>

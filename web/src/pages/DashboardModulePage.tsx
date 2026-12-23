@@ -27,7 +27,6 @@ interface ModuleBundle {
   matches: DataRow[]
   more: Record<string, unknown>
   players?: Record<string, string>
-  unsupported_filters?: string[]
   filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
   benchmarks?: { metrics?: Record<string, { best: 'high' | 'low'; bands: [number, number, number] }> }
 }
@@ -67,14 +66,6 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
       {query.isLoading && <div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {bundle && <PendingStats pending={bundle.counts?.pending ?? 0} filterKey={filterKey} />}
-      {bundle?.unsupported_filters?.includes('exclude_multi_target') && (
-        <div className="filter-note">
-          {t(
-            'filter_multi_target_unsupported',
-            'Multi-target duel exclusion is not supported by the current cached duel schema; it has not been applied.',
-          )}
-        </div>
-      )}
       {bundle && !bundle.player && (
         <div className="state-panel">
           {t('dash_no_player', 'No player selected. Analyze a demo or configure a Steam account to populate the dashboard.')}

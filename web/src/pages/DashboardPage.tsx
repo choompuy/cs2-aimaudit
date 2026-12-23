@@ -1,37 +1,15 @@
-import { useDashboardBundle } from '../lib/dashboard'
 import { Link, useSearchParams } from 'react-router-dom'
-import { type DashboardBundle } from '../lib/api'
-import { dashboardFilterKey } from '../lib/params'
-import { useTranslations, type Translate } from '../lib/i18n'
-import { PageHeader } from '../components/PageHeader'
 import { DashboardControls } from '../components/DashboardControls'
+import { PageHeader } from '../components/PageHeader'
 import { PendingStats } from '../components/PendingStats'
-import { Sparkline } from '../components/Sparkline'
-import { StatTile } from '../components/StatTile'
-import { ProgressBar } from '../components/ProgressBar'
-import { prettyMap } from '../lib/cells'
-import type { GradeThresholds } from '../lib/grading'
-
-type MetricId = 'rating' | 'kd' | 'adr' | 'kast' | 'win_rate'
-interface TrendRow {
-  value: number | null
-  demo_id: string
-  map: string
-  date: string
-  result: string
-  score: [number, number] | null
-}
-interface DashboardData extends DashboardBundle {
-  data?: Record<string, unknown> & { scores?: { aim?: number | null; utility?: number | null; impact?: number | null } }
-}
-
-const metrics: Array<{ id: MetricId; key: string; fallback: string; digits: number; suffix?: string }> = [
-  { id: 'rating', key: 'dash_rating', fallback: 'Rating', digits: 2 },
-  { id: 'kd', key: 'm_kd', fallback: 'K/D', digits: 2 },
-  { id: 'adr', key: 'col_adr', fallback: 'ADR', digits: 0 },
-  { id: 'kast', key: 'dash_kast', fallback: 'KAST', digits: 0, suffix: '%' },
-  { id: 'win_rate', key: 'dash_win_rate', fallback: 'Win rate', digits: 0, suffix: '%' },
-]
+import { useDashboardBundle } from '../lib/dashboard'
+import { useTranslations, type Translate } from '../lib/i18n'
+import { dashboardFilterKey } from '../lib/params'
+import { MapList, Rings, WeaponList } from './dashboard/Breakdowns'
+import { type DashboardData, type Summary } from './dashboard/model'
+import { ProfileRadar } from './dashboard/ProfileRadar'
+import { StatGrid } from './dashboard/StatGrid'
+import { TrendPanel } from './dashboard/TrendPanel'
 
 export function DashboardPage() {
   const [params] = useSearchParams()
@@ -62,8 +40,19 @@ export function DashboardPage() {
               {t('dash_no_player', 'No player selected. Analyze a demo or configure a Steam account to populate the dashboard.')}
             </div>
           )}
-          <MetricGrid data={query.data} summary={summary} t={t} language={language} />
-          <ProfileCard data={query.data} summary={summary} params={params} t={t} />
+          <div className="dash-hero">
+            <ProfileRadar current={query.data.data?.radar?.cur} previous={query.data.data?.radar?.prev} t={t} />
+            <TrendPanel filterKey={filterKey} t={t} />
+          </div>
+          <StatGrid data={query.data} summary={summary} t={t} language={language} />
+          <div className="dash-columns">
+            <Rings summary={summary} t={t} />
+            <MapList data={query.data} search={params.size ? `?${params}` : ''} t={t} />
+            <WeaponList data={query.data} t={t} />
+          </div>
+          <p className="dash-takeaway">
+            <b>{t('dash_reading_title', 'Period takeaway')}:</b> {dashboardReading(summary, t)}
+          </p>
           <InsightSection data={query.data} params={params} t={t} />
         </>
       )}
@@ -72,56 +61,6 @@ export function DashboardPage() {
 }
 
 type SectionProps = { data: DashboardData; t: Translate }
-
-function MetricGrid({ data, summary, t, language }: SectionProps & { summary: NonNullable<DashboardData['summary']>; language: string }) {
-  return (
-    <section className="metric-grid dashboard-metrics" aria-label="Performance summary">
-      {metrics.map((metric, index) => (
-        <MetricTile
-          key={metric.id}
-          id={metric.id}
-          label={t(metric.key, metric.fallback)}
-          value={summary.cur[metric.id]}
-          delta={summary.delta?.[metric.id]}
-          trend={data.trends?.[metric.id]}
-          form={data.more?.form}
-          t={t}
-          digits={metric.digits}
-          suffix={metric.suffix}
-          matchesLabel={t('matches', 'matches')}
-          openMatchLabel={t('dash_open_match', 'Open match')}
-          resultLabel={(result) => t(`result_${result}`, result)}
-          locale={language}
-          colorIndex={index + 1}
-          benchmarks={data.benchmarks?.metrics?.[metric.id]}
-        />
-      ))}
-    </section>
-  )
-}
-
-function ProfileCard({ data, summary, params, t }: SectionProps & { summary: NonNullable<DashboardData['summary']>; params: URLSearchParams }) {
-  return (
-    <article className="dashboard-profile-card">
-      <div className="dashboard-section-head">
-        <div>
-          <span className="eyebrow">{t('dash_profile_label', 'SKILL PROFILE')}</span>
-          <h2>{t('dash_scores', 'Performance profile')}</h2>
-          <p>{t('dash_profile_caption', 'A quick balance of mechanics, utility and round impact.')}</p>
-        </div>
-      </div>
-      <div className="score-grid">
-        <Score label={t('nav_shooting', 'Aim')} value={data.data?.scores?.aim} href={insightPath(['aim', null], params)!} />
-        <Score label={t('nav_utility', 'Utility')} value={data.data?.scores?.utility} href={insightPath(['utility', null], params)!} />
-        <Score label={t('nav_impact', 'Impact')} value={data.data?.scores?.impact} href={insightPath(['impact', null], params)!} />
-      </div>
-      <div className="reading-callout">
-        <strong>{t('dash_reading_title', 'Period takeaway')}</strong>
-        <p>{dashboardReading(summary, t)}</p>
-      </div>
-    </article>
-  )
-}
 
 function InsightSection({ data, params, t }: SectionProps & { params: URLSearchParams }) {
   return (
@@ -150,7 +89,7 @@ function InsightSection({ data, params, t }: SectionProps & { params: URLSearchP
             </small>
           </div>
           {insightPath(data.localized.focus.chart, params) && (
-            <Link className="focus-cta" to={insightPath(data.localized.focus.chart, params)!}>
+            <Link className="ui-button ui-button--secondary ui-button--sm focus-cta" to={insightPath(data.localized.focus.chart, params)!}>
               {t('dash_show_chart', 'Open analysis')} <b aria-hidden="true">↗</b>
             </Link>
           )}
@@ -191,120 +130,7 @@ function InsightSection({ data, params, t }: SectionProps & { params: URLSearchP
   )
 }
 
-function MetricTile({
-  id,
-  label,
-  value,
-  delta,
-  trend,
-  form,
-  t,
-  digits,
-  suffix = '',
-  matchesLabel,
-  openMatchLabel,
-  resultLabel,
-  locale,
-  benchmarks,
-}: {
-  id: MetricId
-  label: string
-  value: number | null | undefined
-  delta: number | null | undefined
-  trend?: TrendRow[]
-  form?: { w: number; l: number; t: number }
-  t: (key: string, fallback: string) => string
-  digits: number
-  suffix?: string
-  matchesLabel: string
-  openMatchLabel: string
-  resultLabel: (result: string) => string
-  locale: string
-  colorIndex: number
-  benchmarks?: { best: 'high' | 'low'; bands: [number, number, number] }
-}) {
-  const format = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : `${n.toFixed(digits)}${suffix}`)
-  const points = (trend ?? [])
-    .filter((point) => point.value != null && Number.isFinite(point.value))
-    .map((point) => ({ ...point, map: prettyMap(point.map) }))
-  const bands = benchmarks?.bands ?? defaultBands[id]
-  const lowerIsBetter = benchmarks?.best === 'low'
-  const [excellent, good, bad] = bands
-  const thresholds: GradeThresholds = { bad, good, ...(id === 'rating' ? { excellent } : {}), lowerIsBetter }
-  const labels = {
-    excellent: t('grade_excellent', 'Excellent'),
-    good: t('grade_good', 'Good'),
-    normal: t('grade_normal', 'Average'),
-    poor: t('grade_poor', 'Needs work'),
-  }
-  return (
-    <StatTile
-      label={label}
-      value={format(value)}
-      numericValue={value}
-      thresholds={thresholds}
-      lowerIsBetter={lowerIsBetter}
-      labels={labels}
-      delta={delta}
-      deltaFormatter={(n) => `${n > 0 ? '+' : ''}${format(n)}`}
-      deltaLabel={t('dash_vs_previous', 'vs previous period')}
-      sampleLabel={`${points.length} ${matchesLabel}`}
-      sparkline={
-        <Sparkline
-          points={points}
-          openChartLabel={t('metric_chart_expand', 'Expand graph')}
-          openMatchLabel={openMatchLabel}
-          metricLabel={label}
-          formatValue={format}
-          resultLabel={resultLabel}
-          locale={locale}
-          closeLabel={t('metric_chart_close', 'Close chart')}
-          helpText={t('metric_chart_help', 'Each point is one match. Select a match to inspect its details, then open it.')}
-          matchesLabel={t('metric_chart_history', 'Match history')}
-        />
-      }
-    >
-      {id === 'win_rate' && <WinRateBreakdown form={form} t={t} />}
-    </StatTile>
-  )
-}
-
-const defaultBands: Record<MetricId, [number, number, number]> = {
-  rating: [1.4, 1.1, 0.9],
-  kd: [1.4, 1.0, 0.7],
-  adr: [90, 75, 60],
-  kast: [78, 70, 62],
-  win_rate: [60, 50, 40],
-}
-
-function WinRateBreakdown({ form, t }: { form?: { w: number; l: number; t: number }; t: (key: string, fallback: string) => string }) {
-  const counts = [
-    { key: 'win', label: t('form_w', 'W'), value: form?.w ?? 0, tone: 'win' },
-    { key: 'tie', label: t('form_d', 'D'), value: form?.t ?? 0, tone: 'tie' },
-    { key: 'loss', label: t('form_l', 'L'), value: form?.l ?? 0, tone: 'loss' },
-  ]
-  const total = counts.reduce((sum, item) => sum + item.value, 0)
-  return (
-    <div className="winrate-breakdown" aria-label={counts.map((item) => `${item.label}: ${item.value}`).join(', ')}>
-      <div className="winrate-stack" aria-hidden="true">
-        {counts.map(
-          (item) => item.value > 0 && <i key={item.key} className={item.tone} style={{ width: `${(item.value / Math.max(1, total)) * 100}%` }} />,
-        )}
-      </div>
-      <div className="winrate-counts">
-        {counts.map((item) => (
-          <span key={item.key}>
-            <i className={item.tone} />
-            {item.label}
-            <b>{item.value}</b>
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function dashboardReading(summary: NonNullable<DashboardData['summary']>, t: (key: string, fallback: string) => string): string {
+function dashboardReading(summary: Summary, t: (key: string, fallback: string) => string): string {
   const deltas = summary.delta ?? {}
   const current = summary.cur ?? {}
   const candidates = [
@@ -346,18 +172,4 @@ function insightPath(chart?: [string | null, string | null], params?: URLSearchP
   if (!['aim', 'duels', 'utility', 'impact', 'maps', 'progress'].includes(tab)) return null
   const search = params?.toString()
   return `/${tab}${search ? `?${search}` : ''}`
-}
-
-function Score({ label, value, href }: { label: string; value: number | null | undefined; href: string }) {
-  const known = value != null && Number.isFinite(value)
-  const score = known ? Math.max(0, Math.min(100, value)) : 0
-  return (
-    <Link className="score-card" to={href}>
-      <span>{label}</span>
-      <strong>
-        {known ? Math.round(score) : '—'} <small>/100</small>
-      </strong>
-      <ProgressBar value={score} tone="secondary" />
-    </Link>
-  )
 }

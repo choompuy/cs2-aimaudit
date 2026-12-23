@@ -158,6 +158,7 @@ def _counts(view, frames) -> dict[str, int]:
         "duels": len(view.duels),
         "pending": len(frames.pending),
         "missing": len(frames.missing),
+        "aborted": len(frames.aborted),
     }
 
 
