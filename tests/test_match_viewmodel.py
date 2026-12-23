@@ -102,3 +102,17 @@ def test_map_projection_uses_calibrated_radar_and_lower_levels(monkeypatch):
     row = projected["points"].iloc[0]
     assert (row["my_px"], row["my_py"]) == (100.0, 50.0)
     assert (row["opp_px"], row["opp_py"]) == (200.0, 60.0)
+
+
+def test_match_bundle_is_cached_until_invalidated_or_the_file_changes(demo):
+    from fakes import S1
+    from server.viewmodels.match import invalidate_match_cache
+
+    def build(revision):
+        return build_match_bundle(demo, demo_id="fx-cache", revision=revision, player=S1)
+
+    first = build(("fx-cache", 1, 1))
+    assert build(("fx-cache", 1, 1)) is first
+    assert build(("fx-cache", 2, 2)) is not first
+    invalidate_match_cache()
+    assert build(("fx-cache", 1, 1)) is not first

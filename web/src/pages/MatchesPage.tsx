@@ -171,7 +171,11 @@ export function MatchesPage() {
   const helperReady = importStatus.data?.helper_installed ?? false
   const navigate = useNavigate()
   const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
-  const artwork = useMapArtwork((library.data?.matches ?? []).flatMap((match) => match.map ? [match.map] : []), false, true)
+  const artwork = useMapArtwork(
+    (library.data?.matches ?? []).flatMap((match) => (match.map ? [match.map] : [])),
+    false,
+    true,
+  )
 
   return (
     <>
@@ -203,7 +207,12 @@ export function MatchesPage() {
               if (column.k !== 'map') return undefined
               const map = byKey.get(row.k)?.map
               const icon = map ? artwork.data?.images[map.toLowerCase()]?.icon : undefined
-              return <span className="map-identity"><MapIcon src={icon} />{row.c[0][1]}</span>
+              return (
+                <span className="map-identity">
+                  <MapIcon src={icon} />
+                  {row.c[0][1]}
+                </span>
+              )
             }}
             onRowClick={(row) => {
               const id = byKey.get(row.k)?.demo_id

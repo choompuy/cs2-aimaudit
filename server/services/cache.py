@@ -85,7 +85,9 @@ class DemoLRU:
         demo, _from_cache = load_demo_cached(core.decompressed_demo(path, tag=tag))
         return demo
 
-    def submit(self, demo_id: str) -> Future:
+    @staticmethod
+    def _locate(demo_id: str) -> tuple[str, tuple]:
+        """The demo file of a library ID and the key that changes when the file does."""
         import os
         import store
 
@@ -97,7 +99,13 @@ class DemoLRU:
             stat = os.stat(path)
         except OSError as exc:
             raise FileNotFoundError("The library demo is missing") from exc
-        key = (str(demo_id), stat.st_size, stat.st_mtime_ns)
+        return path, (str(demo_id), stat.st_size, stat.st_mtime_ns)
+
+    def revision(self, demo_id: str) -> tuple:
+        return self._locate(demo_id)[1]
+
+    def submit(self, demo_id: str) -> Future:
+        path, key = self._locate(demo_id)
         with self._lock:
             if self._closed:
                 raise RuntimeError("DemoLRU is closed")

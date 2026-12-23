@@ -221,7 +221,15 @@ export function DataTable({
       <div className="aa-wrap" style={maxHeight ? { maxHeight } : undefined}>
         <table className={tableClass} style={fixed ? { minWidth: `calc(12rem + ${shown.length - 1} * 5rem)` } : undefined}>
           <TableHead shown={shown} current={current} setSort={setSort} trailing={trailing} />
-          <TableBody rows={rows} shown={shown} selected={selected} onRowClick={onRowClick} icons={payload.icons} trailing={trailing} renderCell={renderCell} />
+          <TableBody
+            rows={rows}
+            shown={shown}
+            selected={selected}
+            onRowClick={onRowClick}
+            icons={payload.icons}
+            trailing={trailing}
+            renderCell={renderCell}
+          />
         </table>
       </div>
     </div>

@@ -98,7 +98,9 @@ export function MapCard({
             <MapIcon src={artwork?.icon} />
             <div>
               <h3>{prettyMap(map)}</h3>
-              <span className="map-card-matches">{matches} {matchesLabel}</span>
+              <span className="map-card-matches">
+                {matches} {matchesLabel}
+              </span>
             </div>
           </div>
           <div className="map-card-win-rate">

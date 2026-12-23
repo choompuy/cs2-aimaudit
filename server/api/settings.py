@@ -68,6 +68,7 @@ def clear_icons():
     from ui import icons
 
     icons.reset_cache()
+    invalidate_match_cache()
     return {"freed_bytes": freed, "storage": store.storage_report()}
 
 
@@ -104,5 +105,4 @@ async def upload_demo(request: Request, filename: str = Query(min_length=1, max_
         file.close()
     invalidate_library()
     invalidate_dashboard_cache()
-    invalidate_match_cache()
     return {"id": entry["id"], "name": entry["name"], "size": entry["size"]}

@@ -33,7 +33,10 @@ export function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) 
             </span>
           )}
         </div>
-        <h1 className="map-identity"><MapIcon src={artwork?.icon} />{prettyMap(bundle.match.map)}</h1>
+        <h1 className="map-identity">
+          <MapIcon src={artwork?.icon} />
+          {prettyMap(bundle.match.map)}
+        </h1>
         <p>{meta}</p>
       </div>
     </header>

@@ -1,14 +1,11 @@
 """The data folder, the demo library, caches, radars, dialogs, match list, summaries."""
 
 import bz2
-import contextlib
 import io
 import json
 import os
 import sys
 import tempfile
-import time
-import zipfile
 from datetime import datetime as _datetime, UTC
 from pathlib import Path
 

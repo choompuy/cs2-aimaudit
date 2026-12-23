@@ -47,6 +47,15 @@ async def _load_demo(request: Request, demo_id: str):
         raise HTTPException(status_code=422, detail="Demo file could not be parsed") from exc
 
 
+def _revision(request: Request, demo_id: str) -> tuple:
+    """Which file the demo ID points at now. Read before loading: a file replaced in
+    between is then cached under the old revision and rebuilt on the next request."""
+    try:
+        return request.app.state.demo_cache.revision(demo_id)
+    except (KeyError, OSError):
+        return ()  # _load_demo answers with the matching HTTP error
+
+
 @router.get("/{demo_id}/bundle")
 async def match_bundle(
     demo_id: str,
@@ -55,8 +64,11 @@ async def match_bundle(
     player: str | None = None,
     lang: str = "en",
 ):
+    revision = _revision(request, demo_id)
     demo = await _load_demo(request, demo_id)
-    return build_match_bundle(demo, demo_id=demo_id, player=player, spec=spec, lang=lang)
+    return build_match_bundle(
+        demo, demo_id=demo_id, revision=revision, player=player, spec=spec, lang=lang,
+    )
 
 
 @router.get("/{demo_id}/replay/{round_no}")

@@ -53,7 +53,9 @@ export function MapsModule({
             </Select>
           </label>
         </div>
-        {images.data?.status === 'missing' && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
+        {images.data?.status === 'missing' && (
+          <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>
+        )}
         {best.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
         <div className="map-cards">
           {best.map((r) => (

@@ -35,7 +35,11 @@ export function RowsTable({
   settingsKey?: string
 }) {
   const { t } = useTranslations()
-  const artwork = useMapArtwork(rows.flatMap((row) => typeof row.map === 'string' ? [row.map] : []), false, true)
+  const artwork = useMapArtwork(
+    rows.flatMap((row) => (typeof row.map === 'string' ? [row.map] : [])),
+    false,
+    true,
+  )
   const payload = useMemo(() => {
     const fields =
       columns ??
@@ -73,14 +77,21 @@ export function RowsTable({
       rowKey: (row, i) => String(row.demo_id ?? row.map ?? row.weapon ?? row.band ?? row.type ?? row.cause ?? row.tick ?? i),
     })
   }, [rows, columns, ratingBands, t])
-  return <DataTable
-    payload={payload}
-    settingsKey={settingsKey}
-    renderCell={(column, row) => {
-      if (column.k !== 'map' || typeof rows[row.i]?.map !== 'string') return undefined
-      const name = String(rows[row.i].map).toLowerCase()
-      const index = payload.cols.findIndex((item) => item.k === 'map')
-      return <span className="map-identity"><MapIcon src={artwork.data?.images[name]?.icon} />{row.c[index][1]}</span>
-    }}
-  />
+  return (
+    <DataTable
+      payload={payload}
+      settingsKey={settingsKey}
+      renderCell={(column, row) => {
+        if (column.k !== 'map' || typeof rows[row.i]?.map !== 'string') return undefined
+        const name = String(rows[row.i].map).toLowerCase()
+        const index = payload.cols.findIndex((item) => item.k === 'map')
+        return (
+          <span className="map-identity">
+            <MapIcon src={artwork.data?.images[name]?.icon} />
+            {row.c[index][1]}
+          </span>
+        )
+      }}
+    />
+  )
 }

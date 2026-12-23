@@ -16,7 +16,9 @@ from server.viewmodels import tables
 from server.viewmodels.dashboard import _clean
 from ui import radar as radar_image
 
-_match_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=12, ttl=1.0)
+# A finished match does not change: entries leave only when the cache is full or the user
+# deletes or clears something (invalidate_match_cache).
+_match_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=32, ttl=float("inf"))
 
 
 def _frame(value) -> pd.DataFrame:
@@ -172,6 +174,7 @@ def build_match_bundle(
     demo: core.Demo,
     *,
     demo_id: str,
+    revision: tuple = (),
     player: str | None = None,
     spec: MatchFilterSpec | None = None,
     thresholds: dict | None = None,
@@ -190,6 +193,7 @@ def build_match_bundle(
 
     material = {
         "demo": demo_id,
+        "revision": list(revision),  # a linked file can be replaced under the same id
         "player": player,
         "filters": spec.model_dump(mode="json"),
         "thresholds": [thr, safe_dist, strict_dist, window_s],
@@ -270,6 +274,5 @@ def build_match_bundle(
     return bundle
 
 
-def invalidate_match_cache(demo_id: str | None = None) -> None:
-    # TTL is deliberately short; a full clear is safer than partial key inspection.
+def invalidate_match_cache() -> None:
     _match_cache.clear()
