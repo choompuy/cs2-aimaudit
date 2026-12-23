@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import traceback
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 import core
+import store
 from server.schemas import MatchFilterSpec
 from server.viewmodels.dashboard import _clean
 from server.viewmodels.match import build_match_bundle
@@ -44,6 +46,8 @@ async def _load_demo(request: Request, demo_id: str):
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail="Demo loader is unavailable") from exc
     except Exception as exc:  # noqa: BLE001 - an unparsable demo is a client-visible data problem
+        store.log_note("demo", f"{demo_id} parse failed: {type(exc).__name__}: {exc}; "
+                       f"{traceback.format_exc()!r}")
         raise HTTPException(status_code=422, detail="Demo file could not be parsed") from exc
 
 

@@ -13,6 +13,15 @@ export function normalizeColumnPreferences(value: unknown, columns: TableColumn[
     : defaults
   const visible = [...new Set(savedVisible)]
 
+  // Add the rank column to existing match scoreboard preferences once.
+  if (savedOrder.length && !savedOrder.includes('match_rank') && allowed.has('match_rank')) {
+    const index = order.indexOf('match_rank')
+    if (index >= 0) order.splice(index, 1)
+    const anchor = order.includes('player') ? 'player' : 'score_text'
+    order.splice(order.indexOf(anchor) + 1, 0, 'match_rank')
+    if (!visible.includes('match_rank')) visible.push('match_rank')
+  }
+
   return {
     visible: visible.length ? visible : defaults.length ? defaults : keys.slice(0, 1),
     order,

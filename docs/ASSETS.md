@@ -1,4 +1,16 @@
-# Assets: where the art comes from and why it is not in this repository
+# Assets: sources and local synchronization
+
+Run `python tools/sync_assets.py` to refresh map icons, screenshots, calibrated
+radars and rank artwork. `python tools/sync_assets.py --if-missing` skips complete
+local sets and is used by `start.bat`. The individual fetchers remain available
+for targeted updates and retain their existing environment opt-outs.
+
+Map resources are pinned in `tools/map_asset_source.py`; rank artwork is pinned
+to a commit and checked against SHA-256 hashes in `tools/fetch_ranks.py`.
+To update maps, change `COMMIT` and rerun the sync without `--if-missing`.
+Rank updates also require updating the hashes. Map images and their calibration
+are downloaded from the same commit. Downloads remain in `data/` and are not
+committed. Source artwork belongs to Valve. See the attribution below.
 
 CS2-AimAudit draws on several kinds of third-party art. None of the Valve
 artwork is committed here - it lives on the user's machine in the data
@@ -10,6 +22,7 @@ ships only the code: the fetchers, the loaders and the tests.
 | Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art and calibration published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
 | Map icons and loading screens | map cards, match headers and map columns | `tools/fetch_map_artwork.py` | Valve's game artwork published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
 | Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (flat white silhouettes, kill-feed style), published in the open [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project; or decompiled by the user from their own CS2 install |
+| Competitive rank icons | match scoreboard | `tools/fetch_ranks.py` | Valve's CS2 skill group artwork from [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) |
 | The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
 Counter-Strike, Counter-Strike 2 and all related artwork are trademarks
@@ -31,7 +44,9 @@ not cover Valve's artwork, and this repository does not rely on it.
   `.fetch_failed` marker (in the same folder) makes the next automatic
   attempt wait a day. The launcher never blocks on this.
 
-The app itself never touches the network. A missing, empty or broken
+The match scoreboard requests public Steam avatars when displayed. Steam IDs
+are sent to Steam to retrieve the images. Offline or unavailable profiles use
+initials instead. Artwork downloaders run separately. A missing, empty or broken
 asset folder is a normal state: the Map page falls back to a plain grid
 in game units, and every weapon / status slot falls back to the localized
 text name, exactly what the app showed before the icons existed.

@@ -41,6 +41,10 @@ kind = "text"
 sort_by = "player_raw"
 sticky = true
 
+[metric.match_rank]
+kind = "text"
+sort_by = "rank_sort"
+
 [metric.team]
 kind = "badge"
 tones = { T = "warning", CT = "info" }
@@ -309,7 +313,7 @@ min_w = 9
 # the detail metrics.
 [table.overview]
 columns = [
-  "player", "rating", "kills", "deaths", "assists", "kdr", "adr", "kast",
+  "player", "match_rank", "rating", "kills", "deaths", "assists", "kdr", "adr", "kast",
   "mk_multi", "clutch_wa", "shots", "hits", "accuracy", "hs_hits", "hs_kills",
   "moving", "risky", "first_shot", "first_acc", "open_rate", "aim_err",
   "duration", "best_weapon", "died_to",
@@ -318,12 +322,12 @@ columns = [
 # what fits a laptop screen (table.js: 12rem + 5rem a column) - assists, K/D,
 # multi-kills and clutches are under "All columns"
 basic = [
-  "player", "rating", "kills", "deaths", "adr", "kast",
+  "player", "match_rank", "rating", "kills", "deaths", "adr", "kast",
   "accuracy", "hs_hits", "risky", "first_shot",
 ]
 stripe = { field = "team_raw", map = { T = "warning", CT = "info" } }
 extra = [
-  "player_raw", "team_raw", "best_weapon_disp", "died_to_disp", "clutch_sort",
+  "player_raw", "team_raw", "best_weapon_disp", "died_to_disp", "clutch_sort", "rank_sort",
 ]
 selectable = true
 

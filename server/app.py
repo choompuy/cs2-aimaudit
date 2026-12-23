@@ -20,6 +20,7 @@ from server.api.settings import router as settings_router
 from server.api.imports import router as imports_router
 from server.api.jobs import router as jobs_router
 from server.api.system import router as system_router
+from server.api.profiles import router as profiles_router
 from server.security import LocalSecurityMiddleware, new_token
 from server.services.events import EventHub
 from server.services.cache import DemoLRU
@@ -62,6 +63,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app.state.stats_queue = StatsQueue()
     app.add_middleware(LocalSecurityMiddleware)
     app.include_router(system_router)
+    app.include_router(profiles_router)
     app.include_router(library_router)
     app.include_router(filters_router)
     app.include_router(dashboard_router)

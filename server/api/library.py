@@ -12,12 +12,16 @@ router = APIRouter(prefix="/api/library")
 
 @router.get("", response_model=LibraryResponse)
 def library(request: Request, response: Response):
+    from server.services.library_ranks import schedule
+    from server.viewmodels.tables import _rank_images
+
+    pending = schedule(request.app.state.jobs, store.list_demos())
     matches, signature = library_snapshot()
     etag = f'"{signature}"'
     response.headers["ETag"] = etag
     response.headers["X-Data-Version"] = signature
     response.headers["Cache-Control"] = "no-cache"
-    if request.headers.get("if-none-match") == etag:
+    if not pending and request.headers.get("if-none-match") == etag:
         return RawResponse(
             status_code=304,
             headers={"ETag": etag, "X-Data-Version": signature, "Cache-Control": "no-cache"},
@@ -27,6 +31,8 @@ def library(request: Request, response: Response):
         count=len(matches),
         signature=signature,
         benchmarks=store.read_benchmarks(),
+        rank_images=_rank_images({str(i): m.rank for i, m in enumerate(matches) if m.rank}),
+        ranks_pending=pending,
     )
 
 

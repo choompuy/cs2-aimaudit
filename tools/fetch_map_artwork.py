@@ -18,9 +18,9 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import store  # noqa: E402
 from tools import fetchutil  # noqa: E402
-from tools.map_asset_source import BASE, NAME, MANIFEST_URL  # noqa: E402
+from tools.map_asset_source import BASE, NAME, MANIFEST_URL, asset_path  # noqa: E402
 
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
 
 
 def _webp(data: bytes, icon: bool) -> bytes:
@@ -37,10 +37,9 @@ def _screen_names(name: str, entry: dict) -> list[str]:
     pattern = re.compile(re.escape(name) + r"(?:_([1-9]))?_png\.png$")
     found = set()
     for url in entry.get("thumb_paths", []):
-        if isinstance(url, str) and url.startswith(BASE + "/images/thumbs/"):
-            filename = url.removeprefix(BASE + "/images/thumbs/")
-            if pattern.fullmatch(filename):
-                found.add(filename)
+        filename = asset_path(url, "images/thumbs")
+        if filename and pattern.fullmatch(filename):
+            found.add(filename)
     return sorted(found, key=lambda filename: (filename != f"{name}_png.png", filename))[:4]
 
 
@@ -54,6 +53,12 @@ def download(dest: Path, timeout: float = 30, reuse: bool = False) -> int:
     if not isinstance(maps, dict) or not maps:
         raise ValueError("empty map manifest")
     dest.mkdir(parents=True, exist_ok=True)
+    if reuse:
+        try:
+            previous = json.loads((dest / "manifest.json").read_text(encoding="utf-8"))
+            reuse = previous.get("source") == MANIFEST_URL
+        except (OSError, ValueError, TypeError):
+            reuse = False
     jobs = []
     result = {}
     for name, entry in maps.items():
@@ -102,7 +107,7 @@ def download(dest: Path, timeout: float = 30, reuse: bool = False) -> int:
     result = {name: record for name, record in result.items() if record}
     if not result:
         raise ValueError("no map artwork downloaded")
-    data = {"version": MANIFEST_VERSION, "maps": result, "complete": not failed}
+    data = {"version": MANIFEST_VERSION, "source": MANIFEST_URL, "maps": result, "complete": not failed}
     fetchutil.write(str(dest / "manifest.json"), json.dumps(data).encode("utf-8"))
     if failed:
         raise OSError(f"{len(failed)} images failed, first: {failed[0]}")
@@ -113,7 +118,8 @@ def present(dest: Path) -> bool:
     try:
         manifest = json.loads((dest / "manifest.json").read_text(encoding="utf-8"))
         maps = manifest["maps"]
-        return (manifest["version"] == MANIFEST_VERSION and bool(maps) and manifest.get("complete", True)
+        return (manifest["version"] == MANIFEST_VERSION and manifest.get("source") == MANIFEST_URL
+                and bool(maps) and manifest.get("complete", True)
                 and all((not record.get("icon") or (dest / record["icon"]).is_file())
                         and all((dest / screen).is_file() for screen in record.get("screens", []))
                         for record in maps.values()))

@@ -105,7 +105,7 @@ def test_start_bat():
     assert b"streamlit" not in BAT.lower()
     assert b"python -m server --open" in BAT and b"npm run build --prefix web" in BAT
     assert b"\n" not in BAT.replace(b"\r\n", b""), "cmd.exe may mis-parse LF endings"
-    assert b"fetch_radars.py --if-missing" in BAT and b"AIMAUDIT_NO_RADARS" in BAT
+    assert b"sync_assets.py --if-missing" in BAT
     assert b"py -3" in BAT and b":no_python" in BAT
     assert not (ROOT / "start.sh").exists(), "the project is Windows-only"
 

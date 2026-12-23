@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 from collections.abc import Callable
+import base64
+import os
 
 import numpy as np
 import pandas as pd
@@ -12,6 +14,7 @@ import pandas as pd
 from core.nades import KINDS
 from ui import icons, schema
 from ui.fmt import short_name
+import store
 
 T = Callable[..., str]
 
@@ -49,6 +52,21 @@ def _team_parts(team: pd.Series) -> list[dict[str, Any]]:
             for k in order if k in set(team)]
 
 
+def _rank_images(ranks: dict) -> dict[int, str]:
+    """Local competitive rank artwork, when installed."""
+    images = {}
+    levels = {r["new"] for r in ranks.values() if r and r.get("type") == 12
+              and 1 <= r.get("new", 0) <= 18}
+    for level in levels:
+        path = os.path.join(store.data_dir(), "ranks", f"skillgroup{level}.svg")
+        try:
+            with open(path, "rb") as fh:
+                images[level] = "data:image/svg+xml;base64," + base64.b64encode(fh.read()).decode("ascii")
+        except OSError:
+            continue
+    return images
+
+
 def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | None:
     if not len(summary):
         return None
@@ -60,8 +78,13 @@ def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | Non
     bw_vals, bw_labels, bw_icons = icons.weapon_cells(ov["best_weapon"], t)
     dt_vals, dt_labels, dt_icons = icons.weapon_cells(ov["died_to"], t)
     won, att = _col(ov, "clutch_won", 0), _col(ov, "clutch_att", 0)
+    ranks = getattr(demo, "ranks", None) or {}
+    sids = ov["sid"].astype(str).tolist()
+    player_ranks = [ranks.get(sid) for sid in sids]
     rows = {
         "player": [short_name(p) for p in ov["player"]],
+        "match_rank": [str(r["new"]) if r else "—" for r in player_ranks],
+        "rank_sort": [r["new"] if r else None for r in player_ranks],
         "player_raw": ov["player"].astype(str).tolist(),
         "team_raw": ov["_team"].tolist(),
         "kdr": _col(ov, "kd_ratio"),
@@ -75,12 +98,13 @@ def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | Non
             "first_acc", "open_rate", "aim_err", "duration",
         )},
     }
-    sids = ov["sid"].astype(str).tolist()
     payload = schema.payload(
         "overview", rows, t=t, icons={**bw_icons, **dt_icons}, row_keys=sids,
         selected=sids.index(player) if player in sids else None, tint=True,
     )
     payload["parts"] = [{**p, "name": names.get(p["team"], p["team"])} for p in _team_parts(ov["_team"])]
+    payload["players"] = {sid: ranks.get(sid) for sid in sids}
+    payload["rank_images"] = _rank_images({sid: ranks[sid] for sid in sids if sid in ranks})
     return payload
 
 

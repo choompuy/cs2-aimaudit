@@ -2,6 +2,8 @@ interface ApiBootstrap {
   token: string
 }
 
+import type { MatchRank } from '../components/PlayerIdentity'
+
 export interface LibraryMatch {
   key: string
   demo_id: string | null
@@ -15,6 +17,7 @@ export interface LibraryMatch {
   demo_state: string
   missing: boolean
   has_stats: boolean
+  rank?: MatchRank | null
   line?: {
     kills: number | null
     deaths: number | null
@@ -31,6 +34,8 @@ export interface LibraryResponse {
   matches: LibraryMatch[]
   count: number
   signature: string
+  rank_images?: Record<number, string>
+  ranks_pending?: boolean
   benchmarks?: { metrics?: Record<string, { best: 'high' | 'low'; bands: [number, number, number] }> }
 }
 
@@ -86,6 +91,13 @@ export interface DashboardBundle {
 }
 
 let apiToken: string | null = null
+
+export async function apiImage(path: string, signal: AbortSignal): Promise<Blob> {
+  if (!apiToken) throw new ApiError(401, 'Local API session is not initialized')
+  const response = await fetch(path, { signal, credentials: 'same-origin', headers: { 'X-AimAudit-Token': apiToken } })
+  if (!response.ok) throw new ApiError(response.status, 'Image unavailable')
+  return response.blob()
+}
 
 class ApiError extends Error {
   constructor(

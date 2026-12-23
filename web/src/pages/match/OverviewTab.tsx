@@ -1,6 +1,7 @@
 import { type Translate } from '../../lib/i18n'
 import { type TeamPart, type MatchBundle } from './model'
 import { TeamTables } from './TeamTables'
+import { groupSideWins } from './sideScores'
 
 export function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t: Translate }) {
   if (!data.table) return <div className="state-panel">{t('no_data', 'No data for the selected filters.')}</div>
@@ -14,8 +15,8 @@ export function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t
           <strong className={score && score.score > other ? 'won' : undefined}>{score?.score ?? '—'}</strong> {part.name}
         </h3>
         <div className="side-parts" title={t('ov_parts_help', 'Rounds won per side')}>
-          {score?.parts.map(([side, n], i) => (
-            <span key={i} className={`side-badge ${side.toLowerCase()}`}>
+          {score && groupSideWins(score.parts).map(([side, n]) => (
+            <span key={side} className={`side-badge ${side.toLowerCase()}`}>
               {side} · {n}
             </span>
           ))}

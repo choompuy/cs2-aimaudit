@@ -83,7 +83,7 @@ def test_table_schema():
     ), "schema: dangling sort_by rejected"
     # the migrated grids really build through the schema
     for tid, n_basic, n_all in (
-        ("overview", 10, 24),
+        ("overview", 11, 25),
         ("weapons", 10, 10),
         ("duels", 9, 18),
         ("matches", 11, 11),

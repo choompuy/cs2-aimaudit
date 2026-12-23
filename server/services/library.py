@@ -12,13 +12,14 @@ import sources
 import store
 from server.schemas import LibraryMatch
 from server.services.cache import TTLCache
+from server.services import library_ranks
 from sources.inbox import replays_records
 
 _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize=4, ttl=2.0)
 
 
 # bump when LibraryMatch gains or changes a field
-_SCHEMA = 3
+_SCHEMA = 4
 
 
 def _iso(value) -> str | None:
@@ -39,6 +40,8 @@ def _inputs() -> tuple[list, list[dict], str]:
         "records": [record.to_dict() for record in records],
         "entries": entries,
         "stats": [matchstats.cache_mtime(store.demo_path(entry)) for entry in entries],
+        "ranks": [library_ranks.fingerprint(entry) for entry in entries],
+        "account": store.read_accounts().get("steam_id64"),
         "benchmarks": benchmarks,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
@@ -85,6 +88,16 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
 
     def build() -> tuple[list[LibraryMatch], str]:
         rows = core.build_rows(records, entries, matchstats.cached_stats)
+        from sources.accounts import active_steam_id64
+
+        account = str(store.read_accounts().get("steam_id64") or active_steam_id64() or "")
+
+        def rank_for(row):
+            if row.entry is None:
+                return None
+            sid = row.entry.get("me_sid") or (row.stats or {}).get("me_sid") or account
+            return (library_ranks.read_ranks(row.entry) or {}).get(str(sid))
+
         matches = [
             LibraryMatch(
                 key=row.key,
@@ -100,6 +113,7 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 missing=row.missing,
                 has_stats=bool(row.stats),
                 line=_line(row.stats),
+                rank=rank_for(row),
             )
             for row in rows
         ]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import math
 import os
 import re
 
@@ -39,6 +40,38 @@ def load_state() -> dict:
 def save_state(d: dict) -> None:
     """Atomically save the state file; silent when the data folder is read-only."""
     store.write_json(store.state_path(), d)
+
+
+def _parse_ranks(parser, flookup, name_to_sid) -> dict:
+    """Last reported matchmaking rank per player, when the demo includes it."""
+    try:
+        rows = parser.parse_event("rank_update")
+    except Exception:  # noqa: BLE001 - optional event on older demos
+        return {}
+    if not isinstance(rows, pd.DataFrame) or rows.empty or "user_steamid" not in rows:
+        return {}
+    rows = rows.copy()
+    rows["sid"] = fix_ids(
+        rows["user_steamid"], flookup,
+        rows["user_name"] if "user_name" in rows else None, name_to_sid,
+    )
+    ranks = {}
+    for row in rows.sort_values("tick" if "tick" in rows else "sid").to_dict("records"):
+        sid = row["sid"]
+        if sid in (NA, None):
+            continue
+        try:
+            kind = int(row["rank_type_id"])
+            old, new = int(row["rank_old"]), int(row["rank_new"])
+            change = float(row.get("rank_change") or 0)
+            wins = int(row.get("num_wins") or 0)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if kind not in (11, 12) or new <= 0 or not math.isfinite(change):
+            continue
+        ranks[str(sid)] = {"type": kind, "old": old, "new": new, "change": change,
+                           "wins": wins}
+    return ranks
 
 
 def _parse_round_sides(
@@ -150,6 +183,7 @@ def load_demo(path: str, progress=None) -> Demo:
         util_hurts=util_hurts,
         blinds=blinds,
         held=held,
+        ranks=_parse_ranks(p, flookup, name_to_sid),
     )
 
 

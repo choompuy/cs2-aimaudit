@@ -258,7 +258,6 @@
 .aa-t .ic + .nm {
   color: var(--text-secondary);
 }
-.aa-t tbody tr.sel .ic + .nm,
 .aa-t tbody tr:hover .ic + .nm {
   color: var(--text-primary);
 }
@@ -287,18 +286,9 @@
 .aa-t tbody tr.clk {
   cursor: pointer;
 }
-.aa-t tbody tr.sel td {
-  background: var(--surface-selected);
-}
-.aa-t tbody tr.sel td:first-child {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
 .aa-t tbody tr.stripe td:first-child {
   box-shadow: inset 3px 0 0 var(--stripe);
   background-image: linear-gradient(90deg, color-mix(in srgb, var(--stripe) 12%, transparent), transparent 70%);
-}
-.aa-t tbody tr.sel.stripe td:first-child {
-  box-shadow: inset 3px 0 0 var(--stripe);
 }
 .aa-t th.stick,
 .aa-t td.stick {
@@ -325,18 +315,12 @@
 .aa-t.tint tbody tr.stripe:hover td:first-child {
   background: color-mix(in srgb, var(--stripe) 14%, var(--surface-hover));
 }
-.aa-t.tint tbody tr.stripe.sel td:first-child {
-  background: color-mix(in srgb, var(--stripe) 22%, var(--surface-selected));
-}
 .aa-t th.stick {
   z-index: 3;
   background: var(--surface-2);
 }
 .aa-t tbody tr:hover td.stick {
   background-color: var(--surface-hover);
-}
-.aa-t tbody tr.sel td.stick {
-  background: var(--surface-selected);
 }
 .aa-empty {
   padding: var(--space-lg);

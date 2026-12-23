@@ -11,6 +11,7 @@ import { useTranslations } from '../lib/i18n'
 import { prettyMap } from '../lib/cells'
 import { useMapArtwork } from '../lib/mapArtwork'
 import { MapCell } from '../components/MapCell'
+import { RankDisplay } from '../components/PlayerIdentity'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
@@ -165,7 +166,11 @@ function RowAction({
 
 export function MatchesPage() {
   const { t, language } = useTranslations()
-  const library = useQuery({ queryKey: ['library'], queryFn: () => api<LibraryResponse>('/api/library') })
+  const library = useQuery({
+    queryKey: ['library'],
+    queryFn: () => api<LibraryResponse>('/api/library'),
+    refetchInterval: (query) => (query.state.data?.ranks_pending ? 3000 : false),
+  })
   const importStatus = useQuery({ queryKey: ['import-status'], queryFn: () => api<ImportStatus>('/api/import/status') })
   const { jobId, refresh, rowAction, upload, remove, finishJob } = useMatchActions()
   const helperReady = importStatus.data?.helper_installed ?? false
@@ -198,12 +203,19 @@ export function MatchesPage() {
             <strong>{t('match_count', 'Matches: {n}').replace('{n}', String(library.data.count))}</strong>
             <span>
               {t('local_cache', 'Local cache')} · {library.data.signature}
+              {library.data.ranks_pending && ` · ${t('loading_match_ranks', 'Loading ranks…')}`}
             </span>
           </div>
           <DataTable
             settingsKey="matches-list"
             payload={matchesPayload(library.data.matches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
-            renderCell={(column, row, text) => (column.k === 'map' ? <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} /> : undefined)}
+            renderCell={(column, row, text) =>
+              column.k === 'map' ? (
+                <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} />
+              ) : column.k === 'match_rank' ? (
+                <RankDisplay rank={byKey.get(row.k)?.rank} rankImages={library.data?.rank_images} />
+              ) : undefined
+            }
             onRowClick={(row) => {
               const id = byKey.get(row.k)?.demo_id
               if (id) navigate(`/match/${encodeURIComponent(id)}/overview`)
@@ -232,6 +244,7 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
     // newest first on the first click: the sort value is the negative timestamp
     date: match.played_at ? -Date.parse(match.played_at) : null,
     score_text: match.score ? `${match.score[0]} : ${match.score[1]}` : '—',
+    match_rank: match.rank?.new ?? null,
     kills: match.line?.kills ?? null,
     deaths: match.line?.deaths ?? null,
     assists: match.line?.assists ?? null,
@@ -253,6 +266,7 @@ function matchesPayload(matches: LibraryMatch[], t: Translate, language: string,
         best: 'low',
       },
       { key: 'score_text', label: t('match_score', 'Score'), kind: 'badge', tone: (_v, row) => RESULT_TONE[row.result ?? ''] ?? null },
+      { key: 'match_rank', label: t('col_match_rank', 'Rank') },
       ...(
         [
           ['kills', t('col_kills', 'Kills')],

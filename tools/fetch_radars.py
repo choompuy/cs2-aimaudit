@@ -18,13 +18,13 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import store  # noqa: E402
 from tools import fetchutil  # noqa: E402
-from tools.map_asset_source import BASE, NAME, MANIFEST_URL  # noqa: E402
+from tools.map_asset_source import BASE, NAME, MANIFEST_URL, asset_path  # noqa: E402
 
 _get = fetchutil.get
 _write = fetchutil.write
 FAILED_MARK = fetchutil.FAILED_MARK
 SOURCE_MARK = ".radar-source.json"
-SOURCE = {"version": 1, "manifest": MANIFEST_URL}
+SOURCE = {"version": 2, "manifest": MANIFEST_URL}
 
 
 def present(dest: str) -> bool:
@@ -58,13 +58,13 @@ def _calibration(entry: dict) -> dict | None:
 def _radar_urls(name: str, entry: dict) -> dict[str, str]:
     urls = {}
     for url in entry.get("radar_paths", []):
-        if not isinstance(url, str) or not url.startswith(BASE + "/images/radars/"):
+        filename = asset_path(url, "images/radars")
+        if not filename:
             continue
-        filename = url.removeprefix(BASE + "/images/radars/")
         match = re.fullmatch(re.escape(name) + r"(_lower)?_radar(?:_psd)?\.png", filename)
         if match:
             suffix = "_lower" if match[1] else ""
-            urls[suffix] = url
+            urls[suffix] = f"{BASE}/images/radars/{filename}"
     return urls
 
 

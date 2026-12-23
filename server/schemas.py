@@ -116,6 +116,7 @@ class LibraryMatch(BaseModel):
     missing: bool = False
     has_stats: bool = False
     line: dict | None = None
+    rank: dict | None = None
 
 
 class LibraryResponse(BaseModel):
@@ -123,6 +124,8 @@ class LibraryResponse(BaseModel):
     count: int
     signature: str
     benchmarks: dict | None = None
+    rank_images: dict[int, str] = Field(default_factory=dict)
+    ranks_pending: bool = False
 
 
 class DownloadTarget(BaseModel):

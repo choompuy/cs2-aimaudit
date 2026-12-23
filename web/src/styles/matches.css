@@ -56,6 +56,7 @@
 .match-back a:hover {
   color: var(--accent);
 }
+
 .match-hero {
   --result: var(--text-secondary);
   position: relative;

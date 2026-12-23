@@ -4,6 +4,7 @@ import { gradeColor, gradeMetric, type GradeThresholds } from '../lib/grading'
 import { TableColumnSettings } from './TableColumnSettings'
 import { useTablePreferences } from '../hooks/useTablePreferences'
 import type { TableColumn } from '../lib/tableTypes'
+import { PlayerIdentity, RankDisplay, type MatchRank } from './PlayerIdentity'
 export type { TableColumn } from '../lib/tableTypes'
 
 /** One cell: [sort value, display text, bar fraction, badge tone, grade 0..1]. */
@@ -23,6 +24,8 @@ export interface TablePayload {
   empty: string
   icons: Record<string, [string, number, number]>
   tint: boolean
+  players?: Record<string, MatchRank | null>
+  rank_images?: Record<number, string>
 }
 
 export interface SortState {
@@ -102,7 +105,8 @@ const iconStyle = (ico: [string, number, number], ratio?: number) =>
     '--ar': String(ratio ?? (ico[1] && ico[2] ? ico[1] / ico[2] : 3)),
   }) as CSSProperties
 
-const columnClass = (c: TableColumn) => [c.b ? 'bar' : '', c.s ? 'stick' : ''].join(' ').trim() || undefined
+const columnClass = (c: TableColumn) =>
+  [c.b ? 'bar' : '', c.s ? 'stick' : '', c.k === 'match_rank' ? 'rank-column' : ''].filter(Boolean).join(' ') || undefined
 
 /** What one cell shows, by the column's kind: icon, rating, badge or a plain graded value. */
 function CellContent({ c, cell, icons }: { c: TableColumn; cell: Cell; icons: DataTableProps['payload']['icons'] }) {
@@ -197,7 +201,6 @@ export function DataTable({
   )
   const settings = <TableColumnSettings columns={payload.cols} defaults={defaultKeys} preferences={preferences} onChange={updatePreferences} />
 
-  const selected = useMemo(() => new Set(payload.sel == null ? [] : Array.isArray(payload.sel) ? payload.sel : [payload.sel]), [payload.sel])
   const rows = useMemo(() => {
     const keep = only ? new Set(only) : null
     const list = keep ? payload.rows.filter((r) => keep.has(r.i)) : payload.rows.slice()
@@ -220,14 +223,20 @@ export function DataTable({
     <div className="aa-table">
       {settings}
       <div className="aa-wrap" style={maxHeight ? { maxHeight } : undefined}>
-        <table className={tableClass} style={fixed ? { minWidth: `calc(12rem + ${shown.length - 1} * 5rem)` } : undefined}>
+        <table
+          className={tableClass}
+          style={
+            fixed ? { minWidth: `calc(12rem + ${shown.length - 1} * 5rem + ${shown.some(({ c }) => c.k === 'match_rank') ? 8 : 0}rem)` } : undefined
+          }
+        >
           <TableHead shown={shown} current={current} setSort={setSort} trailing={trailing} />
           <TableBody
             rows={rows}
             shown={shown}
-            selected={selected}
             onRowClick={onRowClick}
             icons={payload.icons}
+            players={payload.players}
+            rankImages={payload.rank_images}
             trailing={trailing}
             renderCell={renderCell}
           />
@@ -285,24 +294,26 @@ function TableHead({
 function TableBody({
   rows,
   shown,
-  selected,
   onRowClick,
   icons,
+  players,
+  rankImages,
   trailing,
   renderCell,
 }: {
   rows: TableRow[]
   shown: ShownColumn[]
-  selected: Set<unknown>
   onRowClick?: DataTableProps['onRowClick']
   icons: TablePayload['icons']
+  players?: TablePayload['players']
+  rankImages?: TablePayload['rank_images']
   trailing?: DataTableProps['trailing']
   renderCell?: DataTableProps['renderCell']
 }) {
   return (
     <tbody>
       {rows.map((r) => {
-        const cls = [r.s ? `stripe stripe-${r.s}` : '', selected.has(r.i) ? 'sel' : '', onRowClick ? 'clk' : ''].filter(Boolean).join(' ')
+        const cls = [r.s ? `stripe stripe-${r.s}` : '', onRowClick ? 'clk' : ''].filter(Boolean).join(' ')
         return (
           <tr
             key={r.k}
@@ -323,7 +334,14 @@ function TableBody({
                 <td key={c.k} className={columnClass(c)}>
                   <div className={`cell tone-${c.tn}`}>
                     {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
-                    {renderCell?.(c, r, cell[1]) ?? <CellContent c={c} cell={cell} icons={icons} />}
+                    {renderCell?.(c, r, cell[1]) ??
+                      (c.k === 'player' && players ? (
+                        <PlayerIdentity steamId={r.k} name={cell[1]} />
+                      ) : c.k === 'match_rank' && players ? (
+                        <RankDisplay rank={players[r.k]} rankImages={rankImages} />
+                      ) : (
+                        <CellContent c={c} cell={cell} icons={icons} />
+                      ))}
                   </div>
                 </td>
               )
