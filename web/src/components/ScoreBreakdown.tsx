@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { fmtRatio } from '../lib/fmt'
 import type { Translate } from '../lib/i18n'
 import { ProgressBar } from './ProgressBar'
@@ -20,9 +19,8 @@ export function ScoreBreakdown({
 }) {
   const valid = parts.filter((part) => Number.isFinite(part.value) && Number.isFinite(part.weight) && part.weight > 0)
   const hasScore = score != null && Number.isFinite(score)
-  const [open, setOpen] = useState(false)
   return (
-    <details className="score-breakdown" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="score-breakdown">
       <summary className="score-breakdown-head">
         <div className="score-breakdown-heading">
           <svg viewBox="0 0 20 20" aria-hidden="true">

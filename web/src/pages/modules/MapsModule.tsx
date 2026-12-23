@@ -37,8 +37,8 @@ export function MapsModule({
     opening: t('opening_win_rate', 'Opening win rate'),
     details: t('details', 'Details'),
   }
-  const best = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b[sort]) ?? -Infinity) - (num(a[sort]) ?? -Infinity))
-  const images = useMapArtwork(best.map((row) => String(row.map)))
+  const sorted = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b[sort]) ?? -Infinity) - (num(a[sort]) ?? -Infinity))
+  const { status, artOf } = useMapArtwork(sorted.map((row) => String(row.map)))
   return (
     <>
       <section className="maps-overview">
@@ -53,16 +53,14 @@ export function MapsModule({
             </Select>
           </label>
         </div>
-        {images.data?.status === 'missing' && (
-          <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>
-        )}
-        {best.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
+        {status === 'missing' && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
+        {sorted.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
         <div className="map-cards">
-          {best.map((r) => (
+          {sorted.map((r) => (
             <MapCard
               key={String(r.map)}
               map={String(r.map)}
-              artwork={images.data?.images[String(r.map).toLowerCase()]}
+              artwork={artOf(String(r.map))}
               matches={num(r.n) ?? 0}
               rating={num(r.rating)}
               winRate={num(r.win_rate)}
@@ -84,7 +82,7 @@ export function MapsModule({
         </div>
       </section>
       <section className="content-section">
-        <SectionTitle title={t('maps_performance', 'Map performance')} />
+        <SectionTitle title={t('maps_table', 'All map numbers')} />
         <RowsTable
           settingsKey="dashboard-map-performance"
           rows={mapRows}

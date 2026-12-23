@@ -9,7 +9,8 @@ const RESULT_LABEL: Record<string, [string, string]> = { win: ['hero_win', 'Vict
 export function MatchHero({ bundle, t }: { bundle: MatchBundle; t: Translate }) {
   const hero = bundle.tabs.overview.hero
   const radar = bundle.tabs.map.radar_uri
-  const artwork = useMapArtwork(bundle.match.map ? [bundle.match.map] : []).data?.images[bundle.match.map?.toLowerCase() ?? '']
+  const { artOf } = useMapArtwork(bundle.match.map ? [bundle.match.map] : [])
+  const artwork = artOf(bundle.match.map)
   const result = hero?.result ?? null
   const meta = [
     bundle.match.map,

@@ -10,7 +10,7 @@ import { JobProgress, type JobData } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
 import { prettyMap } from '../lib/cells'
 import { useMapArtwork } from '../lib/mapArtwork'
-import { MapIcon } from '../components/MapIcon'
+import { MapCell } from '../components/MapCell'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
@@ -84,7 +84,7 @@ function MatchesHeaderActions({
           event.currentTarget.value = ''
         }}
       >
-        {upload.isPending ? t('importing', 'Importing�') : t('import_demo', 'Import demo')}
+        {upload.isPending ? t('importing', 'Importing…') : t('import_demo', 'Import demo')}
       </FileButton>
     </div>
   )
@@ -171,7 +171,7 @@ export function MatchesPage() {
   const helperReady = importStatus.data?.helper_installed ?? false
   const navigate = useNavigate()
   const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
-  const artwork = useMapArtwork(
+  const { artOf } = useMapArtwork(
     (library.data?.matches ?? []).flatMap((match) => (match.map ? [match.map] : [])),
     false,
     true,
@@ -203,17 +203,7 @@ export function MatchesPage() {
           <DataTable
             settingsKey="matches-list"
             payload={matchesPayload(library.data.matches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
-            renderCell={(column, row) => {
-              if (column.k !== 'map') return undefined
-              const map = byKey.get(row.k)?.map
-              const icon = map ? artwork.data?.images[map.toLowerCase()]?.icon : undefined
-              return (
-                <span className="map-identity">
-                  <MapIcon src={icon} />
-                  {row.c[0][1]}
-                </span>
-              )
-            }}
+            renderCell={(column, row, text) => (column.k === 'map' ? <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} /> : undefined)}
             onRowClick={(row) => {
               const id = byKey.get(row.k)?.demo_id
               if (id) navigate(`/match/${encodeURIComponent(id)}/overview`)

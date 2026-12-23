@@ -8,7 +8,7 @@ import { useMapArtwork } from '../lib/mapArtwork'
 import { MapIcon } from './MapIcon'
 
 function MapGallery({ map, onSelect }: { map: string; onSelect: (image: string) => void }) {
-  const artwork = useMapArtwork([map], true).data?.images[map.toLowerCase()]
+  const artwork = useMapArtwork([map], true).artOf(map)
   if (!artwork?.screens || artwork.screens.length < 2) return null
   return (
     <div className="map-gallery">

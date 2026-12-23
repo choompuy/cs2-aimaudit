@@ -21,6 +21,7 @@ type SettingsData = {
     unpacked: number
     radars: number
     icons: number
+    map_artwork: number
   }
   offline: boolean
   analysis_defaults: { thr: number; window_s: number; safe_dist: number; strict_dist: number }
@@ -193,6 +194,14 @@ function StorageSection({ data }: { data: SettingsData }) {
     mutationFn: () => api<{ freed_bytes: number }>('/api/settings/icons/clear', { method: 'POST' }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['settings'] }),
   })
+  const clearArtwork = useMutation({
+    mutationFn: () => api<{ freed_bytes: number }>('/api/settings/map-artwork/clear', { method: 'POST' }),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: ['map-artwork'] })
+      return client.invalidateQueries({ queryKey: ['settings'] })
+    },
+  })
+
   return (
     <section className="settings-section">
       <div className="section-heading">
@@ -207,6 +216,7 @@ function StorageSection({ data }: { data: SettingsData }) {
         <SettingValue label={t('unpacked_demos', 'Unpacked demos')} value={formatBytes(data.storage.unpacked)} />
         <SettingValue label={t('radar_assets', 'Radar assets')} value={formatBytes(data.storage.radars)} />
         <SettingValue label={t('weapon_icons', 'Weapon icons')} value={formatBytes(data.storage.icons)} />
+        <SettingValue label={t('map_artwork', 'Map artwork')} value={formatBytes(data.storage.map_artwork)} />
       </div>
       <div className="settings-actions">
         <Button
@@ -225,6 +235,15 @@ function StorageSection({ data }: { data: SettingsData }) {
         >
           {clearIcons.isPending ? t('clearing', 'Clearing…') : t('clear_icons', 'Clear icons')}
         </Button>
+        <Button
+          disabled={clearArtwork.isPending}
+          onClick={() => {
+            if (window.confirm(t('clear_map_artwork_confirm', 'Delete downloaded map artwork? It is downloaded again on the next start.')))
+              clearArtwork.mutate()
+          }}
+        >
+          {clearArtwork.isPending ? t('clearing', 'Clearing…') : t('clear_map_artwork', 'Clear map artwork')}
+        </Button>
         {clearCache.isSuccess && (
           <span className="success-text">
             {t('freed', 'Freed')} {formatBytes(clearCache.data.freed_bytes)}
@@ -235,7 +254,14 @@ function StorageSection({ data }: { data: SettingsData }) {
             {t('freed', 'Freed')} {formatBytes(clearIcons.data.freed_bytes)}
           </span>
         )}
-        {(clearCache.error || clearIcons.error) && <span className="error-text">{(clearCache.error ?? clearIcons.error)?.message}</span>}
+        {clearArtwork.isSuccess && (
+          <span className="success-text">
+            {t('freed', 'Freed')} {formatBytes(clearArtwork.data.freed_bytes)}
+          </span>
+        )}
+        {(clearCache.error || clearIcons.error || clearArtwork.error) && (
+          <span className="error-text">{(clearCache.error ?? clearIcons.error ?? clearArtwork.error)?.message}</span>
+        )}
       </div>
     </section>
   )

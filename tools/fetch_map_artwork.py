@@ -44,7 +44,11 @@ def _screen_names(name: str, entry: dict) -> list[str]:
     return sorted(found, key=lambda filename: (filename != f"{name}_png.png", filename))[:4]
 
 
-def download(dest: Path, timeout: float = 30) -> int:
+def download(dest: Path, timeout: float = 30, reuse: bool = False) -> int:
+    """Fetch every map's artwork; with `reuse`, only the files that are not there yet.
+
+    A failed image does not lose the rest: the manifest lists what there is, is
+    marked incomplete, and the error is raised so the download is tried again."""
     manifest = json.loads(fetchutil.get(MANIFEST_URL, timeout))
     maps = manifest.get("maps", {})
     if not isinstance(maps, dict) or not maps:
@@ -67,15 +71,19 @@ def download(dest: Path, timeout: float = 30) -> int:
     if not jobs:
         raise ValueError("no map artwork entries")
 
+    failed: list[str] = []
+
     def fetch(job):
         name, kind, filename, url = job
+        if reuse and (dest / filename).is_file():
+            return name, kind, filename
         try:
-            data = _webp(fetchutil.get(url, timeout), kind == "icon")
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
+            fetchutil.write(str(dest / filename), _webp(fetchutil.get(url, timeout), kind == "icon"))
+        except Exception as exc:  # noqa: BLE001 - reported once, after the others
+            if not (isinstance(exc, urllib.error.HTTPError) and exc.code == 404):
+                failed.append(f"{filename}: {exc}")
+            if not (dest / filename).is_file():
                 return name, kind, None
-            raise
-        fetchutil.write(str(dest / filename), data)
         return name, kind, filename
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -94,8 +102,10 @@ def download(dest: Path, timeout: float = 30) -> int:
     result = {name: record for name, record in result.items() if record}
     if not result:
         raise ValueError("no map artwork downloaded")
-    data = {"version": MANIFEST_VERSION, "maps": result}
+    data = {"version": MANIFEST_VERSION, "maps": result, "complete": not failed}
     fetchutil.write(str(dest / "manifest.json"), json.dumps(data).encode("utf-8"))
+    if failed:
+        raise OSError(f"{len(failed)} images failed, first: {failed[0]}")
     return len(result)
 
 
@@ -103,7 +113,7 @@ def present(dest: Path) -> bool:
     try:
         manifest = json.loads((dest / "manifest.json").read_text(encoding="utf-8"))
         maps = manifest["maps"]
-        return (manifest["version"] == MANIFEST_VERSION and bool(maps)
+        return (manifest["version"] == MANIFEST_VERSION and bool(maps) and manifest.get("complete", True)
                 and all((not record.get("icon") or (dest / record["icon"]).is_file())
                         and all((dest / screen).is_file() for screen in record.get("screens", []))
                         for record in maps.values()))
@@ -123,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         if_missing=args.if_missing,
         opt_out="AIMAUDIT_NO_MAP_ARTWORK",
         present=lambda: present(dest),
-        download=lambda timeout: download(dest, timeout),
+        download=lambda timeout: download(dest, timeout, reuse=args.if_missing),
     )
 
 

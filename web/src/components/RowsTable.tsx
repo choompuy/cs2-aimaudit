@@ -4,7 +4,7 @@ import { formatCell, metricLabel } from '../lib/cells'
 import { useTranslations } from '../lib/i18n'
 import type { GradeThresholds } from '../lib/grading'
 import { useMapArtwork } from '../lib/mapArtwork'
-import { MapIcon } from './MapIcon'
+import { MapCell } from './MapCell'
 
 type Row = Record<string, unknown>
 
@@ -35,7 +35,7 @@ export function RowsTable({
   settingsKey?: string
 }) {
   const { t } = useTranslations()
-  const artwork = useMapArtwork(
+  const { artOf } = useMapArtwork(
     rows.flatMap((row) => (typeof row.map === 'string' ? [row.map] : [])),
     false,
     true,
@@ -81,16 +81,9 @@ export function RowsTable({
     <DataTable
       payload={payload}
       settingsKey={settingsKey}
-      renderCell={(column, row) => {
-        if (column.k !== 'map' || typeof rows[row.i]?.map !== 'string') return undefined
-        const name = String(rows[row.i].map).toLowerCase()
-        const index = payload.cols.findIndex((item) => item.k === 'map')
-        return (
-          <span className="map-identity">
-            <MapIcon src={artwork.data?.images[name]?.icon} />
-            {row.c[index][1]}
-          </span>
-        )
+      renderCell={(column, row, text) => {
+        const map = column.k === 'map' ? rows[row.i]?.map : undefined
+        return typeof map === 'string' ? <MapCell icon={artOf(map)?.icon} name={text} /> : undefined
       }}
     />
   )

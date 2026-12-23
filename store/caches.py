@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import pickle
 
 from store.jsonio import read_json, write_json
@@ -15,7 +16,7 @@ from store.paths import (
     data_dir_is_fallback,
     demo_key,
     demos_dir,
-    icons_dir,
+    icons_dir, map_artwork_dir,
     log_note,
     matchstats_dir,
     parsed_dir,
@@ -25,7 +26,7 @@ from store.paths import (
 import contextlib
 
 __all__ = [
-    "clear_cache", "clear_icons", "drop_matchstats", "parse_key", "prune_parsed",
+    "clear_cache", "clear_icons", "clear_map_artwork", "drop_matchstats", "parse_key", "prune_parsed",
     "read_gone_matchstats", "read_matchstats", "read_parsed", "storage_report", "write_matchstats",
     "write_parsed",
 ]
@@ -202,6 +203,7 @@ def storage_report() -> dict:
         "unpacked": dir_size(unpacked_dir()),
         "radars": dir_size(radars_dir()),
         "icons": dir_size(icons_dir()),
+        "map_artwork": dir_size(map_artwork_dir()),
     }
 
 
@@ -225,6 +227,22 @@ def clear_icons() -> int:
     try:
         for n in os.listdir(icons_dir()):
             freed += _unlink_freed(os.path.join(icons_dir(), n))
+    except OSError:
+        pass
+    return freed
+
+
+_ARTWORK_FILE = re.compile(r"(manifest\.json|[a-z0-9_]+-(icon|scene-\d)\.webp|\.fetch_failed|.*\.part)$")
+
+
+def clear_map_artwork() -> int:
+    """Delete the downloaded map icons and loading screens; returns the bytes freed.
+    Only the downloader's own files: the folder can be pointed anywhere."""
+    freed = 0
+    try:
+        for n in os.listdir(map_artwork_dir()):
+            if _ARTWORK_FILE.match(n):
+                freed += _unlink_freed(os.path.join(map_artwork_dir(), n))
     except OSError:
         pass
     return freed

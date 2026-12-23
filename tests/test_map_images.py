@@ -1,6 +1,7 @@
 import io
 import json
 
+import pytest
 from PIL import Image
 
 from server.services.map_images import map_images
@@ -47,3 +48,41 @@ def test_upstream_names_are_limited_to_the_requested_map():
         f"{fetch.BASE}/images/thumbs/de_dust2_png.png",
     ]}
     assert fetch._screen_names("de_dust2", entry) == ["de_dust2_png.png"]
+
+
+def test_a_failed_image_keeps_the_rest_and_is_fetched_alone_next_time(tmp_path, monkeypatch):
+    manifest = {"maps": {name: {} for name in ("de_dust2", "de_nuke")}}
+    asked, broken = [], {"de_nuke"}
+
+    def get(url, timeout):
+        if url.endswith("available.json"):
+            return json.dumps(manifest).encode()
+        name = url.rsplit("/", 1)[1].removesuffix(".png")
+        asked.append(name)
+        if name in broken:
+            raise OSError("reset")
+        return png()
+
+    monkeypatch.setattr(fetch.fetchutil, "get", get)
+    with pytest.raises(OSError, match="1 images failed"):
+        fetch.download(tmp_path, reuse=True)
+    assert not fetch.present(tmp_path)
+    monkeypatch.setattr(fetch.store, "map_artwork_dir", lambda: str(tmp_path))
+    assert list(map_images(["de_dust2", "de_nuke"])["images"]) == ["de_dust2"]
+
+    asked.clear()
+    broken.clear()
+    assert fetch.download(tmp_path, reuse=True) == 2
+    assert asked == ["de_nuke"]
+    assert fetch.present(tmp_path)
+
+
+def test_clearing_artwork_leaves_other_files(tmp_path, monkeypatch):
+    import store.caches
+
+    monkeypatch.setattr(store.caches, "map_artwork_dir", lambda: str(tmp_path))
+    ours = ["manifest.json", "de_nuke-icon.webp", "de_nuke-scene-2.webp", ".fetch_failed"]
+    for name in [*ours, "holiday.webp", "notes.txt"]:
+        (tmp_path / name).write_bytes(b"x")
+    assert store.caches.clear_map_artwork() == len(ours)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["holiday.webp", "notes.txt"]

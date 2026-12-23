@@ -40,7 +40,8 @@ interface DataTableProps {
   sort?: SortState
   onSort?: (sort: SortState) => void
   onRowClick?: (row: TableRow) => void
-  renderCell?: (column: TableColumn, row: TableRow) => ReactNode
+  /** replaces the content of a cell; `text` is what the table would have shown */
+  renderCell?: (column: TableColumn, row: TableRow, text: TableRow['c'][number][1]) => ReactNode
   /** extra trailing cell per row (row actions) */
   trailing?: { label: string; render: (row: TableRow) => ReactNode }
   /** fixed widths: stacked tables of one page line up */
@@ -322,7 +323,7 @@ function TableBody({
                 <td key={c.k} className={columnClass(c)}>
                   <div className={`cell tone-${c.tn}`}>
                     {cell[2] != null && cell[2] > 0.004 && <div className="bar-fill" style={{ width: `${(cell[2] * 100).toFixed(1)}%` }} />}
-                    {renderCell?.(c, r) ?? <CellContent c={c} cell={cell} icons={icons} />}
+                    {renderCell?.(c, r, cell[1]) ?? <CellContent c={c} cell={cell} icons={icons} />}
                   </div>
                 </td>
               )

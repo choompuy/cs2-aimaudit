@@ -72,6 +72,12 @@ def clear_icons():
     return {"freed_bytes": freed, "storage": store.storage_report()}
 
 
+@router.post("/map-artwork/clear")
+def clear_map_artwork():
+    freed = store.clear_map_artwork()
+    return {"freed_bytes": freed, "storage": store.storage_report()}
+
+
 @router.post("/library/upload")
 async def upload_demo(request: Request, filename: str = Query(min_length=1, max_length=255)):
     safe_name = os.path.basename(filename.replace("\\", "/"))
