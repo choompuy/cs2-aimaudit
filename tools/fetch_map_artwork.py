@@ -117,20 +117,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--if-missing", action="store_true")
     args = parser.parse_args(argv)
     dest = args.dest or Path(store.map_artwork_dir())
-    if args.if_missing and (os.environ.get("AIMAUDIT_NO_MAP_ARTWORK")
-                            or present(dest) or fetchutil.recently_failed(str(dest))):
-        return 0
-    try:
-        count = download(dest, timeout=20 if args.if_missing else 60)
-        fetchutil.clear_failed(str(dest))
-        print(f"Map artwork ready: {count} maps in {dest}")
-        return 0
-    except Exception as exc:
-        print(f"Map artwork download failed: {exc}", file=sys.stderr)
-        if args.if_missing:
-            fetchutil.mark_failed(str(dest), exc)
-            return 0
-        return 1
+    return fetchutil.run(
+        str(dest),
+        what="Map artwork",
+        if_missing=args.if_missing,
+        opt_out="AIMAUDIT_NO_MAP_ARTWORK",
+        present=lambda: present(dest),
+        download=lambda timeout: download(dest, timeout),
+    )
 
 
 if __name__ == "__main__":

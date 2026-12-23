@@ -30,6 +30,9 @@ import {
   PLATE_H,
   mark,
 } from './constants.js'
+import { createFullScreen } from './fullScreen.js'
+import { createSpeedMenu } from './speedMenu.js'
+import { createMapView } from './mapView.js'
 import { createTimeline } from './timeline.js'
 import { createMarkers } from './markers.js'
 import { createCanvasIcons } from './canvasIcons.js'
@@ -300,101 +303,18 @@ export default function (component) {
 
   // speed: ONE button showing the current speed; a menu with 0.1x..4x opens on
   // hover (mouse) or on click / tap / Enter (touch, keyboard), Escape closes it
-  const spdWrap = el('div', 'rr-spd')
-  const spdBtn = el('button', 'rr-sbtn spd')
-  spdBtn.type = 'button'
-  spdBtn.setAttribute('aria-haspopup', 'menu')
-  spdBtn.setAttribute('aria-expanded', 'false')
-  const spdMenu = el('div', 'rr-spdmenu')
-  spdMenu.setAttribute('role', 'menu')
-  spdMenu.hidden = true
-  const spdItems = SPEEDS.map((s) => {
-    const b = el('button', 'rr-spdi', spdTxt(s))
-    b.type = 'button'
-    b.setAttribute('role', 'menuitemradio')
-    b.addEventListener('click', () => {
-      setSpeed(s)
-      openMenu(false)
-      try {
-        spdBtn.focus()
-      } catch (err) {
-        /* ignore */
-      }
-    })
-    spdMenu.appendChild(b)
-    return b
-  })
-  spdWrap.append(spdBtn, spdMenu)
-  let menuOpen = false,
-    menuPinned = false,
-    menuTimer = null
-  function openMenu(on, pin) {
-    if (menuTimer) {
-      clearTimeout(menuTimer)
-      menuTimer = null
-    }
-    menuOpen = on
-    menuPinned = on ? !!pin : false
-    spdMenu.hidden = !on
-    spdBtn.setAttribute('aria-expanded', on ? 'true' : 'false')
-  }
-  function setSpeed(s) {
-    speed = s
-    S.speed = s
-    sync()
-  }
-  const stepSpeed = (dir) => {
-    const i = SPEEDS.indexOf(speed)
-    const j = Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + dir))
-    setSpeed(SPEEDS[j])
-  }
-  // a click PINS the menu open (a hover alone closes it when the pointer leaves);
-  // a click on the button while it is pinned closes it
-  spdBtn.addEventListener('click', () => {
-    if (menuOpen && menuPinned) openMenu(false)
-    else openMenu(true, true)
-  })
-  spdWrap.addEventListener('mouseenter', () => {
-    if (!menuOpen) openMenu(true, false)
-    else if (menuTimer) {
-      clearTimeout(menuTimer)
-      menuTimer = null
-    }
-  })
-  spdWrap.addEventListener('mouseleave', () => {
-    if (menuPinned) return
-    if (menuTimer) clearTimeout(menuTimer)
-    menuTimer = setTimeout(() => openMenu(false), 250)
-  })
-  spdWrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      openMenu(false)
-      spdBtn.focus()
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      openMenu(true, true)
-      const root2 = spdWrap.getRootNode()
-      const act = root2 && root2.activeElement ? root2.activeElement : document.activeElement
-      const k = spdItems.indexOf(act)
-      const nx = e.key === 'ArrowDown' ? k + 1 : k - 1
-      spdItems[(nx + spdItems.length) % spdItems.length].focus()
-    }
-  })
-  // close on a press OUTSIDE the menu. The player lives in a shadow root, so a
-  // listener on the document sees the event retargeted to the shadow HOST:
-  // `contains(e.target)` would call every press - on the menu items too -
-  // "outside" and close the menu before the click lands. composedPath() holds
-  // the real elements.
-  const outside = (e) => {
-    if (!menuOpen) return
-    const path = typeof e.composedPath === 'function' ? e.composedPath() : []
-    const inside = path.length ? path.indexOf(spdWrap) >= 0 : spdWrap.contains(e.target)
-    if (!inside) openMenu(false)
-  }
-  document.addEventListener('pointerdown', outside, true)
-  disposers.push(() => {
-    document.removeEventListener('pointerdown', outside, true)
-    if (menuTimer) clearTimeout(menuTimer)
+  const { spdBtn, spdItems, spdWrap, stepSpeed } = createSpeedMenu({
+    S,
+    disposers,
+    sync,
+    live: {
+      get speed() {
+        return speed
+      },
+      set speed(value) {
+        speed = value
+      },
+    },
   })
 
   const plBtn = sbtn('', lab.players || 'players', lab.players_hide || 'hide', () => {
@@ -420,62 +340,8 @@ export default function (component) {
     draw()
   })
   const resetBtn = sbtn('', 'reset', lab.view_reset || 'reset view', () => resetView())
-  // Full screen: the HOST element goes full screen, not the player inside it - a
-  // round switch replaces the player, and the browser would leave the mode.
-  // Inside a shadow root document.fullscreenElement is the shadow host; the
-  // root's own property names the real element.
-  // When the browser refuses (or has no such mode) the host fills the WINDOW
-  // instead, as a popover: the top layer is above everything of the page.
-  const isScreen = () => {
-    const rn = box.getRootNode()
-    const e = (rn && rn.fullscreenElement) || document.fullscreenElement
-    return !!e && e === box
-  }
-  const isFill = () => box.hasAttribute('popover')
-  const isFull = () => isScreen() || isFill()
-  function fillWindow() {
-    if (!box.showPopover || isFill()) return
-    box.setAttribute('popover', 'auto') // Escape closes it
-    box.showPopover()
-    onFull()
-  }
-  function toggleFull() {
-    if (isFill()) {
-      box.hidePopover()
-      return
-    }
-    if (isScreen()) {
-      document.exitFullscreen()
-      return
-    }
-    let pr = null
-    try {
-      pr = box.requestFullscreen ? box.requestFullscreen() : null
-    } catch (err) {
-      /* refused */
-    }
-    if (pr && pr.catch) pr.catch(fillWindow)
-    else if (!pr) fillWindow()
-  }
-  const onPop = (e) => {
-    if (e.target !== box || e.newState !== 'closed') return
-    box.removeAttribute('popover') // a closed popover is not displayed at all
-    onFull()
-  }
-  box.addEventListener('toggle', onPop)
-  disposers.push(() => box.removeEventListener('toggle', onPop))
-  const fullBtn = sbtn('full', 'full', lab.full || 'full screen', () => toggleFull())
-  if (!box.requestFullscreen && !box.showPopover) fullBtn.style.display = 'none'
-  const onFull = () => {
-    const on = isFull()
-    fullBtn.innerHTML = on ? ICO.unfull : ICO.full
-    fullBtn.title = on ? lab.full_exit || 'exit full screen' : lab.full || 'full screen'
-    fullBtn.setAttribute('aria-label', fullBtn.title)
-    layout()
-    draw()
-  }
-  document.addEventListener('fullscreenchange', onFull)
-  disposers.push(() => document.removeEventListener('fullscreenchange', onFull))
+  const { fullBtn, isFull, onFull, toggleFull } = createFullScreen({ ICO, box, disposers, draw, lab, layout: () => layout(), sbtn })
+
   const timeLab = el('span', 'rr-time')
   const timeNow = el('b'),
     timeEnd = el('span')
@@ -550,7 +416,7 @@ export default function (component) {
     winStart,
     live: {
       get W() {
-        return W
+        return mapViewApi.W
       },
       get playing() {
         return playing
@@ -659,7 +525,7 @@ export default function (component) {
     iconEl,
     iconH,
     lab,
-    layout,
+    layout: () => layout(), // the map view is created further down
     left,
     ptab,
     setHover,
@@ -749,258 +615,34 @@ export default function (component) {
   // background, the only saturated colours on the map are the two teams.
   // bounds[i] is where the art really is (the images have wide empty margins):
   // the map is fitted by it, not by the whole image.
-  // The art differs a lot in brightness from map to map: it is brought to one
-  // level, where the markers stand out and the walls are still readable.
-  const toned = [],
-    bounds = [],
-    RADAR_LEVEL = 0.4
-  function prepRadar(im, i) {
-    const n = im.naturalWidth,
-      m = im.naturalHeight
-    if (!n || !m) return
-    let bright = 0.8
-    try {
-      const K = 128,
-        sc = document.createElement('canvas')
-      sc.width = K
-      sc.height = K
-      const sx = sc.getContext('2d')
-      sx.drawImage(im, 0, 0, K, K)
-      const px = sx.getImageData(0, 0, K, K).data
-      let x0 = K,
-        y0 = K,
-        x1 = -1,
-        y1 = -1,
-        sum = 0,
-        cnt = 0
-      for (let y = 0; y < K; y++)
-        for (let q = 0; q < K; q++) {
-          const o = (y * K + q) * 4
-          if (px[o + 3] < 40) continue
-          if (q < x0) x0 = q
-          if (q > x1) x1 = q
-          if (y < y0) y0 = y
-          if (y > y1) y1 = y
-          const l = (0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255
-          if (l > 0.06) {
-            sum += l
-            cnt += 1
-          } // the black gaps are not the art
-        }
-      if (x1 > x0 && y1 > y0) bounds[i] = [x0 / K, y0 / K, (x1 + 1) / K, (y1 + 1) / K]
-      if (cnt) bright = Math.max(0.6, Math.min(1.6, RADAR_LEVEL / (sum / cnt)))
-    } catch (e) {
-      /* the whole image then, at a fixed brightness */
-    }
-    const c = document.createElement('canvas')
-    c.width = n
-    c.height = m
-    const x = c.getContext('2d')
-    const canFilter = typeof x.filter === 'string'
-    if (canFilter) x.filter = 'saturate(0.5) brightness(' + bright.toFixed(2) + ')'
-    // without the outermost pixels: some images carry a thin frame there
-    x.drawImage(im, 2, 2, n - 4, m - 4, 2, 2, n - 4, m - 4)
-    if (!canFilter && bright < 1) {
-      x.globalCompositeOperation = 'source-atop'
-      x.fillStyle = rgba(C.bg, 1 - bright)
-      x.fillRect(0, 0, n, m)
-    }
-    toned[i] = c
-  }
-  const loadImg = (uri, i) => {
-    const im = new Image()
-    imgs[i] = im
-    im.addEventListener('load', () => {
-      prepRadar(im, i)
-      layout()
-      draw()
-    })
-    if (uri) im.src = uri
-  }
-  if (d.radar) {
-    loadImg(d.radar.png, 0)
-    if (twoPanels) loadImg(d.radar.lo, 1)
-  }
-  let W = 600,
-    H = 420,
-    panels = [],
-    lvl = [],
-    lastW = 0,
-    lastBW = 0,
-    lastVH = 0,
-    lastWH = 0,
-    lastAbove = -1,
-    lastUnder = -1
-
-  // how far the player starts from the top of the page (not of the viewport: a
-  // scrolled page must not give a taller map)
-  function aboveOf() {
-    const top = box.getBoundingClientRect().top + (window.scrollY || 0)
-    return Math.max(0, Math.min(400, top))
-  }
-
-  function containerHeight() {
-    const rect = root.getBoundingClientRect()
-    return Math.max(600, rect.height)
-  }
-
-  function layout() {
-    // the single-column layout depends on the WIDTH OF THE WHOLE PLAYER, not
-    // on the canvas (the canvas shrinks and grows with the columns: measuring
-    // it would flip the layout back and forth at the threshold)
-    const bw = box.getBoundingClientRect().width
-    lastBW = bw
-    box.classList.toggle('narrow', bw > 0 && bw < NARROW_W)
-    box.classList.toggle('cmp', bw > 0 && bw < CMP_W)
-    const r = wrap.getBoundingClientRect()
-    W = Math.max(240, wrap.clientWidth || r.width)
-    lastW = W
-    // the map fills the wrap: the flex column leaves it everything the
-    // controls and the rounds row do not take. On a phone the panels stack
-    // under the map inside the same (scrolling) frame, so the map keeps a
-    // content height there instead of filling the wrap.
-    const vh = containerHeight()
-    lastVH = vh
-    const narrow = box.classList.contains('narrow')
-    const under = ctl.offsetHeight + tl.offsetHeight + roundsEl.offsetHeight || 200
-    const above = aboveOf()
-    lastAbove = above
-    lastUnder = under
-    clearClock()
-    const wrapH = wrap.clientHeight || r.height
-    lastWH = wrapH
-    H = narrow ? Math.max(300, Math.min(Math.round(W * 0.85), wrapH)) : Math.max(300, Math.round(wrapH))
-    const k = DPR()
-    cvs.width = Math.round(W * k)
-    cvs.height = Math.round(H * k)
-    cvs.style.height = H + 'px'
-    ctx.setTransform(k, 0, 0, k, 0, 0)
-    // zoom/pan survive a relayout AND a round switch: only the base placement is recomputed
-    const mk = (i, ox, oy, fit) => {
-      const v = S.view[i] || (S.view[i] = { z: 1, dx: 0, dy: 0 })
-      panels[i] = { ox: ox, oy: oy, fit: fit, v: v }
-    }
-    // the map sits in the space BETWEEN the side panels, unless they leave too
-    // little of it - then it goes under them
-    let x0 = narrow || !S.panel ? 0 : left.offsetWidth || 0
-    let x1 = W - (narrow || !S.dpanel ? 0 : right.offsetWidth || 0)
-    const lack = Math.min(W, 360) - (x1 - x0)
-    if (lack > 0) {
-      x0 = Math.max(0, x0 - lack / 2)
-      x1 = Math.min(W, x1 + lack / 2)
-    }
-    // the round clock: on top, in the middle of the map's free space
-    hud.style.left = Math.round(narrow ? W / 2 : ((S.panel ? left.offsetWidth || 0 : 0) + W - (S.dpanel ? right.offsetWidth || 0 : 0)) / 2) + 'px'
-    if (d.radar) {
-      const n = twoPanels ? 2 : 1
-      const aw = x1 - x0,
-        size = d.radar.size,
-        pad = 14,
-        top = n > 1 ? 24 : 0
-      // the same part of both levels, so they keep one scale
-      const b = [0, 1].slice(0, n).map((i) => bounds[i] || [0, 0, 1, 1])
-      const bx0 = Math.min(...b.map((q) => q[0])) * size,
-        by0 = Math.min(...b.map((q) => q[1])) * size
-      const bw2 = Math.max(...b.map((q) => q[2])) * size - bx0,
-        bh2 = Math.max(...b.map((q) => q[3])) * size - by0
-      // two levels: side by side or one under the other, whichever is bigger
-      const fitOf = (cols, rows) => Math.min((aw / cols - 2 * pad) / bw2, (H / rows - 2 * pad - top) / bh2)
-      const rows = n > 1 && fitOf(1, 2) > fitOf(2, 1) ? 2 : 1,
-        cols = n / rows
-      const fit = fitOf(cols, rows)
-      for (let i = 0; i < n; i++) {
-        const cx = x0 + (aw / cols) * ((rows > 1 ? 0 : i) + 0.5)
-        const y0 = (H / rows) * (rows > 1 ? i : 0),
-          cy = y0 + (H / rows + top) / 2
-        mk(i, cx - (bx0 + bw2 / 2) * fit, cy - (by0 + bh2 / 2) * fit, fit)
-        lvl[i] = { x: cx, y: cy, ty: y0 + 20 }
-      }
-    } else if (d.gridb) {
-      const g = d.gridb
-      const fit = Math.min((x1 - x0) / (g.maxx - g.minx), H / (g.maxy - g.miny))
-      mk(0, (x0 + x1) / 2 - ((g.maxx - g.minx) * fit) / 2, (H - (g.maxy - g.miny) * fit) / 2, fit)
-    }
-    sizeCharts()
-  }
-  function toPx(level, x, y) {
-    const p = panels[level] || panels[0] || { ox: 0, oy: 0, fit: 1, v: { z: 1, dx: 0, dy: 0 } }
-    if (d.radar) {
-      const kk = d.radar.size / 1024
-      const u = ((x - d.radar.pos_x) / d.radar.scale) * kk
-      const v = ((d.radar.pos_y - y) / d.radar.scale) * kk
-      return [p.ox + p.v.dx + u * p.fit * p.v.z, p.oy + p.v.dy + v * p.fit * p.v.z]
-    }
-    const g = d.gridb
-    return [p.ox + p.v.dx + (x - g.minx) * p.fit * p.v.z, p.oy + p.v.dy + (g.maxy - y) * p.fit * p.v.z]
-  }
-  function resetView() {
-    for (const p of panels) {
-      if (p) {
-        p.v.z = 1
-        p.v.dx = 0
-        p.v.dy = 0
-      }
-    }
-    draw()
-  }
-  const panelAt = (mx, my) => (twoPanels && lvl[1] && Math.hypot(mx - lvl[1].x, my - lvl[1].y) < Math.hypot(mx - lvl[0].x, my - lvl[0].y) ? 1 : 0)
-
-  // wheel = zoom (around the cursor), LMB drag = pan, dblclick = reset
-  cvs.addEventListener(
-    'wheel',
-    (e) => {
-      e.preventDefault()
-      const p = panels[panelAt(e.offsetX, e.offsetY)]
-      if (!p) return
-      const z2 = Math.max(0.6, Math.min(14, p.v.z * (e.deltaY < 0 ? 1.18 : 1 / 1.18)))
-      const kk = z2 / p.v.z
-      const ax = e.offsetX - p.ox,
-        ay = e.offsetY - p.oy
-      p.v.dx = ax - (ax - p.v.dx) * kk
-      p.v.dy = ay - (ay - p.v.dy) * kk
-      p.v.z = z2
-      draw()
+  const mapViewApi = createMapView({
+    C,
+    S,
+    box,
+    clearClock,
+    ctl,
+    ctx,
+    cvs,
+    d,
+    draw,
+    imgs,
+    left,
+    right,
+    root,
+    roundsEl,
+    sizeCharts,
+    tl,
+    track,
+    twoPanels,
+    wrap,
+    // the clock HUD is created further down
+    live: {
+      get hud() {
+        return hud
+      },
     },
-    { passive: false },
-  )
-  let pan = null
-  cvs.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return
-    pan = { x: e.offsetX, y: e.offsetY, i: panelAt(e.offsetX, e.offsetY) }
-    try {
-      cvs.setPointerCapture(e.pointerId)
-    } catch (err) {
-      /* ignore */
-    }
-    wrap.classList.add('dragging')
   })
-  cvs.addEventListener('pointermove', (e) => {
-    if (!pan) return
-    const p = panels[pan.i]
-    if (p) {
-      p.v.dx += e.offsetX - pan.x
-      p.v.dy += e.offsetY - pan.y
-    }
-    pan.x = e.offsetX
-    pan.y = e.offsetY
-    draw()
-  })
-  const endPan = () => {
-    pan = null
-    wrap.classList.remove('dragging')
-  }
-  cvs.addEventListener('pointerup', endPan)
-  cvs.addEventListener('pointercancel', endPan)
-  cvs.addEventListener('dblclick', resetView)
-  // a click on the map hands the keyboard to the timeline: Space, the arrows,
-  // [ ] (on click: the press itself moves the focus away after its handlers)
-  cvs.addEventListener('click', () => {
-    try {
-      track.focus({ preventScroll: true })
-    } catch (err) {
-      /* ignore */
-    }
-  })
+  const { aboveOf, layout, lvl, panels, resetView, toPx, toned } = mapViewApi
 
   // ---------- the canvas hover: the marker under the pointer -------------
   // Only a MARKER reacts, never a name (names move out of each other's way, a
@@ -1012,7 +654,7 @@ export default function (component) {
   function hoverAt() {
     let b = null,
       best = Infinity
-    if (!pan) {
+    if (!mapViewApi.pan) {
       for (const c of markersApi.marks) {
         const dist = Math.hypot(mouse.x - c.x, mouse.y - c.y)
         if (dist > c.r) continue
@@ -1062,9 +704,9 @@ export default function (component) {
   const { drawIcon } = createCanvasIcons({ C, IC, ctx, draw })
 
   function drawBg() {
-    ctx.clearRect(0, 0, W, H)
+    ctx.clearRect(0, 0, mapViewApi.W, mapViewApi.H)
     ctx.fillStyle = C.bg || 'transparent'
-    ctx.fillRect(0, 0, W, H)
+    ctx.fillRect(0, 0, mapViewApi.W, mapViewApi.H)
     const n = twoPanels ? 2 : 1
     for (let i = 0; i < n; i++) {
       const p = panels[i]
@@ -1155,7 +797,7 @@ export default function (component) {
     visible,
     live: {
       get H() {
-        return H
+        return mapViewApi.H
       },
       get hov() {
         return hov
@@ -1325,7 +967,7 @@ export default function (component) {
       const bw = box.getBoundingClientRect().width,
         cw = wrap.clientWidth,
         ch = wrap.clientHeight
-      if (Math.abs(bw - lastBW) < 1 && Math.abs(cw - lastW) < 1 && Math.abs(ch - lastWH) < 1) return
+      if (Math.abs(bw - mapViewApi.lastBW) < 1 && Math.abs(cw - mapViewApi.lastW) < 1 && Math.abs(ch - mapViewApi.lastWH) < 1) return
       layout()
       draw()
     })
@@ -1346,7 +988,7 @@ export default function (component) {
       pRaf = requestAnimationFrame(() => {
         pRaf = null
         const under = ctl.offsetHeight + tl.offsetHeight + roundsEl.offsetHeight || 200
-        if (Math.abs(aboveOf() - lastAbove) < 1 && Math.abs(under - lastUnder) < 1) return
+        if (Math.abs(aboveOf() - mapViewApi.lastAbove) < 1 && Math.abs(under - mapViewApi.lastUnder) < 1) return
         layout()
         draw()
       })
@@ -1365,7 +1007,7 @@ export default function (component) {
     rzRaf = requestAnimationFrame(() => {
       rzRaf = null
       const bw = box.getBoundingClientRect().width
-      if ((window.innerHeight || 900) === lastVH && Math.abs(bw - lastBW) < 1) return
+      if ((window.innerHeight || 900) === mapViewApi.lastVH && Math.abs(bw - mapViewApi.lastBW) < 1) return
       layout()
       draw()
     })

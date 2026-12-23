@@ -81,7 +81,7 @@ survive) and DOCTYPEs are stripped, and a missing `xmlns` / `viewBox` is
 added. The sanitizer is idempotent - a clean file passes through
 byte-for-byte.
 
-The **SHA-256 pins in `tools/fetch_icons.py` are hashes of the sanitized
+The **SHA-256 pins in `tools/icon_sources.py` are hashes of the sanitized
 content**, not of the raw download. Two upstream files would differ after
 sanitizing anyway (`flashbang.svg` has no `xmlns`; `suicide.svg` carries
 a DOCTYPE with an external DTD), and pinning the sanitized bytes keeps

@@ -118,24 +118,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--if-missing", action="store_true")
     args = parser.parse_args(argv)
     dest = args.dest or os.environ.get("AIMAUDIT_RADAR_DIR") or store.radars_dir()
-    if args.if_missing:
-        if os.environ.get("AIMAUDIT_NO_RADARS") or present(dest):
-            return 0
-        if fetchutil.recently_failed(dest):
-            print("  Radar download failed recently; retrying tomorrow.")
-            return 0
-        print("  Downloading calibrated CS2 Map Icons radars...")
-    try:
-        count = download_radar_set(dest, timeout=20 if args.if_missing else 60)
-    except Exception as exc:
-        print(f"Radar download failed: {exc}", file=sys.stderr)
-        if args.if_missing:
-            fetchutil.mark_failed(dest, exc)
-            return 0
-        return 1
-    fetchutil.clear_failed(dest)
-    print(f"  Radar images ready: {count} maps in {dest}")
-    return 0
+    return fetchutil.run(
+        dest,
+        what="Radar images",
+        if_missing=args.if_missing,
+        opt_out="AIMAUDIT_NO_RADARS",
+        present=lambda: present(dest),
+        download=lambda timeout: download_radar_set(dest, timeout),
+    )
 
 
 if __name__ == "__main__":
