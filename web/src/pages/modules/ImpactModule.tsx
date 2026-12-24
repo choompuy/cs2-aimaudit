@@ -31,7 +31,7 @@ function KastAndFunnel({ kast, funnel, empty, t }: ImpactProps & { kast: DataRow
   const rounds = num(kast.rounds) ?? 0
   return (
     <div className="panel-grid">
-      <Panel title={t('impact_kast', 'KAST components')} aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}>
+      <Panel className="span-3" title={t('impact_kast', 'KAST components')} aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}>
         <Meters
           empty={empty}
           max={rounds || 1}
@@ -45,7 +45,7 @@ function KastAndFunnel({ kast, funnel, empty, t }: ImpactProps & { kast: DataRow
           }))}
         />
       </Panel>
-      <Panel title={t('dc_trade_funnel', 'Trade funnel')}>
+      <Panel className="span-3" title={t('dc_trade_funnel', 'Trade funnel')}>
         <Funnel value={funnel} t={t} />
       </Panel>
     </div>
@@ -55,7 +55,7 @@ function KastAndFunnel({ kast, funnel, empty, t }: ImpactProps & { kast: DataRow
 // how far from a teammate I die, and what that costs
 function IsolationPanel({ iso, t }: ImpactProps & { iso: DataRow }) {
   return (
-    <Panel className="panel-wide" title={t('dc_isolation', 'Isolation at death')} aside={`n=${iso.n ?? 0}`}>
+    <Panel className="span-6 impact-isolation" title={t('dc_isolation', 'Isolation at death')} aside={`n=${iso.n ?? 0}`}>
       <StatTiles
         items={[
           {
@@ -90,6 +90,7 @@ function TimingAndRole({ timing, role, empty, t }: ImpactProps & { timing: DataR
   return (
     <div className="panel-grid">
       <Panel
+        className="span-8"
         title={t('dc_timing', 'When I kill and die')}
         aside={t('dc_after_bomb', 'Deaths after the bomb plant: {v:.0f}% (n={n}).')
           .replace('{v:.0f}', fmtRatio(num(timing.after_bomb_pct), 0))
@@ -108,7 +109,7 @@ function TimingAndRole({ timing, role, empty, t }: ImpactProps & { timing: DataR
         )}
       </Panel>
       {role && (
-        <Panel title={t('dc_role', 'Role (auto)')}>
+        <Panel className="span-4" title={t('dc_role', 'Role (auto)')}>
           <div className="role-card">
             <strong>{t(`dc_role_${role}`, role)}</strong>
             <p>{t(`dc_role_${role}_why`, '')}</p>

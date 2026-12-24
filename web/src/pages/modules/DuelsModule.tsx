@@ -63,10 +63,10 @@ function DuelTiles({ first, classified, t }: DuelProps & { first: DataRow[]; cla
 function WinRateAndLosses({ cond, loss, empty, t }: DuelProps & { cond: DataRow; loss: unknown; empty: string }) {
   return (
     <div className="panel-grid">
-      <Panel title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
+      <Panel className="span-3" title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
         <Meters empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
       </Panel>
-      <Panel title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
+      <Panel className="span-3" title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
         <Meters empty={empty} items={lossItems(loss, t)} />
       </Panel>
     </div>
@@ -76,7 +76,7 @@ function WinRateAndLosses({ cond, loss, empty, t }: DuelProps & { cond: DataRow;
 function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byType: DataRow[] }) {
   return (
     <>
-      <section className="content-section">
+      <section className="content-section duel-table">
         <SectionTitle title={t('duels_distance_bands', 'Duel distance bands')} />
         <RowsTable
           settingsKey="dashboard-duels-distance"
@@ -92,7 +92,7 @@ function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byTy
           ]}
         />
       </section>
-      <section className="content-section">
+      <section className="content-section duel-table">
         <SectionTitle title={t('duels_types', 'Duel types')} />
         <RowsTable
           settingsKey="dashboard-duels-types"
@@ -114,10 +114,10 @@ function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byTy
 function FunnelAndFirstShot({ cond, funnel, empty, t }: DuelProps & { cond: DataRow; funnel: unknown; empty: string }) {
   return (
     <div className="panel-grid">
-      <Panel title={t('dc_trade_funnel', 'Trade funnel')}>
+      <Panel className="span-3" title={t('dc_trade_funnel', 'Trade funnel')}>
         <Funnel value={funnel} t={t} />
       </Panel>
-      <Panel title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
+      <Panel className="span-3" title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
         <Meters empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
       </Panel>
     </div>

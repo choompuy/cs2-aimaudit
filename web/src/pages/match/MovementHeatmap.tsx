@@ -39,7 +39,7 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
       {data?.lower_uri && <Segmented value={level} onChange={setLevel} options={[
         ['upper', t('map_upper', 'Upper')], ['lower', t('map_lower', 'Lower')],
       ]} />}
-      {query.isLoading && <div className="state-panel">{t('loading', 'Loading…')}</div>}
+      {query.isLoading && <div className="state-panel">{t('loading_positions', 'Loading…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {data && !data.radar_uri && <div className="state-panel">{t('map_heatmap_unavailable', 'Calibrated map data is unavailable.')}</div>}
       {data?.radar_uri && (

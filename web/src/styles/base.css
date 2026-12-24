@@ -91,7 +91,6 @@ button {
 .focus-card,
 .state-panel,
 .empty-state,
-.round-strip,
 .job-status,
 .settings-section {
   border: 1px solid var(--border-subtle);

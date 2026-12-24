@@ -19,7 +19,6 @@ export interface MatchBundle {
   tabs: {
     overview: {
       scores: Record<string, { score: number; parts: Array<[string, number]> }>
-      rounds: Row[]
       table: PartsTable | null
       hero: Hero | null
     }

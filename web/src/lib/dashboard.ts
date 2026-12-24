@@ -18,7 +18,7 @@ export function sameSlice(key: QueryKey | undefined, trends: string, matches: bo
 /** The bundle behind the analytics pages: the same cached computation on the server, a slice per page. */
 export function useDashboardBundle<T>(filterKey: string, language: string, page: string) {
   const trends = (PAGE_TRENDS[page] ?? []).join(',')
-  const matches = page === 'progress' || page === 'overview'
+  const matches = page === 'progress' || page === 'overview' || page === 'maps'
   return useQuery({
     queryKey: ['dashboard', 'bundle', filterKey, language, trends, matches],
     queryFn: () => api<T>(`/api/dashboard/bundle?${filterKey}&lang=${language}&trends=${trends}&matches=${matches}`),

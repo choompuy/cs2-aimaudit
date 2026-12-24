@@ -10,6 +10,7 @@ import pandas as pd
 
 import core
 import i18n
+import store
 from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
 from server.viewmodels import tables
@@ -160,6 +161,15 @@ def _round_rows(demo, outcomes: dict) -> list[dict]:
     ]
 
 
+def _recorded_result(demo_id: str) -> str | None:
+    """The win/loss/tie the match record states (what the provider showed), when the
+    demo is bound to one. The score comparison can disagree with it (inferred round
+    winners, side filters), so it wins over the computed one."""
+    entry = store.get_demo(demo_id)
+    result = ((entry or {}).get("match") or {}).get("result")
+    return result if result in ("win", "loss", "tie") else None
+
+
 def _match_header(demo) -> dict:
     windows = (demo.round_windows or {}).values()
     return {
@@ -262,8 +272,9 @@ def build_match_bundle(
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {
-            "overview": {"scores": scores, "rounds": rounds,
-                         "hero": tables.match_hero(summary, demo, player, scores),
+            "overview": {"scores": scores,
+                         "hero": tables.match_hero(summary, demo, player, scores,
+                                                  result=_recorded_result(demo_id)),
                          "table": tables.overview_table(summary, demo, player, t)},
             "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
             "duels": {"replay": _duel_handover(demo, my_duels, player),

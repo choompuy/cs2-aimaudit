@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { gradeMetric } from '../lib/grading'
+import type { Grade } from '../lib/stats'
 import { ProgressBar, type ProgressTone } from './ProgressBar'
 
 /** Small CSS-drawn blocks for the analysis pages: panels, meters, stat tiles,
@@ -91,6 +92,7 @@ interface ColumnItem {
   text: string
   title?: string
   tone?: Tone
+  grade?: Grade
   muted?: boolean
 }
 
@@ -101,7 +103,11 @@ export function Columns({ items, height = 132, empty }: { items: ColumnItem[]; h
   return (
     <div className="columns" style={{ height }}>
       {items.map((item) => (
-        <div key={item.key} className={`column${item.tone ? ` tone-${item.tone}` : ''}${item.muted ? ' muted' : ''}`} title={item.title}>
+        <div
+          key={item.key}
+          className={`column${item.tone ? ` tone-${item.tone}` : ''}${item.grade ? ` grade-${item.grade}` : ''}${item.muted ? ' muted' : ''}`}
+          title={item.title}
+        >
           <span className="column-value">{item.text}</span>
           <div className="column-bar">
             <i style={{ height: `${(((item.value ?? 0) / top) * 100).toFixed(1)}%` }} />

@@ -200,28 +200,6 @@
   gap: var(--space-sm);
 }
 
-.map-gallery {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
-}
-
-.map-gallery button {
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.map-gallery img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-}
-
 .match-hero--scene .match-hero-bg {
   inset: 0;
   opacity: 1;

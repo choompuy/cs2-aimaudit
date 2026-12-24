@@ -178,7 +178,6 @@ export function MatchesPage() {
   const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
   const { artOf } = useMapArtwork(
     (library.data?.matches ?? []).flatMap((match) => (match.map ? [match.map] : [])),
-    false,
     true,
   )
 

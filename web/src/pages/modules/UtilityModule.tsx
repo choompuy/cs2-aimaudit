@@ -1,3 +1,4 @@
+import { type CSSProperties } from 'react'
 import { fmtMoney, fmtPct, fmtRatio, fmtSeconds } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
@@ -13,7 +14,7 @@ const NADES: Array<[string, string, string]> = [
   ['decoy', 'ut_kind_decoy', 'Decoys'],
 ]
 
-export function UtilityModule({ data }: { data: DataRow }) {
+export function UtilityModule({ data, icons }: { data: DataRow; icons?: Record<string, string> }) {
   const { t } = useTranslations()
   const util = obj(data.util)
   const thrown = num(util.thrown) ?? 0
@@ -21,7 +22,7 @@ export function UtilityModule({ data }: { data: DataRow }) {
   return (
     <>
       <UtilityScore scores={obj(data.scores)} t={t} />
-      <UtilityTiles util={util} scores={obj(data.scores)} thrown={thrown} t={t} />
+      <UtilityTiles util={util} scores={obj(data.scores)} thrown={thrown} icons={icons} t={t} />
       <ThrowShare util={util} thrown={thrown} t={t} />
       <UtilityHistory util={util} t={t} />
     </>
@@ -54,7 +55,7 @@ function UtilityScore({ scores, t }: { scores: DataRow; t: Translate }) {
   )
 }
 
-function UtilityTiles({ util, scores, thrown, t }: UtilityProps & { scores: DataRow; thrown: number }) {
+function UtilityTiles({ util, scores, thrown, icons, t }: UtilityProps & { scores: DataRow; thrown: number; icons?: Record<string, string> }) {
   return (
     <StatTiles
       columns={4}
@@ -83,7 +84,13 @@ function UtilityTiles({ util, scores, thrown, t }: UtilityProps & { scores: Data
           key: 'dmg',
           label: t('dc_util_damage', 'Grenade damage'),
           value: String(util.util_dmg ?? 0),
-          sub: `HE ${util.he_dmg ?? 0} · 🔥 ${util.fire_dmg ?? 0}`,
+          sub: (
+            <>
+              HE {util.he_dmg ?? 0} ·{' '}
+              {icons?.burning && <i className="mask-ico small" style={{ '--ico': `url("${icons.burning}")` } as CSSProperties} aria-hidden="true" />}{' '}
+              {util.fire_dmg ?? 0}
+            </>
+          ),
         },
         {
           key: 'team',
@@ -114,7 +121,7 @@ function ThrowShare({ util, thrown, t }: UtilityProps & { thrown: number }) {
   const empty = t('no_data', 'No data for the selected filters.')
   return (
     <div className="panel-grid">
-      <Panel title={t('dc_share_of_throws', 'share of throws')} aside={`${thrown} ${t('dc_thrown_n', 'thrown')}`}>
+      <Panel className="span-4 utility-throws" title={t('dc_share_of_throws', 'share of throws')} aside={`${thrown} ${t('dc_thrown_n', 'thrown')}`}>
         <Meters
           empty={empty}
           items={NADES.filter(([key]) => (num(util[key]) ?? 0) > 0).map(([key, label, fallback]) => ({

@@ -83,6 +83,7 @@ export function TrendChart({
           formatter={(v) => (typeof v === 'number' ? format(v) : '—')}
         />
         <Line
+          type="monotone"
           dataKey="value"
           name={valueName}
           stroke="var(--chart-axis)"
@@ -95,6 +96,7 @@ export function TrendChart({
         />
         {hasRoll && (
           <Line
+            type="monotone"
             dataKey="roll"
             name={rollName}
             stroke="var(--chart-1)"

@@ -37,7 +37,6 @@ export function RowsTable({
   const { t } = useTranslations()
   const { artOf } = useMapArtwork(
     rows.flatMap((row) => (typeof row.map === 'string' ? [row.map] : [])),
-    false,
     true,
   )
   const payload = useMemo(() => {

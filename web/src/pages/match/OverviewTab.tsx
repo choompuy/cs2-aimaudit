@@ -25,28 +25,5 @@ export function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t
       </div>
     )
   }
-  return (
-    <>
-      <TeamTables table={data.table} t={t} head={head} settingsKey="match-overview" />
-      <section className="content-section">
-        <div className="section-heading">
-          <h2>{t('round_results', 'Round results')}</h2>
-          <span>
-            {data.rounds.length} {t('rounds', 'rounds')}
-          </span>
-        </div>
-        <div className="round-strip">
-          {data.rounds.map((round) => (
-            <span
-              key={String(round.round)}
-              title={`${t('col_round', 'Round')} ${String(round.round)} · ${String(round.reason ?? 'unknown')}`}
-              className={`round-dot ${round.winner === 'CT' ? 'ct' : round.winner === 'T' ? 't' : 'unknown'}`}
-            >
-              {String(round.round)}
-            </span>
-          ))}
-        </div>
-      </section>
-    </>
-  )
+  return <TeamTables table={data.table} t={t} head={head} settingsKey="match-overview" />
 }

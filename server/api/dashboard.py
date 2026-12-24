@@ -110,6 +110,18 @@ def _weapon_icons(rows) -> dict[str, str]:
     return {name: icons.icon(key)["uri"] for name in names if (key := icons.weapon_key(name))}
 
 
+def _status_icons() -> dict[str, str]:
+    """Data URIs of the status icons the module pages draw (fire damage, ...)."""
+    from ui import icons
+
+    out = {}
+    for key in ("burning",):
+        ic = icons.icon(key)
+        if ic:
+            out[key] = ic["uri"]
+    return out
+
+
 @router.get("/bundle")
 def dashboard_bundle(
     spec: FilterSpec = Depends(_filter_spec),
@@ -120,7 +132,7 @@ def dashboard_bundle(
     """`trends`: the metric ids whose per-match series the page draws (absent = all,
     empty = none); `matches`: the per-match table. The page asks for what it shows."""
     bundle = localize_dashboard_bundle(build_dashboard_bundle(spec), lang)
-    bundle = {**bundle, "weapon_icons": _weapon_icons(bundle.get("by_weapon"))}
+    bundle = {**bundle, "weapon_icons": _weapon_icons(bundle.get("by_weapon")), "icons": _status_icons()}
     if trends is None and matches:
         return bundle
     bundle = dict(bundle)

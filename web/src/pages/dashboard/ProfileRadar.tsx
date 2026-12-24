@@ -44,7 +44,7 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
                     <span>
                       {t('dash_profile_previous', 'Previous period')} <b>{row.before == null ? '—' : Math.round(row.before)}</b>
                     </span>
-                    <span>
+                    <span style={{ color: 'var(--text-primary)' }}>
                       {t('dash_profile_current', 'Current period')} <b>{Math.round(row.value)}</b>
                     </span>
                     {change != null && (

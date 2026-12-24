@@ -380,14 +380,15 @@ def test_overview_scoreboard_columns(demo, shots, duels):
     assert "rating" not in lean.columns
 
 
-def test_aborted_matches_stay_out_of_the_aggregates():
+def test_short_matches_count_in_the_aggregates():
     import core.aggregate as aggregate
 
     stats = {
         "a": {"me_sid": "me", "rounds": 24, "result": "win", "kills": 20, "deaths": 10},
         "b": {"me_sid": "me", "rounds": 1, "result": "loss", "kills": 0, "deaths": 1},
+        "c": {"me_sid": "me", "rounds": 0, "result": "loss", "kills": 0, "deaths": 0},
     }
     entries = [{"id": key, "name": key} for key in stats]
     frames = aggregate.build_frames(entries, "me", lambda e: stats[e["id"]])
-    assert list(frames.matches["demo_id"]) == ["a"]
-    assert frames.aborted == ["b"] and not frames.pending
+    assert list(frames.matches["demo_id"]) == ["a", "b", "c"]
+    assert not frames.pending

@@ -178,6 +178,7 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               }}
             />
             <Line
+              type="monotone"
               dataKey="missingLine"
               stroke="var(--chart-axis)"
               strokeDasharray="5 4"
@@ -186,7 +187,15 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               activeDot={false}
               isAnimationActive={false}
             />
-            <Line dataKey="recordedLine" stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
+            <Line
+              type="monotone"
+              dataKey="recordedLine"
+              stroke="var(--chart-1)"
+              strokeWidth={2}
+              dot={false}
+              activeDot={false}
+              isAnimationActive={false}
+            />
             <Line
               dataKey="value"
               stroke="none"

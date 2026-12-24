@@ -45,7 +45,6 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
   const rows = [...(data.by_map ?? [])].sort((a, b) => b.n - a.n).slice(0, 7)
   const { artOf } = useMapArtwork(
     rows.map((r) => r.map),
-    false,
     true,
   )
   const number = (v: number | null, digits: number) => (isNumber(v) ? v.toFixed(digits) : '—')

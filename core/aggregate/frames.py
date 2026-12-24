@@ -40,14 +40,8 @@ class Frames:
     weapons: pd.DataFrame  # one row per (match, weapon)
     pending: list = field(default_factory=list)  # demo ids without usable stats
     missing: list = field(default_factory=list)  # demo ids whose file is gone
-    aborted: list = field(default_factory=list)  # demo ids of matches cut short
     players: dict = field(default_factory=dict)
     version: int = STATS_VERSION
-
-
-# A demo with fewer rounds is a match that never really happened (a remake, a crash, everyone
-# left): its 0.00 rating and "loss" would distort every average and chart.
-MIN_MATCH_ROUNDS = 5
 
 
 def _iso(v) -> datetime | None:
@@ -253,7 +247,6 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
     match_rows, duel_rows, weapon_parts = [], [], []
     pending: list[str] = []
     missing: list[str] = []
-    aborted: list[str] = []
     players: dict[str, str] = {}
     for e in entries:
         gone = e.get("status") == "missing"
@@ -269,9 +262,6 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
             players.setdefault(sid, str(stats.get("me_name") or sid))
         if sid != me_sid:
             pending.append(e["id"])  # the cache belongs to another player
-            continue
-        if 0 < _num(stats.get("rounds")) < MIN_MATCH_ROUNDS:
-            aborted.append(e["id"])
             continue
         when = _iso(stats.get("played_at")) or _fallback_time(e)
         map_ = stats.get("map") or e.get("map") or ""
@@ -298,5 +288,5 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
     )
     return Frames(
         matches=matches, duels=duels, weapons=weapons, pending=pending,
-        missing=missing, aborted=aborted, players=players, version=STATS_VERSION,
+        missing=missing, players=players, version=STATS_VERSION,
     )

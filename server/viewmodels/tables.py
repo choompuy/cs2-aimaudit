@@ -108,17 +108,19 @@ def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | Non
     return payload
 
 
-def match_hero(summary: pd.DataFrame, demo, player: str, scores: dict) -> dict | None:
-    """The match header: the player's result and score."""
+def match_hero(summary: pd.DataFrame, demo, player: str, scores: dict, result: str | None = None) -> dict | None:
+    """The match header: the player's result and score. `result` is the recorded
+    outcome when the match is bound to a provider record; else the score decides."""
     if not len(summary):
         return None
     start, names = _teams(summary, demo)
     mine = demo.team_start.get(str(player)) if player else None
     other = next((k for k in scores if k != mine), None)
     own, opp = (scores.get(mine) or {}).get("score"), (scores.get(other) or {}).get("score")
-    result = None
-    if own is not None and opp is not None:
-        result = "win" if own > opp else "loss" if own < opp else "tie"
+    if result not in ("win", "loss", "tie"):
+        result = None
+        if own is not None and opp is not None:
+            result = "win" if own > opp else "loss" if own < opp else "tie"
 
     return {"team": mine, "team_name": names.get(mine) if mine else None, "score": own,
             "opp": opp, "opp_name": names.get(other) if other else None, "result": result, "top": []}

@@ -124,12 +124,28 @@ function sparkCoords(values: number[]): Coord[] {
   }))
 }
 
+const f = (n: number) => n.toFixed(1)
+
+// Catmull-Rom through the points as cubic beziers: smooth, still through every dot
+function smoothPath(coords: Coord[]): string {
+  if (coords.length < 3) return `M${coords.map(({ x, y }) => `${f(x)} ${f(y)}`).join('L')}`
+  let d = `M${f(coords[0].x)} ${f(coords[0].y)}`
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[Math.max(0, i - 1)],
+      p1 = coords[i],
+      p2 = coords[i + 1],
+      p3 = coords[Math.min(coords.length - 1, i + 2)]
+    d += `C${f(p1.x + (p2.x - p0.x) / 6)} ${f(p1.y + (p2.y - p0.y) / 6)} ${f(p2.x - (p3.x - p1.x) / 6)} ${f(p2.y - (p3.y - p1.y) / 6)} ${f(p2.x)} ${f(p2.y)}`
+  }
+  return d
+}
+
 function SparkSvg({ coords, ids }: { coords: Coord[]; ids: string[] }) {
   return (
     <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
       {coords.length > 1 && (
-        <polyline
-          points={coords.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
+        <path
+          d={smoothPath(coords)}
           fill="none"
           stroke="var(--spark-color, var(--chart-1))"
           strokeWidth={1.8}

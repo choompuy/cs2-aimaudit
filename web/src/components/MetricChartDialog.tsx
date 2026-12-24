@@ -108,6 +108,7 @@ function DialogChart({
           }}
         />
         <Line
+          type="monotone"
           dataKey="value"
           name={metricLabel}
           stroke="var(--spark-color, var(--chart-1))"

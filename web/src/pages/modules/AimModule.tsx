@@ -61,7 +61,7 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
   const errGap = lowErrWr != null && num(errHigh?.wr) != null ? lowErrWr - (num(errHigh?.wr) ?? 0) : null
   return (
     <div className="panel-grid aim-analysis-grid">
-      <Panel title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
+      <Panel className="span-4" title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
         <Meters
           empty={empty}
           max={100}
@@ -84,7 +84,11 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
           </p>
         )}
       </Panel>
-      <Panel className="aim-hit-placement" title={t('aim_hit_placement', 'Hit placement')} aside={t('aim_hit_panel_aside', 'Hits · damage · share')}>
+      <Panel
+        className="aim-hit-placement span-4"
+        title={t('aim_hit_placement', 'Hit placement')}
+        aside={t('aim_hit_panel_aside', 'Hits · damage · share')}
+      >
         <HitDistribution groups={hitgroups} t={t} />
       </Panel>
     </div>
@@ -95,7 +99,7 @@ function LadderPanel({ ladder, empty, t }: AimProps & { ladder: DataRow[]; empty
   const ladderMax = Math.max(0, ...ladder.map((r) => num(r.shots) ?? 0))
   return (
     <Panel
-      className="panel-wide aim-ladder-panel"
+      className="aim-ladder-panel span-8"
       title={t('dc_ladder', 'How accuracy changes through a spray')}
       aside={t('dc_bullet_n', 'bullet number in the series')}
     >
@@ -130,7 +134,7 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
   const [safeN, safeAcc] = pair(risky.safe)
   return (
     <div className="panel-grid aim-control-grid">
-      <Panel title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
+      <Panel className="span-4 aim-speed" title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
         <Meters
           empty={empty}
           max={100}
@@ -154,7 +158,7 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
           )}
         </p>
       </Panel>
-      <Panel title={t('aim_discipline_title', 'Control and shot discipline')} aside={t('accuracy', 'Shot accuracy')}>
+      <Panel className="span-4" title={t('aim_discipline_title', 'Control and shot discipline')} aside={t('accuracy', 'Shot accuracy')}>
         <div className="aim-discipline-group">
           <div className="aim-subhead">
             <strong>{t('dc_wr_of_duels', 'Duel win rate')}</strong>
@@ -195,7 +199,7 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
 function BiasPanel({ bias, t }: AimProps & { bias: DataRow }) {
   return (
     <Panel
-      className="panel-wide aim-bias-panel"
+      className="aim-bias-panel span-6"
       title={t('dc_bias_card', 'Crosshair correction pattern')}
       aside={`${t('dc_bias_sample', 'shots analyzed')}: ${bias.n ?? 0}`}
     >
@@ -212,7 +216,7 @@ function BiasPanel({ bias, t }: AimProps & { bias: DataRow }) {
 
 function AimTrends({ trends, summary, t }: AimProps & { trends: Record<string, DataRow[]>; summary: DataRow }) {
   return (
-    <section className="aim-trend-section">
+    <section className="aim-trend-section span-6">
       <SectionTitle title={t('aim_history_title', 'Aim over time')} />
       <p className="aim-panel-note aim-trend-note">
         {t('aim_trend_explainer', 'Each point is one match. Open a graph to inspect match values and comparisons.')}

@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
-export type MapArtwork = { icon?: string; background?: string; screens?: string[] }
+export type MapArtwork = { icon?: string; background?: string }
 
-export function useMapArtwork(names: string[], gallery = false, iconsOnly = false) {
+export function useMapArtwork(names: string[], iconsOnly = false) {
   const maps = [...new Set(names.map((name) => name.toLowerCase()).filter(Boolean))].sort().slice(0, 100).join(',')
   const query = useQuery({
-    queryKey: ['map-artwork', maps, gallery, iconsOnly],
+    queryKey: ['map-artwork', maps, iconsOnly],
     queryFn: () =>
       api<{ status: 'ready' | 'missing'; images: Record<string, MapArtwork> }>(
-        `/api/dashboard/maps/images?maps=${encodeURIComponent(maps)}&gallery=${gallery}&icons_only=${iconsOnly}`,
+        `/api/dashboard/maps/images?maps=${encodeURIComponent(maps)}&icons_only=${iconsOnly}`,
       ),
     enabled: Boolean(maps),
     staleTime: 300_000,

@@ -28,6 +28,7 @@ interface ModuleBundle {
   more: Record<string, unknown>
   players?: Record<string, string>
   filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
+  icons?: Record<string, string>
   benchmarks?: { metrics?: Record<string, { best: 'high' | 'low'; bands: [number, number, number] }> }
 }
 
@@ -88,13 +89,16 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
             </span>
           </div>
           <Suspense fallback={<div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}>
-            {module === 'aim' && <AimModule data={bundle.data} trends={bundle.trends ?? {}} summary={summary} duels={bundle.counts.duels} />}
-            {module === 'duels' && <DuelsModule data={bundle.data} byBand={bundle.by_band} byType={bundle.by_duel_type} />}
-            {module === 'utility' && <UtilityModule data={bundle.data} />}
-            {module === 'impact' && <ImpactModule data={bundle.data} />}
+            <div className={`module-grid module-${module}`}>
+              {module === 'aim' && <AimModule data={bundle.data} trends={bundle.trends ?? {}} summary={summary} duels={bundle.counts.duels} />}
+              {module === 'duels' && <DuelsModule data={bundle.data} byBand={bundle.by_band} byType={bundle.by_duel_type} />}
+              {module === 'utility' && <UtilityModule data={bundle.data} icons={bundle.icons} />}
+              {module === 'impact' && <ImpactModule data={bundle.data} />}
+            </div>
             {module === 'maps' && (
               <MapsModule
                 rows={bundle.by_map}
+                matches={(bundle.matches ?? []) as never}
                 ratingBands={bundle.benchmarks?.metrics?.rating?.bands}
                 winRateBands={bundle.benchmarks?.metrics?.win_rate?.bands}
               />

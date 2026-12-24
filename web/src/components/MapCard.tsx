@@ -3,23 +3,8 @@ import { fmtPct, fmtRatio } from '../lib/fmt'
 import { prettyMap } from '../lib/cells'
 import { ProgressBar, type ProgressTone } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
-import { useState } from 'react'
-import { useMapArtwork } from '../lib/mapArtwork'
+import { MatchDots, type Dot } from './MatchDots'
 import { MapIcon } from './MapIcon'
-
-function MapGallery({ map, onSelect }: { map: string; onSelect: (image: string) => void }) {
-  const artwork = useMapArtwork([map], true).artOf(map)
-  if (!artwork?.screens || artwork.screens.length < 2) return null
-  return (
-    <div className="map-gallery">
-      {artwork.screens.map((image, index) => (
-        <button key={index} type="button" onClick={() => onSelect(image)} aria-label={`${map} ${index + 1}`}>
-          <img src={image} alt="" loading="lazy" />
-        </button>
-      ))}
-    </div>
-  )
-}
 
 type MapCardLabels = {
   excellent: string
@@ -57,6 +42,7 @@ export function MapCard({
   labels,
   sampleLabel,
   matchesLabel,
+  dots,
 }: {
   map: string
   artwork?: { background?: string; icon?: string }
@@ -76,9 +62,8 @@ export function MapCard({
   labels: MapCardLabels
   sampleLabel: string
   matchesLabel: string
+  dots: Dot[]
 }) {
-  const [selectedImage, setSelectedImage] = useState<string>()
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const winGrade = gradeMetric(winRate, winRateThresholds)
   const winColor = gradeColor(winGrade)
   const winTone: ProgressTone = winGrade === 'excellent' ? 'gold' : winGrade === 'good' ? 'positive' : winGrade === 'poor' ? 'negative' : 'normal'
@@ -92,7 +77,7 @@ export function MapCard({
   return (
     <article className="map-card">
       <header className={`map-card-hero${artwork?.background ? ' map-card-hero--scene' : ''}`}>
-        {artwork?.background && <img src={selectedImage ?? artwork.background} alt="" loading="lazy" className="map-card-art" />}
+        {artwork?.background && <img src={artwork.background} alt="" loading="lazy" className="map-card-art" />}
         <div className="map-card-hero-content">
           <div className="map-card-identity">
             <MapIcon src={artwork?.icon} />
@@ -130,10 +115,10 @@ export function MapCard({
           <dd>{percent(kast)}</dd>
         </div>
       </dl>
+      <MatchDots dots={dots} label={labels.rating} />
       {matches < 5 && <p className="map-card-sample">{sampleLabel}</p>}
-      <details className="map-card-details" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+      <details className="map-card-details">
         <summary>{labels.details}</summary>
-        {detailsOpen && <MapGallery map={map} onSelect={setSelectedImage} />}
         <dl>
           <div>
             <dt>{labels.sides}</dt>

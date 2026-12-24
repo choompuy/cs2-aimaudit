@@ -10,10 +10,12 @@ export function MapsModule({
   rows: mapRows,
   ratingBands,
   winRateBands,
+  matches,
 }: {
   rows: DataRow[]
   ratingBands?: [number, number, number]
   winRateBands?: [number, number, number]
+  matches: DataRow[]
 }) {
   const { t } = useTranslations()
   const [sort, setSort] = useState<'rating' | 'win_rate' | 'n'>('rating')
@@ -39,6 +41,14 @@ export function MapsModule({
   }
   const sorted = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b[sort]) ?? -Infinity) - (num(a[sort]) ?? -Infinity))
   const { status, artOf } = useMapArtwork(sorted.map((row) => String(row.map)))
+  const dotsOf = (map: string) =>
+    matches.flatMap((m) => {
+      const value = num(m.rating)
+      const score = Array.isArray(m.score) ? m.score.join(':') : ''
+      return m.map === map && value != null
+        ? [{ id: String(m.demo_id), value, title: `${String(m.played_at ?? '').slice(0, 10)} · ${score} · ${value.toFixed(2)}` }]
+        : []
+    })
   return (
     <>
       <section className="maps-overview">
@@ -72,6 +82,7 @@ export function MapsModule({
               headshots={num(r.hs_pct)}
               accuracy={num(r.accuracy)}
               opening={num(r.open_win_pct)}
+              dots={dotsOf(String(r.map))}
               ratingThresholds={ratingThresholds}
               winRateThresholds={winRateThresholds}
               labels={labels}

@@ -1,10 +1,9 @@
+import { gradeOf, histogram, median } from '../../lib/stats'
 import { PAGE_TRENDS } from '../../lib/dashboard'
 import { fmtMetric, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
-import { ProgressBar, type ProgressTone } from '../../components/ProgressBar'
-import { gradeMetric, type GradeLevel } from '../../lib/grading'
 import { Columns, FormStrip, Meters, Panel, StatTiles, type StatItem } from '../../components/viz'
 import { type DataRow, TrendSection, SectionTitle, obj, rows, num } from './shared'
 
@@ -150,55 +149,26 @@ function MatchHistory({ matches, ratingBands, t }: { matches: DataRow[]; ratingB
 
 function RatingDistribution({ rows: history, bands, t }: { rows: DataRow[]; bands?: [number, number, number]; t: Translate }) {
   const [excellent, good, bad] = bands ?? [1.4, 1.1, 0.9]
-  const counts: Record<GradeLevel, number> = { excellent: 0, good: 0, normal: 0, poor: 0 }
-  let total = 0
-  for (const row of history) {
-    const value = num(row.value)
-    if (value == null) continue
-    const level = gradeMetric(value, { excellent, good, bad })
-    if (level) {
-      counts[level] += 1
-      total += 1
-    }
-  }
-  const bandsView: Array<{ level: GradeLevel; label: string }> = [
-    { level: 'excellent', label: t('grade_excellent', 'Excellent') },
-    { level: 'good', label: t('grade_good', 'Good') },
-    { level: 'normal', label: t('grade_normal', 'Average') },
-    { level: 'poor', label: t('grade_poor', 'Needs work') },
-  ]
+  const values = history.flatMap((row) => num(row.value) ?? [])
+  const bins = histogram(values, 0.2, 2.4)
+  const middle = median(values)
   return (
-    <section className="rating-distribution">
-      <header>
-        <div>
-          <span className="eyebrow">{t('progress_rating_tiers', 'RATING TIERS')}</span>
-          <h2>{t('rating_distribution', 'Rating distribution')}</h2>
-          <p>
-            {t(
-              'rating_distribution_note',
-              'Your match-level HLTV Rating 1.0, grouped by the editable benchmark bands. This is not a FACEIT or Premier rank.',
-            )}
-          </p>
-        </div>
-        <strong>
-          {total}
-          <small> {t('module_matches', 'matches')}</small>
-        </strong>
-      </header>
-      <div className="rating-distribution-grid">
-        {bandsView.map(({ level, label }) => {
-          const percent = total ? (counts[level] / total) * 100 : 0
-          const tone: ProgressTone = level === 'excellent' ? 'gold' : level === 'good' ? 'positive' : level === 'poor' ? 'negative' : 'normal'
-          return (
-            <article className={`rating-distribution-item rating-${level}`} key={level}>
-              <span>{label}</span>
-              <strong>{counts[level]}</strong>
-              <small>{total ? `${Math.round(percent)}%` : '—'}</small>
-              <ProgressBar value={percent} tone={tone} />
-            </article>
-          )
-        })}
-      </div>
-    </section>
+    <Panel
+      title={t('rating_distribution', 'Rating distribution')}
+      aside={`${values.length} ${t('module_matches', 'matches')} · ${t('median', 'median')} ${middle?.toFixed(2) ?? '—'}`}
+    >
+      <Columns
+        height={160}
+        empty={t('no_data', 'No data for the selected filters.')}
+        items={bins.map((bin) => ({
+          key: String(bin.from),
+          label: bin.from.toFixed(1),
+          value: bin.count,
+          text: bin.count ? String(bin.count) : '',
+          title: `${bin.from.toFixed(1)}–${(bin.from + 0.2).toFixed(1)}: ${bin.count}`,
+          grade: gradeOf(bin.from + 0.1, { best: 'high', bands: [excellent, good, bad] }),
+        }))}
+      />
+    </Panel>
   )
 }

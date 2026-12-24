@@ -679,6 +679,9 @@
 .column.muted {
   opacity: 0.4;
 }
+.column[class*='grade-'] {
+  --tone: var(--grade);
+}
 
 .mirror {
   display: grid;
