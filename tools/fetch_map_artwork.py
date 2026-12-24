@@ -67,11 +67,11 @@ def download(dest: Path, timeout: float = 30, reuse: bool = False) -> int:
         record = {}
         # The upstream icon path is derived from the map name.
         icon_file = f"{name}-icon.webp"
-        jobs.append((name, "icon", icon_file, f"{BASE}/images/{name}.png"))
-        screens = _screen_names(name, entry)
-        for index, filename in enumerate(screens):
-            output = f"{name}-scene-{index + 1}.webp"
-            jobs.append((name, "scene", output, f"{BASE}/images/thumbs/{filename}"))
+        jobs.append((name, "icon", icon_file, [f"{BASE}/images/{name}.png"]))
+        # one loading screen per map is shown; the later ones stand in when it is not there
+        urls = [f"{BASE}/images/thumbs/{filename}" for filename in _screen_names(name, entry)]
+        if urls:
+            jobs.append((name, "scene", f"{name}-scene-1.webp", urls))
         result[name] = record
     if not jobs:
         raise ValueError("no map artwork entries")
@@ -79,17 +79,20 @@ def download(dest: Path, timeout: float = 30, reuse: bool = False) -> int:
     failed: list[str] = []
 
     def fetch(job):
-        name, kind, filename, url = job
+        name, kind, filename, urls = job
         if reuse and (dest / filename).is_file():
             return name, kind, filename
-        try:
-            fetchutil.write(str(dest / filename), _webp(fetchutil.get(url, timeout), kind == "icon"))
-        except Exception as exc:  # noqa: BLE001 - reported once, after the others
-            if not (isinstance(exc, urllib.error.HTTPError) and exc.code == 404):
-                failed.append(f"{filename}: {exc}")
-            if not (dest / filename).is_file():
-                return name, kind, None
-        return name, kind, filename
+        error = None
+        for url in urls:
+            try:
+                fetchutil.write(str(dest / filename), _webp(fetchutil.get(url, timeout), kind == "icon"))
+                return name, kind, filename
+            except Exception as exc:  # noqa: BLE001 - reported once, after the others
+                if not (isinstance(exc, urllib.error.HTTPError) and exc.code == 404):
+                    error = exc
+        if error is not None:
+            failed.append(f"{filename}: {error}")
+        return name, kind, filename if (dest / filename).is_file() else None
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(fetch, job) for job in jobs]

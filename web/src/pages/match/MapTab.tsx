@@ -22,14 +22,21 @@ const finiteOrNull = (value: unknown) => (typeof value === 'number' && Number.is
 
 export function MapPoints({ data, demoId, player, t }: { data: MapData; demoId: string; player: string; t: Translate }) {
   const [view, setView] = useState<'duels' | 'movement'>('duels')
-  return <>
-    <div className="map-view-switch">
-      <Segmented value={view} onChange={setView} options={[
-        ['duels', t('dash_duels', 'Duels')], ['movement', t('map_time_heatmap', 'Time heatmap')],
-      ]} />
-    </div>
-    {view === 'movement' ? <MovementHeatmap demoId={demoId} player={player} map={data.map} t={t} /> : <DuelMapPoints data={data} t={t} />}
-  </>
+  return (
+    <>
+      <div className="map-view-switch">
+        <Segmented
+          value={view}
+          onChange={setView}
+          options={[
+            ['duels', t('dash_duels', 'Duels')],
+            ['movement', t('map_time_heatmap', 'Time heatmap')],
+          ]}
+        />
+      </div>
+      {view === 'movement' ? <MovementHeatmap demoId={demoId} player={player} map={data.map} t={t} /> : <DuelMapPoints data={data} t={t} />}
+    </>
+  )
 }
 
 function DuelMapPoints({ data, t }: { data: MapData; t: Translate }) {
@@ -283,9 +290,7 @@ function DuelMapPoints({ data, t }: { data: MapData; t: Translate }) {
               </div>
             ))}
           </div>
-          {picked && (
-            <PickedPanel point={picked} data={data} t={t} onClear={() => setPicked(null)} />
-          )}
+          {picked && <PickedPanel point={picked} data={data} t={t} onClear={() => setPicked(null)} />}
           <section className="panel map-detail-panel">
             <h3>{activeZone?.name || t('map_all_zones', 'All zones')}</h3>
             {activeZone && (
@@ -417,16 +422,7 @@ function PointMarkers({
         return (
           <g key={`${String(point.tick)}-${index}`} className="map-duel-markers" opacity={dim ? 0.2 : 1}>
             {lines && myOn && oppOn && mx != null && my != null && ox != null && oy != null && (
-              <line
-                x1={mx}
-                y1={my}
-                x2={ox}
-                y2={oy}
-                stroke={color}
-                strokeWidth={marked ? 3 : 2}
-                opacity={marked ? 1 : 0.65}
-                pointerEvents="none"
-              />
+              <line x1={mx} y1={my} x2={ox} y2={oy} stroke={color} strokeWidth={marked ? 3 : 2} opacity={marked ? 1 : 0.65} pointerEvents="none" />
             )}
             {lines && myOn && oppOn && mx != null && my != null && ox != null && oy != null && (
               <line

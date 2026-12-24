@@ -27,11 +27,10 @@ def test_download_and_read_map_artwork(tmp_path, monkeypatch):
     assert fetch.download(tmp_path) == 1
     assert fetch.present(tmp_path)
     monkeypatch.setattr(fetch.store, "map_artwork_dir", lambda: str(tmp_path))
-    result = map_images(["DE_DUST2"], gallery=True)
+    result = map_images(["DE_DUST2"])
     art = result["images"]["de_dust2"]
     assert art["icon"].startswith("data:image/webp;base64,")
-    assert art["background"] == art["screens"][0]
-    assert len(art["screens"]) == 2
+    assert art["background"].startswith("data:image/webp;base64,")
     assert "background" not in map_images(["de_dust2"], icons_only=True)["images"]["de_dust2"]
 
 
@@ -86,3 +85,24 @@ def test_clearing_artwork_leaves_other_files(tmp_path, monkeypatch):
         (tmp_path / name).write_bytes(b"x")
     assert store.caches.clear_map_artwork() == len(ours)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["holiday.webp", "notes.txt"]
+
+
+def test_one_loading_screen_per_map_with_the_next_as_a_stand_in(tmp_path, monkeypatch):
+    base = f"{fetch.BASE}/images/thumbs/de_nuke"
+    screens = [f"{base}_png.png", f"{base}_1_png.png", f"{base}_2_png.png"]
+    manifest = {"maps": {"de_nuke": {"thumb_paths": screens}}}
+    asked = []
+
+    def get(url, timeout):
+        if url.endswith("available.json"):
+            return json.dumps(manifest).encode()
+        asked.append(url)
+        if url == screens[0]:
+            raise OSError("reset")
+        return png()
+
+    monkeypatch.setattr(fetch.fetchutil, "get", get)
+    assert fetch._screen_names("de_nuke", manifest["maps"]["de_nuke"])[0] == "de_nuke_png.png"
+    assert fetch.download(tmp_path) == 1
+    assert [url for url in asked if "thumbs" in url] == screens[:2]
+    assert sorted(p.name for p in tmp_path.glob("*scene*")) == ["de_nuke-scene-1.webp"]

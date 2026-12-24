@@ -161,13 +161,22 @@ def _round_rows(demo, outcomes: dict) -> list[dict]:
     ]
 
 
-def _recorded_result(demo_id: str) -> str | None:
-    """The win/loss/tie the match record states (what the provider showed), when the
-    demo is bound to one. The score comparison can disagree with it (inferred round
-    winners, side filters), so it wins over the computed one."""
-    entry = store.get_demo(demo_id)
-    result = ((entry or {}).get("match") or {}).get("result")
-    return result if result in ("win", "loss", "tie") else None
+def _recorded_result(demo, demo_id: str, player: str) -> str | None:
+    """The win/loss/tie the match record states (what the provider showed), as seen by
+    `player`. The score comparison can disagree with it (inferred round winners), so it
+    wins over the computed one. None without a record or when the teams are unknown."""
+    record = (store.get_demo(demo_id) or {}).get("match") or {}
+    result = record.get("result")
+    if result not in ("win", "loss", "tie"):
+        return None
+    # the record is written from one account's side
+    account = str((record.get("extra") or {}).get("account") or store.read_accounts().get("steam_id64") or "")
+    theirs, mine = demo.team_start.get(account), demo.team_start.get(player)
+    if theirs is None or mine is None:
+        return None
+    if mine == theirs or result == "tie":
+        return result
+    return "loss" if result == "win" else "win"
 
 
 def _match_header(demo) -> dict:
@@ -202,8 +211,10 @@ def build_match_bundle(
     if player not in set(map(str, demo.players.get("sid", []))):
         player = str(demo.players.iloc[0]["sid"]) if len(demo.players) else ""
 
+    recorded = _recorded_result(demo, demo_id, player)
     material = {
         "demo": demo_id,
+        "result": recorded,  # the record can be bound after the first build
         "revision": list(revision),  # a linked file can be replaced under the same id
         "player": player,
         "filters": spec.model_dump(mode="json"),
@@ -274,7 +285,7 @@ def build_match_bundle(
         "tabs": {
             "overview": {"scores": scores,
                          "hero": tables.match_hero(summary, demo, player, scores,
-                                                  result=_recorded_result(demo_id)),
+                                                  result=recorded),
                          "table": tables.overview_table(summary, demo, player, t)},
             "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
             "duels": {"replay": _duel_handover(demo, my_duels, player),

@@ -96,30 +96,25 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
 
 
 @router.get("/maps/images")
-def dashboard_map_images(maps: str = Query(default="", max_length=6000), gallery: bool = False, icons_only: bool = False):
+def dashboard_map_images(maps: str = Query(default="", max_length=6000), icons_only: bool = False):
     from server.services.map_images import map_images
 
-    return map_images(maps.split(","), gallery=gallery, icons_only=icons_only)
+    return map_images(maps.split(","), icons_only=icons_only)
+
+
+def _icon_uris(keys: dict[str, str | None]) -> dict[str, str]:
+    """Data URIs by the name the page uses, for the icons that are installed."""
+    from ui import icons
+
+    return {name: icon["uri"] for name, key in keys.items() if key and (icon := icons.icon(key))}
 
 
 def _weapon_icons(rows) -> dict[str, str]:
-    """Data URIs of the weapon icons of the by-weapon rows, when icons are installed."""
+    """The icons of the by-weapon rows."""
     from ui import icons
 
     names = [str(row.get("weapon")) for row in rows or [] if isinstance(row, dict)]
-    return {name: icons.icon(key)["uri"] for name in names if (key := icons.weapon_key(name))}
-
-
-def _status_icons() -> dict[str, str]:
-    """Data URIs of the status icons the module pages draw (fire damage, ...)."""
-    from ui import icons
-
-    out = {}
-    for key in ("burning",):
-        ic = icons.icon(key)
-        if ic:
-            out[key] = ic["uri"]
-    return out
+    return _icon_uris({name: icons.weapon_key(name) for name in names})
 
 
 @router.get("/bundle")
@@ -132,7 +127,7 @@ def dashboard_bundle(
     """`trends`: the metric ids whose per-match series the page draws (absent = all,
     empty = none); `matches`: the per-match table. The page asks for what it shows."""
     bundle = localize_dashboard_bundle(build_dashboard_bundle(spec), lang)
-    bundle = {**bundle, "weapon_icons": _weapon_icons(bundle.get("by_weapon")), "icons": _status_icons()}
+    bundle = {**bundle, "weapon_icons": _weapon_icons(bundle.get("by_weapon")), "icons": _icon_uris({"burning": "burning"})}
     if trends is None and matches:
         return bundle
     bundle = dict(bundle)

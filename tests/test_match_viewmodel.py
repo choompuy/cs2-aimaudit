@@ -118,3 +118,24 @@ def test_match_bundle_is_cached_until_invalidated_or_the_file_changes(demo):
     assert build(("fx-cache", 1, 1)) is not first
 
 
+
+
+def test_recorded_result_follows_the_viewed_player_and_reaches_the_cache(demo, monkeypatch):
+    from fakes import S1
+    from server.viewmodels import match as view
+
+    start = demo.team_start
+    mate = next(s for s in start if s != S1 and start[s] == start[S1])
+    enemy = next(s for s in start if start[s] != start[S1])
+    record = {}
+    monkeypatch.setattr(view.store, "get_demo", lambda demo_id: {"match": record})
+
+    def result(player):
+        bundle = build_match_bundle(demo, demo_id="fx-result", player=player)
+        return bundle["tabs"]["overview"]["hero"]["result"]
+
+    computed = result(S1)
+    stated = "win" if computed != "win" else "loss"
+    record.update(result=stated, extra={"account": S1})  # bound after the first build
+    assert result(S1) == result(mate) == stated
+    assert result(enemy) == ("loss" if stated == "win" else "win")

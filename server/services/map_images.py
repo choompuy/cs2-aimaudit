@@ -32,7 +32,7 @@ def _image(folder: Path, filename: str) -> str | None:
         return None
 
 
-def map_images(names: list[str], gallery: bool = False, icons_only: bool = False) -> dict:
+def map_images(names: list[str], icons_only: bool = False) -> dict:
     folder = Path(store.map_artwork_dir())
     try:
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -49,12 +49,11 @@ def map_images(names: list[str], gallery: bool = False, icons_only: bool = False
         if icon:
             art["icon"] = icon
         listed = record.get("screens", [])
-        screens = [] if icons_only else [uri for i in range(1, 5) if f"{name}-scene-{i}.webp" in listed
-                   and (uri := _image(folder, f"{name}-scene-{i}.webp"))]
-        if screens:
-            art["background"] = screens[0]
-            if gallery:
-                art["screens"] = screens
+        scenes = [] if icons_only else [f"{name}-scene-{i}.webp" for i in range(1, 5)]
+        scene = next((uri for f in scenes if f in listed and (uri := _image(folder, f))), None)
+        if scene:
+            art["background"] = scene
+
         if art:
             images[name] = art
     return {"status": "ready", "images": images}

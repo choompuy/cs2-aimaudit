@@ -33,12 +33,23 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
   return (
     <section className="map-view-section">
       <div className="section-heading">
-        <h2>{map ? prettyMap(map) : t('tab_map', 'Map')} · {t('map_time_heatmap', 'Time heatmap')}</h2>
+        <h2>
+          {map ? prettyMap(map) : t('tab_map', 'Map')} · {t('map_time_heatmap', 'Time heatmap')}
+        </h2>
       </div>
-      <p className="map-heatmap-help">{t('map_time_help', 'Time spent alive in each area, sampled four times per second. Side and round filters apply.')}</p>
-      {data?.lower_uri && <Segmented value={level} onChange={setLevel} options={[
-        ['upper', t('map_upper', 'Upper')], ['lower', t('map_lower', 'Lower')],
-      ]} />}
+      <p className="map-heatmap-help">
+        {t('map_time_help', 'Time spent alive in each area, sampled four times per second. Side and round filters apply.')}
+      </p>
+      {data?.lower_uri && (
+        <Segmented
+          value={level}
+          onChange={setLevel}
+          options={[
+            ['upper', t('map_upper', 'Upper')],
+            ['lower', t('map_lower', 'Lower')],
+          ]}
+        />
+      )}
       {query.isLoading && <div className="state-panel">{t('loading_positions', 'Loading…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {data && !data.radar_uri && <div className="state-panel">{t('map_heatmap_unavailable', 'Calibrated map data is unavailable.')}</div>}
@@ -54,11 +65,21 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
                   <stop offset="100%" stopColor="#dd345f" stopOpacity="0" />
                 </radialGradient>
               </defs>
-              <image href={level === 'lower' && data.lower_uri ? data.lower_uri : data.radar_uri}
-                width={data.radar_size} height={data.radar_size} preserveAspectRatio="none" />
+              <image
+                href={level === 'lower' && data.lower_uri ? data.lower_uri : data.radar_uri}
+                width={data.radar_size}
+                height={data.radar_size}
+                preserveAspectRatio="none"
+              />
               {cells.map((c) => (
-                <circle key={`${c.x}-${c.y}`} cx={c.x} cy={c.y} r={data.radar_size * 0.024}
-                  fill="url(#movement-heat)" opacity={peak ? 0.72 * Math.sqrt(c.seconds / peak) : 0}>
+                <circle
+                  key={`${c.x}-${c.y}`}
+                  cx={c.x}
+                  cy={c.y}
+                  r={data.radar_size * 0.024}
+                  fill="url(#movement-heat)"
+                  opacity={peak ? 0.72 * Math.sqrt(c.seconds / peak) : 0}
+                >
                   <title>{time(c.seconds)}</title>
                 </circle>
               ))}
@@ -67,12 +88,24 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
           <aside className="panel map-detail-panel">
             <h3>{t('map_time_summary', 'Time summary')}</h3>
             <dl className="map-detail-stats">
-              <div><dt>{t('map_sampled_time', 'Sampled time')}</dt><dd>{time(seconds)}</dd></div>
-              <div><dt>{t('map_peak_cell', 'Busiest cell')}</dt><dd>{time(peak)}</dd></div>
-              <div><dt>{t('map_visited_cells', 'Visited cells')}</dt><dd>{cells.length}</dd></div>
+              <div>
+                <dt>{t('map_sampled_time', 'Sampled time')}</dt>
+                <dd>{time(seconds)}</dd>
+              </div>
+              <div>
+                <dt>{t('map_peak_cell', 'Busiest cell')}</dt>
+                <dd>{time(peak)}</dd>
+              </div>
+              <div>
+                <dt>{t('map_visited_cells', 'Visited cells')}</dt>
+                <dd>{cells.length}</dd>
+              </div>
             </dl>
             <div className="heatmap-scale" />
-            <div className="heatmap-scale-labels"><span>{t('map_less', 'Less')}</span><span>{t('map_more', 'More')}</span></div>
+            <div className="heatmap-scale-labels">
+              <span>{t('map_less', 'Less')}</span>
+              <span>{t('map_more', 'More')}</span>
+            </div>
             {!cells.length && <p>{t('map_no_data', 'No data')}</p>}
           </aside>
         </div>
