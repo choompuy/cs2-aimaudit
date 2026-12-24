@@ -1,9 +1,7 @@
 // The map view: radar images, the canvas size and level panels, zoom and pan.
-import { rgba } from './helpers.js'
 import { CMP_W, DPR, NARROW_W } from './constants.js'
 
 export function createMapView({
-  C,
   S,
   box,
   clearClock,
@@ -25,16 +23,15 @@ export function createMapView({
   wrap,
   live,
 }) {
-  // The art differs a lot in brightness from map to map: it is brought to one
-  // level, where the markers stand out and the walls are still readable.
+  // The map tab shows the radar at brightness(0.72) with its own colours:
+  // the replay draws the same, no desaturation and no per-map auto-level.
   const toned = [],
     bounds = [],
-    RADAR_LEVEL = 0.4
+    RADAR_BRIGHT = 0.72
   function prepRadar(im, i) {
     const n = im.naturalWidth,
       m = im.naturalHeight
     if (!n || !m) return
-    let bright = 0.8
     try {
       const K = 128,
         sc = document.createElement('canvas')
@@ -46,39 +43,30 @@ export function createMapView({
       let x0 = K,
         y0 = K,
         x1 = -1,
-        y1 = -1,
-        sum = 0,
-        cnt = 0
+        y1 = -1
       for (let y = 0; y < K; y++)
         for (let q = 0; q < K; q++) {
-          const o = (y * K + q) * 4
-          if (px[o + 3] < 40) continue
+          if (px[(y * K + q) * 4 + 3] < 40) continue
           if (q < x0) x0 = q
           if (q > x1) x1 = q
           if (y < y0) y0 = y
           if (y > y1) y1 = y
-          const l = (0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255
-          if (l > 0.06) {
-            sum += l
-            cnt += 1
-          } // the black gaps are not the art
         }
       if (x1 > x0 && y1 > y0) bounds[i] = [x0 / K, y0 / K, (x1 + 1) / K, (y1 + 1) / K]
-      if (cnt) bright = Math.max(0.6, Math.min(1.6, RADAR_LEVEL / (sum / cnt)))
     } catch (e) {
-      /* the whole image then, at a fixed brightness */
+      /* the whole image then */
     }
     const c = document.createElement('canvas')
     c.width = n
     c.height = m
     const x = c.getContext('2d')
     const canFilter = typeof x.filter === 'string'
-    if (canFilter) x.filter = 'saturate(0.5) brightness(' + bright.toFixed(2) + ')'
+    if (canFilter) x.filter = 'brightness(' + RADAR_BRIGHT + ')'
     // without the outermost pixels: some images carry a thin frame there
     x.drawImage(im, 2, 2, n - 4, m - 4, 2, 2, n - 4, m - 4)
-    if (!canFilter && bright < 1) {
+    if (!canFilter) {
       x.globalCompositeOperation = 'source-atop'
-      x.fillStyle = rgba(C.bg, 1 - bright)
+      x.fillStyle = 'rgba(0,0,0,' + (1 - RADAR_BRIGHT).toFixed(2) + ')'
       x.fillRect(0, 0, n, m)
     }
     toned[i] = c

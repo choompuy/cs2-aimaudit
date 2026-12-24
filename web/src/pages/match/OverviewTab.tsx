@@ -15,11 +15,12 @@ export function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t
           <strong className={score && score.score > other ? 'won' : undefined}>{score?.score ?? '—'}</strong> {part.name}
         </h3>
         <div className="side-parts" title={t('ov_parts_help', 'Rounds won per side')}>
-          {score && groupSideWins(score.parts).map(([side, n]) => (
-            <span key={side} className={`side-badge ${side.toLowerCase()}`}>
-              {side} · {n}
-            </span>
-          ))}
+          {score &&
+            groupSideWins(score.parts).map(([side, n]) => (
+              <span key={side} className={`side-badge ${side.toLowerCase()}`}>
+                {side} · {n}
+              </span>
+            ))}
         </div>
       </div>
     )

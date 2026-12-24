@@ -352,6 +352,174 @@
 }
 
 /* map tab */
+.map-view-switch {
+  margin-bottom: var(--space-md);
+}
+.map-heatmap-help,
+.heatmap-scale-labels {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-heatmap-help {
+  margin-bottom: var(--space-md);
+}
+.heatmap-scale {
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #5d284c, #dd345f, #ff6939, #ffdc55);
+}
+.map-analysis-frame svg image {
+  filter: brightness(0.72);
+}
+.heatmap-scale-labels {
+  display: flex;
+  justify-content: space-between;
+}
+.map-analysis-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+.map-analysis-frame {
+  position: relative;
+  width: 100%;
+  margin: 0;
+}
+.map-analysis-frame svg {
+  touch-action: none;
+}
+.map-zone-marker {
+  cursor: pointer;
+}
+.map-zone-marker text {
+  fill: white;
+  font-size: 18px;
+  font-weight: 750;
+  pointer-events: none;
+}
+.map-analysis-frame svg [data-map-marker]:focus,
+.map-zone-marker:focus {
+  outline: none;
+}
+.map-zone-marker .map-zone-kd {
+  font-size: 13px;
+}
+.map-point-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-xs);
+  width: min(13.75rem, 100%);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  pointer-events: none;
+}
+.map-point-tooltip strong {
+  color: var(--text-primary);
+}
+.map-point-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.map-point-weapon .weapon-icon,
+.map-picked-weapon .weapon-icon {
+  width: auto;
+  height: 1rem;
+  aspect-ratio: var(--weapon-ar);
+}
+.map-picked-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.map-picked-duel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.map-picked-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-zone-marker:hover circle,
+.map-zone-marker:focus circle {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+.map-zoom-controls {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+.map-analysis-sidebar,
+.map-detail-panel {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.map-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+.map-summary-stat {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  text-align: center;
+}
+.map-summary-stat span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-summary-stat strong {
+  font-size: var(--font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+.map-detail-stats,
+.map-side-stats {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.map-detail-stats > div,
+.map-side-stats > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-size-xs);
+}
+.map-detail-stats dt,
+.map-side-stats span {
+  color: var(--text-secondary);
+}
+.map-detail-stats dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 60em) {
+  .map-analysis-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .map-view-section {
   min-width: 0;
 }
@@ -368,7 +536,6 @@
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-1);
 }
 .radar-frame svg {
   display: block;
@@ -403,9 +570,14 @@
   border-radius: 50%;
   background: var(--text-primary);
 }
-.legend-diamond {
-  border: 2px solid var(--text-primary);
-  transform: rotate(45deg);
+.legend-triangle {
+  background: var(--text-primary);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.map-legend .legend-circle,
+.map-legend .legend-triangle {
+  width: 0.5rem;
+  height: 0.5rem;
 }
 .legend-kill {
   border-radius: 50%;

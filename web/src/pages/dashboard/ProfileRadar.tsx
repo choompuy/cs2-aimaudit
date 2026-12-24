@@ -41,9 +41,21 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
                 return (
                   <div className="profile-tooltip">
                     <strong>{row.label}</strong>
-                    <span>{t('dash_profile_previous', 'Previous period')} <b>{row.before == null ? '—' : Math.round(row.before)}</b></span>
-                    <span>{t('dash_profile_current', 'Current period')} <b>{Math.round(row.value)}</b></span>
-                    {change != null && <span>{t('dash_profile_change', 'Change')} <b className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>{change > 0 ? '+' : ''}{change}</b></span>}
+                    <span>
+                      {t('dash_profile_previous', 'Previous period')} <b>{row.before == null ? '—' : Math.round(row.before)}</b>
+                    </span>
+                    <span>
+                      {t('dash_profile_current', 'Current period')} <b>{Math.round(row.value)}</b>
+                    </span>
+                    {change != null && (
+                      <span>
+                        {t('dash_profile_change', 'Change')}{' '}
+                        <b className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>
+                          {change > 0 ? '+' : ''}
+                          {change}
+                        </b>
+                      </span>
+                    )}
                   </div>
                 )
               }}
@@ -52,8 +64,16 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
         </ResponsiveContainer>
       )}
       <div className="profile-legend">
-        <span><i className="profile-current" />{t('dash_profile_current', 'Current period')}</span>
-        {hasPrevious && <span><i className="profile-previous" />{t('dash_profile_previous', 'Previous period')}</span>}
+        <span>
+          <i className="profile-current" />
+          {t('dash_profile_current', 'Current period')}
+        </span>
+        {hasPrevious && (
+          <span>
+            <i className="profile-previous" />
+            {t('dash_profile_previous', 'Previous period')}
+          </span>
+        )}
       </div>
       <ul className="radar-values">
         {rows.map((row) => {

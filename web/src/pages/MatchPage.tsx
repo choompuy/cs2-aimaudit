@@ -69,7 +69,7 @@ function MatchTabContent({ tab, bundle, demoId, t }: { tab: MatchTab; bundle: Ma
     case 'utility':
       return <Utility data={bundle.tabs.utility} t={t} />
     case 'map':
-      return <MapPoints data={bundle.tabs.map} t={t} />
+      return <MapPoints data={bundle.tabs.map} demoId={demoId} player={bundle.player} t={t} />
     case 'replay':
       return <Replay demoId={demoId} rounds={bundle.tabs.replay.rounds} />
   }

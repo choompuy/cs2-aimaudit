@@ -63,11 +63,7 @@ export function createTimeline({
   }
   if (d.out && d.out.end != null && d.out.win) {
     const ewhy = endWhy(d.out.why)
-    addBm(
-      d.out.end,
-      (d.out.win === 'CT' ? lab.won_ct || 'CT' : lab.won_t || 'T') + ' \u00B7 ' + (lab['why_' + ewhy] || ewhy),
-      WHY_ICON[ewhy],
-    )
+    addBm(d.out.end, (d.out.win === 'CT' ? lab.won_ct || 'CT' : lab.won_t || 'T') + ' \u00B7 ' + (lab['why_' + ewhy] || ewhy), WHY_ICON[ewhy])
   }
   const track = el('div', 'rr-track')
   track.tabIndex = 0

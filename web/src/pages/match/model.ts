@@ -40,7 +40,16 @@ export interface MatchBundle {
     }
     duels: { table: TablePayload | null; replay: Record<string, { round: number; tick: number; victim: string }> }
     utility: { known: boolean; table: PartsTable | null }
-    map: { map: string | null; points: Row[]; has_positions: boolean; radar_uri: string | null; radar_size: number; has_lower: boolean }
+    map: {
+      map: string | null
+      player_name?: string
+      points: Row[]
+      has_positions: boolean
+      radar_uri: string | null
+      radar_size: number
+      has_lower: boolean
+      weapon_icons: Record<string, [string, number, number]>
+    }
     replay: { rounds: Row[]; has_data: boolean }
   }
 }

@@ -14,6 +14,7 @@ from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
 from server.viewmodels import tables
 from server.viewmodels.dashboard import _clean
+from ui import icons as ui_icons
 from ui import radar as radar_image
 
 # A finished match does not change: entries leave only when the cache is full or the user
@@ -242,8 +243,12 @@ def build_match_bundle(
     if len(utility):
         utility["player"] = utility["sid"].astype(str).map(demo.names).fillna(utility["sid"].astype(str))
     map_points = core.kill_points(demo, player, filters) if player else pd.DataFrame()
+    weapon_icon_keys: set[str] = set()
     if len(map_points):
         map_points["opponent_name"] = map_points["opponent"].astype(str).map(demo.names).fillna(map_points["opponent"].astype(str))
+        keys = [ui_icons.weapon_key(w) or "" for w in map_points["weapon"]]
+        map_points["weapon_key"] = keys
+        weapon_icon_keys = {k for k in keys if k}
     map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
     rounds = _round_rows(demo, outcomes)
     t = i18n.make_t(lang if lang in i18n.STR else "en")
@@ -266,6 +271,8 @@ def build_match_bundle(
             "utility": {"known": utility_known,
                         "table": tables.utility_table(utility, demo, player, t) if utility_known else None},
             "map": {"map": demo.header.get("map_name"), **map_projection,
+                    "player_name": names.get(str(player), str(player or "—")),
+                    "weapon_icons": ui_icons.payload(weapon_icon_keys) if weapon_icon_keys else {},
                     "has_positions": bool(len(map_points))},
             "replay": {"rounds": rounds, "has_data": bool(demo.round_windows)},
         },

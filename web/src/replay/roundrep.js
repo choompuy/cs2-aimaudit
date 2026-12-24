@@ -606,10 +606,9 @@ export default function (component) {
   const ctx = cvs.getContext('2d')
   const imgs = []
   const twoPanels = !!(d.radar && d.radar.lo)
-  // What is drawn of a radar image is a toned-down copy: the art is the
-  // background, the only saturated colours on the map are the two teams.
-  // bounds[i] is where the art really is (the images have wide empty margins):
-  // the map is fitted by it, not by the whole image.
+  // What is drawn of a radar image is a border-cropped copy at the same
+  // brightness(0.72) as the match map tab; bounds[i] is where the art really
+  // is (the images have wide empty margins): the map is fitted by it.
   const mapViewApi = createMapView({
     C,
     S,

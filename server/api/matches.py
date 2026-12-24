@@ -11,10 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 import core
 import store
 from server.schemas import MatchFilterSpec
+from server.services.cache import TTLCache
 from server.viewmodels.dashboard import _clean
 from server.viewmodels.match import build_match_bundle
 
 router = APIRouter(prefix="/api/matches")
+
+
+_movement_cache = TTLCache(maxsize=16, ttl=600)
 
 
 def _match_filter(
@@ -58,6 +62,21 @@ def _revision(request: Request, demo_id: str) -> tuple:
         return request.app.state.demo_cache.revision(demo_id)
     except (KeyError, OSError):
         return ()  # _load_demo answers with the matching HTTP error
+
+
+@router.get("/{demo_id}/movement-map")
+async def match_movement_map(
+    demo_id: str, request: Request, player: str,
+    spec: MatchFilterSpec = Depends(_match_filter),
+):
+    from server.viewmodels.movement_map import movement_map
+
+    revision = _revision(request, demo_id)
+    demo = await _load_demo(request, demo_id)
+    if player not in set(map(str, demo.players.get("sid", []))):
+        raise HTTPException(status_code=404, detail="Player not found")
+    key = (demo_id, revision, player, spec.side, spec.round_from, spec.round_to)
+    return await asyncio.to_thread(_movement_cache.get_or_create, key, lambda: movement_map(demo, player, spec))
 
 
 @router.get("/{demo_id}/bundle")

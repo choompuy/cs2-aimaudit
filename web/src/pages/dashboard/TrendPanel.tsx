@@ -64,11 +64,12 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
   const mode = selectedMode ?? MODES.find(([id]) => all.some((row) => row.kind === id))?.[0] ?? 'premier'
   const modeRows = all.filter((row) => row.kind === mode)
   const maps = [...new Set(modeRows.filter((row) => row.type === 12).map((row) => row.map))].sort()
-  const map = maps.includes(selectedMap) ? selectedMap : maps[0] ?? ''
-  const rows = modeRows.filter((row) => row.type === 11 ? !maps.length : row.map === map)
+  const map = maps.includes(selectedMap) ? selectedMap : (maps[0] ?? '')
+  const rows = modeRows.filter((row) => (row.type === 11 ? !maps.length : row.map === map))
   const competitive = rows[0]?.type === 12
   const points = rows.map((row, i) => ({
-    ...row, i,
+    ...row,
+    i,
     recordedLine: null as number | null,
     missingLine: null as number | null,
   }))
@@ -77,7 +78,10 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
     points[i][key] = points[i].value
     points[i - 1][key] = points[i - 1].value
   }
-  const ticks = axisTicks(rows.map((row) => row.value), competitive)
+  const ticks = axisTicks(
+    rows.map((row) => row.value),
+    competitive,
+  )
   const images = query.data?.rank_images
   const rankLabel = t('col_match_rank', 'Rank')
   const dateLabel = (date?: string) => {
@@ -90,29 +94,58 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
       <header>
         <h2>{rankLabel}</h2>
         <div className="chip-row">
-          <Select scale="sm" aria-label={t('dash_rank_mode', 'Game mode')} value={mode} onChange={(e) => { setMode(e.target.value as Mode); setMap('') }}>
-            {MODES.map(([id, key, fallback]) => <option key={id} value={id}>{t(key, fallback)}</option>)}
-          </Select>
           {maps.length > 0 && (
             <Select scale="sm" aria-label={t('col_map', 'Map')} value={map} onChange={(e) => setMap(e.target.value)}>
-              {maps.map((name) => <option key={name} value={name}>{prettyMap(name)}</option>)}
+              {maps.map((name) => (
+                <option key={name} value={name}>
+                  {prettyMap(name)}
+                </option>
+              ))}
             </Select>
           )}
+          <Select
+            scale="sm"
+            aria-label={t('dash_rank_mode', 'Game mode')}
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value as Mode)
+              setMap('')
+            }}
+          >
+            {MODES.map(([id, key, fallback]) => (
+              <option key={id} value={id}>
+                {t(key, fallback)}
+              </option>
+            ))}
+          </Select>
         </div>
       </header>
       {query.error && <p className="state-error">{query.error.message}</p>}
       {points.length ? (
         <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={points} margin={{ top: 14, right: 14, bottom: 8, left: 0 }}
+          <LineChart
+            data={points}
+            margin={{ top: 14, right: 14, bottom: 8, left: 0 }}
             onClick={(state) => {
               const row = points[Number(state?.activeTooltipIndex)]
               if (row) navigate(`/match/${encodeURIComponent(row.demo_id)}/overview`)
-            }}>
+            }}
+          >
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="i" tickFormatter={(i: number) => dateLabel(points[i]?.date)}
-              tick={{ fill: 'var(--chart-axis)', fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
-            <YAxis width={88} ticks={ticks} domain={[ticks[0] ?? 0, ticks[ticks.length - 1] ?? 1]}
-              tickLine={false} axisLine={false}
+            <XAxis
+              dataKey="i"
+              tickFormatter={(i: number) => dateLabel(points[i]?.date)}
+              tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+              tickLine={false}
+              axisLine={false}
+              minTickGap={24}
+            />
+            <YAxis
+              width={88}
+              ticks={ticks}
+              domain={[ticks[0] ?? 0, ticks[ticks.length - 1] ?? 1]}
+              tickLine={false}
+              axisLine={false}
               tick={({ x, y, payload }) => {
                 const value = Number(payload.value)
                 return (
@@ -122,39 +155,57 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
                     </div>
                   </foreignObject>
                 )
-              }} />
-            <Tooltip wrapperStyle={{ pointerEvents: 'none' }} content={({ active, payload }) => {
-              const row = active ? payload?.[0]?.payload as RankRow | undefined : undefined
-              if (!row) return null
-              return (
-                <div className="rank-chart-tooltip">
-                  <MatchSummary
-                    point={{ ...row, map: prettyMap(row.map), date: row.date.slice(0, 10) }}
-                    metricLabel={rankLabel}
-                    valueLabel={<RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />}
-                    resultLabel={(result) => t(`result_${result}`, result || '—')}
-                    locale={language}
-                    variant="timeline"
-                  />
-                  {row.inferred && <small className="rank-chart-note">{t('dash_rank_carried', 'Last known rank; no update in this demo.')}</small>}
-                </div>
-              )
-            }} />
-            <Line dataKey="missingLine" stroke="var(--chart-axis)" strokeDasharray="5 4" strokeWidth={2}
-              dot={false} activeDot={false} isAnimationActive={false} />
-            <Line dataKey="recordedLine" stroke="var(--chart-1)" strokeWidth={2}
-              dot={false} activeDot={false} isAnimationActive={false} />
-            <Line dataKey="value" stroke="none"
+              }}
+            />
+            <Tooltip
+              wrapperStyle={{ pointerEvents: 'none' }}
+              content={({ active, payload }) => {
+                const row = active ? (payload?.[0]?.payload as RankRow | undefined) : undefined
+                if (!row) return null
+                return (
+                  <div className="rank-chart-tooltip">
+                    <MatchSummary
+                      point={{ ...row, map: prettyMap(row.map), date: row.date.slice(0, 10) }}
+                      metricLabel={rankLabel}
+                      valueLabel={<RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />}
+                      resultLabel={(result) => t(`result_${result}`, result || '—')}
+                      locale={language}
+                      variant="timeline"
+                    />
+                    {row.inferred && <small className="rank-chart-note">{t('dash_rank_carried', 'Last known rank; no update in this demo.')}</small>}
+                  </div>
+                )
+              }}
+            />
+            <Line
+              dataKey="missingLine"
+              stroke="var(--chart-axis)"
+              strokeDasharray="5 4"
+              strokeWidth={2}
+              dot={false}
+              activeDot={false}
+              isAnimationActive={false}
+            />
+            <Line dataKey="recordedLine" stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
+            <Line
+              dataKey="value"
+              stroke="none"
               dot={(props) => {
                 const row = props.payload as RankRow
                 return props.cx == null || props.cy == null ? null : (
                   <circle cx={props.cx} cy={props.cy} r={3} fill={row.inferred ? 'var(--chart-axis)' : 'var(--chart-1)'} />
                 )
-              }} isAnimationActive={false} />
+              }}
+              isAnimationActive={false}
+            />
           </LineChart>
         </ResponsiveContainer>
       ) : (
-        <p className="empty-state">{query.isLoading || query.data?.pending ? t('loading_match_ranks', 'Loading ranks…') : t('dash_no_rank_data', 'No rank history for this mode.')}</p>
+        <p className="empty-state">
+          {query.isLoading || query.data?.pending
+            ? t('loading_match_ranks', 'Loading ranks…')
+            : t('dash_no_rank_data', 'No rank history for this mode.')}
+        </p>
       )}
     </section>
   )

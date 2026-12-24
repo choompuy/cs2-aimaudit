@@ -113,7 +113,7 @@ function CellContent({ c, cell, icons }: { c: TableColumn; cell: Cell; icons: Da
   }
   if (c.t === 'badge' && cell[1] !== '') {
     const raw = String(cell[0])
-    const ico = c.mk && (raw === 'death' || raw === 'kill') ? icon('skull') : undefined
+    const ico = c.mk && raw === 'kill' ? (icon('domination') ?? icon('skull')) : c.mk && raw === 'death' ? icon('skull') : undefined
     const mark = ico ? <span className="mk ic" style={iconStyle(ico, 1)} /> : null
     return (
       <span className={`badge${cell[3] ? ` tone-${cell[3]}` : ''}`}>

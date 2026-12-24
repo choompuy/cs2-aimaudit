@@ -21,6 +21,20 @@ export function rankDelta(rank: MatchRank): number {
   return rank.old > 0 ? rank.new - rank.old : 0
 }
 
+// "20,000": the thousands digits and the comma stay at the badge size
+// (font-size-xs), the last three digits shrink to font-size-2xs
+export function PremierScore({ value }: { value: number }) {
+  const text = Math.round(value).toLocaleString('en-US')
+  const cut = text.lastIndexOf(',')
+  if (cut < 0) return <span className="premier-score-lo">{text}</span>
+  return (
+    <>
+      <span className="premier-score-hi">{text.slice(0, cut + 1)}</span>
+      <span className="premier-score-lo">{text.slice(cut + 1)}</span>
+    </>
+  )
+}
+
 function Avatar({ steamId, name }: { steamId: string; name: string }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => {
@@ -71,7 +85,7 @@ export function RankDisplay({ rank, rankImages }: { rank?: MatchRank | null; ran
     <div className="rank-display">
       {rank?.type === 11 && (
         <span className={`premier-rating premier-tier-${premierTier(rank.new)}`} title={rankTitle}>
-          {rank.new}
+          <PremierScore value={rank.new} />
         </span>
       )}
       {icon && <img className="competitive-rank" src={icon} alt={rankTitle} title={rankTitle} />}

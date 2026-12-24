@@ -169,7 +169,7 @@ def duels_table(duels: pd.DataFrame, names: dict, t: T) -> dict | None:
         "flags": flags,
         "tick": _col(duels, "tick"),
     }
-    return schema.payload("duels", rows, t=t, icons={**ic, **icons.payload(["skull"])},
+    return schema.payload("duels", rows, t=t, icons={**ic, **icons.payload(["skull", "domination"])},
                           row_keys=[str(v) for v in rows["tick"]])
 
 
