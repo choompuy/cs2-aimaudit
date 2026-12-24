@@ -1,73 +1,4 @@
 /* ------------------------------------------------------------------ shared statistic primitives */
-.stat-tile-card {
-  display: grid;
-  gap: var(--space-md);
-  min-width: 0;
-  padding: var(--space-lg);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  font-variant-numeric: tabular-nums;
-}
-.stat-tile-head,
-.stat-tile-reading,
-.stat-tile-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  min-width: 0;
-}
-.stat-tile-head > span {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-.stat-tile-reading {
-  justify-content: flex-start;
-  flex-wrap: wrap;
-}
-.stat-tile-reading > strong {
-  font-size: var(--font-size-2xl);
-  line-height: 1.05;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-}
-.stat-grade {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-.stat-grade-excellent {
-  color: var(--text-secondary);
-}
-.stat-grade-good {
-  color: var(--text-secondary);
-}
-.stat-grade-normal {
-  color: var(--text-secondary);
-}
-.stat-grade-poor {
-  color: var(--text-secondary);
-}
-.stat-tile-foot {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-.stat-tile-foot small {
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-.stat-tile-foot b {
-  margin-right: var(--space-xs);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.stat-tile-foot .delta-up {
-  color: var(--positive);
-}
-.stat-tile-foot .delta-down {
-  color: var(--negative);
-}
 .rating-badge {
   display: inline-flex;
   align-items: center;
@@ -86,19 +17,6 @@
 .rating-badge > small {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-}
-
-@media (max-width: 38.75em) {
-  .stat-tile-card {
-    padding: var(--space-lg);
-  }
-  .stat-tile-reading > strong {
-    font-size: var(--font-size-2xl);
-  }
-}
-
-.stat-tile-extra {
-  min-width: 0;
 }
 .progress-rating-history .trend-grid {
   grid-template-columns: 1fr;

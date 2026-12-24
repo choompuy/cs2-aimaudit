@@ -499,15 +499,13 @@
 .panel {
   display: grid;
   align-content: start;
-  gap: var(--space-lg);
+  gap: var(--space-md);
   min-width: 0;
-  padding: var(--space-lg);
+  overflow-x: auto;
+  padding: var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--card-bg);
-}
-.panel-wide {
-  margin-top: var(--space-lg);
+  background: var(--surface-1);
 }
 .panel-head {
   display: flex;
@@ -524,6 +522,15 @@
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   text-align: right;
+}
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.panel-actions a {
+  color: var(--accent);
+  font-size: var(--font-size-xs);
 }
 .panel-empty {
   padding: var(--space-lg) 0;

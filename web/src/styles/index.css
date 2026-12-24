@@ -14,4 +14,7 @@
 @import './ui-surfaces.css';
 @import './score-breakdown.css';
 @import './maps.css';
-@import './density.css';
+@import './layout.css';
+@import './overview.css';
+@import './module-pages.css';
+@import './details.css';

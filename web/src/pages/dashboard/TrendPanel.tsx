@@ -7,6 +7,7 @@ import { MatchSummary } from '../../components/MatchSummary'
 import { RankDisplay, type MatchRank } from '../../components/PlayerIdentity'
 import { api } from '../../lib/api'
 import { prettyMap } from '../../lib/cells'
+import { Panel } from '../../components/viz'
 import { type Translate } from '../../lib/i18n'
 import { useAppStore } from '../../store/app'
 
@@ -90,10 +91,11 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
     return Number.isNaN(parsed.getTime()) ? date.slice(0, 10) : parsed.toLocaleDateString(language, { day: 'numeric', month: 'short' })
   }
   return (
-    <section className="panel trend-panel">
-      <header>
-        <h2>{rankLabel}</h2>
-        <div className="chip-row">
+    <Panel
+      className="trend-panel"
+      title={rankLabel}
+      actions={
+        <>
           {maps.length > 0 && (
             <Select scale="sm" aria-label={t('col_map', 'Map')} value={map} onChange={(e) => setMap(e.target.value)}>
               {maps.map((name) => (
@@ -118,8 +120,9 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               </option>
             ))}
           </Select>
-        </div>
-      </header>
+        </>
+      }
+    >
       {query.error && <p className="state-error">{query.error.message}</p>}
       {points.length ? (
         <ResponsiveContainer width="100%" height={300}>
@@ -216,6 +219,6 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
             : t('dash_no_rank_data', 'No rank history for this mode.')}
         </p>
       )}
-    </section>
+    </Panel>
   )
 }

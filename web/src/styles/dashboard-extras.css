@@ -6,106 +6,11 @@
 }
 
 /* Dashboard skill profile */
-.dashboard-profile-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  gap: var(--space-lg);
-  min-width: 0;
-  margin-top: var(--space-lg);
-  padding: var(--space-xl);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: radial-gradient(90% 80% at 100% 0%, var(--accent-soft), transparent 70%), var(--card-bg);
-}
-.dashboard-section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-lg);
-  margin-bottom: 0;
-}
-.dashboard-section-head h2 {
-  margin: var(--space-xs) 0;
-  font-size: var(--font-size-lg);
-  font-weight: 750;
-  letter-spacing: -0.025em;
-}
-.dashboard-section-head p {
-  max-width: 33.75rem;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-}
-.dashboard-section-head select {
-  flex: none;
-  min-height: 2.125rem;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  font-size: var(--font-size-xs);
-}
 .eyebrow {
   color: var(--accent);
   font-size: var(--font-size-xs);
   font-weight: 800;
   letter-spacing: 0.12em;
-}
-.dashboard-profile-card .score-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
-  gap: var(--space-sm);
-}
-.dashboard-profile-card .score-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  color: var(--text-secondary);
-  text-decoration: none;
-}
-.dashboard-profile-card .score-card > span {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-.dashboard-profile-card .score-card:hover {
-  background: var(--surface-2);
-}
-.dashboard-profile-card .score-card > strong {
-  color: var(--text-primary);
-  font-size: var(--font-size-xl);
-  line-height: 1.2;
-}
-.dashboard-profile-card .score-card small {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-.dashboard-profile-card .score-card .progress-bar {
-  width: 100%;
-}
-.reading-callout {
-  padding: var(--space-md) var(--space-lg);
-  border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: var(--accent-soft);
-}
-.reading-callout strong {
-  font-size: var(--font-size-xs);
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.reading-callout p {
-  margin-top: var(--space-xs);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
 }
 .weapon-icon {
   display: block;
@@ -114,22 +19,6 @@
   background: currentColor;
   -webkit-mask: var(--weapon-icon) center/contain no-repeat;
   mask: var(--weapon-icon) center/contain no-repeat;
-}
-@media (max-width: 65em) {
-  .dashboard-profile-card .score-card {
-    padding: var(--space-md);
-  }
-}
-@media (max-width: 42.5em) {
-  .dashboard-profile-card {
-    padding: var(--space-lg);
-  }
-  .dashboard-section-head {
-    flex-direction: column;
-  }
-  .dashboard-section-head select {
-    width: 100%;
-  }
 }
 
 /* Dashboard-only filter controls and denser secondary score summaries. */

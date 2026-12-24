@@ -84,7 +84,6 @@ button {
 
 /* shared surfaces and labels */
 .metric-card,
-.score-card,
 .chart-card,
 .trend-card,
 .insight-card,
@@ -98,7 +97,6 @@ button {
   background: var(--card-bg);
 }
 .metric-top > span,
-.score-card > span,
 .trend-card span,
 .setting-value span,
 .focus-card span,

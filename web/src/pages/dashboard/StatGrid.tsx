@@ -1,4 +1,5 @@
 import { Sparkline } from '../../components/Sparkline'
+import { StatTile } from '../../components/StatTile'
 import { prettyMap } from '../../lib/cells'
 import { type Translate } from '../../lib/i18n'
 import { gradeOf, isNotable, isNumber, scalePosition } from '../../lib/stats'
@@ -30,10 +31,21 @@ function Stat({ metric, data, summary, t, language }: Props & { metric: Metric }
     .filter((p) => isNumber(p.value))
     .map((p) => ({ ...p, map: prettyMap(p.map) }))
   const names = { excellent: 'Excellent', good: 'Good', normal: 'Average', poor: 'Needs work' }
+  const change =
+    isNumber(delta) && delta !== 0
+      ? {
+          text: `${delta > 0 ? '▲' : '▼'} ${formatMetric(Math.abs(delta), metric)}`,
+          tone: notable ? (better ? ('up' as const) : ('down' as const)) : ('' as const),
+          title: t('dash_vs_previous', 'vs previous period'),
+        }
+      : null
   return (
-    <article className="stat">
-      <header>
-        <span>{label}</span>
+    <StatTile
+      label={label}
+      value={formatMetric(value, metric)}
+      change={change}
+      scale={known && benchmark && grade ? { position: scalePosition(value, benchmark), grade, verdict: t(`grade_${grade}`, names[grade]) } : null}
+      sparkline={
         <Sparkline
           points={points}
           openChartLabel={t('metric_chart_expand', 'Expand graph')}
@@ -46,23 +58,7 @@ function Stat({ metric, data, summary, t, language }: Props & { metric: Metric }
           helpText={t('metric_chart_help', 'Each point is one match. Select a match to inspect its details, then open it.')}
           matchesLabel={t('metric_chart_history', 'Match history')}
         />
-      </header>
-      <p>
-        <strong>{formatMetric(value, metric)}</strong>
-        {isNumber(delta) && delta !== 0 && (
-          <small className={notable ? (better ? 'up' : 'down') : ''} title={t('dash_vs_previous', 'vs previous period')}>
-            {delta > 0 ? '▲' : '▼'} {formatMetric(Math.abs(delta), metric)}
-          </small>
-        )}
-      </p>
-      {known && benchmark && grade && (
-        <footer>
-          <span className="stat-scale" aria-hidden="true">
-            <i style={{ left: `${scalePosition(value, benchmark)}%` }} className={`grade-${grade}`} />
-          </span>
-          <span className={`grade-${grade}`}>{t(`grade_${grade}`, names[grade])}</span>
-        </footer>
-      )}
-    </article>
+      }
+    />
   )
 }

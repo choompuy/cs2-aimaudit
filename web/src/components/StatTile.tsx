@@ -1,57 +1,44 @@
 import type { ReactNode } from 'react'
-import { gradeColor, gradeMetric, type GradeThresholds } from '../lib/grading'
 
+export type StatGrade = 'excellent' | 'good' | 'normal' | 'poor'
+
+/** A headline number with its change, its history and its place on a benchmark scale. */
 export function StatTile({
   label,
   value,
-  numericValue,
-  thresholds,
-  lowerIsBetter = false,
-  delta,
-  deltaFormatter,
-  deltaLabel,
-  sampleLabel,
-  labels,
   sparkline,
-  className = '',
-  children,
+  change,
+  scale,
 }: {
   label: string
   value: string
-  numericValue: number | null | undefined
-  thresholds: GradeThresholds
-  lowerIsBetter?: boolean
-  delta?: number | null
-  deltaFormatter?: (value: number) => string
-  deltaLabel?: string
-  sampleLabel?: string
-  labels: { excellent: string; good: string; normal: string; poor: string }
   sparkline?: ReactNode
-  className?: string
-  children?: ReactNode
+  change?: { text: string; tone: 'up' | 'down' | ''; title: string } | null
+  /** position 0-100 on four equal zones, worst to best */
+  scale?: { position: number; grade: StatGrade; verdict: string } | null
 }) {
-  const level = gradeMetric(numericValue, thresholds)
-  const color = gradeColor(level)
-  const deltaText =
-    delta == null || !Number.isFinite(delta) ? null : deltaFormatter ? deltaFormatter(delta) : `${delta > 0 ? '+' : ''}${delta.toFixed(2)}`
-  const deltaImproved = delta != null && Number.isFinite(delta) && delta > 0 !== Boolean(lowerIsBetter)
   return (
-    <article className={`stat-tile-card${className ? ` ${className}` : ''}`}>
-      <header className="stat-tile-head">
+    <article className="stat">
+      <header>
         <span>{label}</span>
         {sparkline}
       </header>
-      <div className="stat-tile-reading">
-        <strong style={color ? { color } : undefined}>{value}</strong>
-        {level && <span className={`stat-grade stat-grade-${level}`}>{labels[level]}</span>}
-      </div>
-      {children && <div className="stat-tile-extra">{children}</div>}
-      <footer className="stat-tile-foot">
-        <span>
-          {deltaText && <b className={deltaImproved ? 'delta-up' : delta !== 0 ? 'delta-down' : ''}>{deltaText}</b>} {deltaLabel}
-        </span>
-        {sampleLabel && <small>{sampleLabel}</small>}
-      </footer>
+      <p>
+        <strong>{value}</strong>
+        {change && (
+          <small className={change.tone} title={change.title}>
+            {change.text}
+          </small>
+        )}
+      </p>
+      {scale && (
+        <footer>
+          <span className="stat-scale" aria-hidden="true">
+            <i style={{ left: `${scale.position}%` }} className={`grade-${scale.grade}`} />
+          </span>
+          <span className={`grade-${scale.grade}`}>{scale.verdict}</span>
+        </footer>
+      )}
     </article>
   )
 }

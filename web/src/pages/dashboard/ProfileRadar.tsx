@@ -1,4 +1,5 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Panel } from '../../components/viz'
 import { type Translate } from '../../lib/i18n'
 import { isNumber } from '../../lib/stats'
 import { type Radar as RadarValues } from './model'
@@ -23,8 +24,7 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
   })
   const hasPrevious = rows.some((row) => row.before != null)
   return (
-    <section className="panel radar-panel">
-      <h2>{t('dash_scores', 'Performance profile')}</h2>
+    <Panel className="radar-panel" title={t('dash_scores', 'Performance profile')}>
       {rows.length >= 3 && (
         <ResponsiveContainer width="100%" height={210}>
           <RadarChart data={rows} outerRadius="72%" aria-label={t('dash_scores', 'Performance profile')}>
@@ -89,6 +89,6 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
           )
         })}
       </ul>
-    </section>
+    </Panel>
   )
 }

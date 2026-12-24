@@ -16,12 +16,27 @@ export function tier(value: number | null | undefined, good: number, bad: number
   return level === 'good' || level === 'excellent' ? 'positive' : level === 'poor' ? 'negative' : null
 }
 
-export function Panel({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({
+  title,
+  aside,
+  actions,
+  children,
+  className,
+}: {
+  title: ReactNode
+  /** a short note beside the title */
+  aside?: ReactNode
+  /** controls or links beside the title */
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
   return (
     <section className={`panel${className ? ` ${className}` : ''}`}>
       <header className="panel-head">
         <h3>{title}</h3>
         {aside != null && <span>{aside}</span>}
+        {actions != null && <div className="panel-actions">{actions}</div>}
       </header>
       {children}
     </section>

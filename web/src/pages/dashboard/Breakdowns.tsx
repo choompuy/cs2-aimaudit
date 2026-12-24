@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom'
+import { ProgressBar } from '../../components/ProgressBar'
+import { Panel } from '../../components/viz'
 import { MapCell } from '../../components/MapCell'
 import { prettyMap } from '../../lib/cells'
 import { type Translate } from '../../lib/i18n'
@@ -17,8 +19,7 @@ const RINGS = [
 
 export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
   return (
-    <section className="panel rings-panel">
-      <h2>{t('dash_success_rates', 'Success rates')}</h2>
+    <Panel className="rings-panel" title={t('dash_success_rates', 'Success rates')}>
       <div className="ring-grid">
         {RINGS.map(([id, key, fallback]) => {
           const value = summary.cur[id]
@@ -37,7 +38,7 @@ export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
           )
         })}
       </div>
-    </section>
+    </Panel>
   )
 }
 
@@ -49,11 +50,7 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
   )
   const number = (v: number | null, digits: number) => (isNumber(v) ? v.toFixed(digits) : '—')
   return (
-    <section className="panel">
-      <header>
-        <h2>{t('nav_maps', 'Maps')}</h2>
-        <Link to={`/maps${search}`}>{t('dash_view_all', 'All')} →</Link>
-      </header>
+    <Panel title={t('nav_maps', 'Maps')} actions={<Link to={`/maps${search}`}>{t('dash_view_all', 'All')} →</Link>}>
       <table className="mini-table">
         <thead>
           <tr>
@@ -72,9 +69,7 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
               </td>
               <td>{row.n}</td>
               <td>
-                <span className="share-bar" aria-hidden="true">
-                  <i style={{ width: `${row.win_rate ?? 0}%` }} />
-                </span>
+                <ProgressBar value={row.win_rate ?? 0} />
                 <span className="share-value">{isNumber(row.win_rate) ? `${number(row.win_rate, 0)}%` : '—'}</span>
               </td>
               <td>{number(row.rating, 2)}</td>
@@ -83,7 +78,7 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
           ))}
         </tbody>
       </table>
-    </section>
+    </Panel>
   )
 }
 
@@ -91,8 +86,7 @@ export function WeaponList({ data, t }: { data: DashboardData; t: Translate }) {
   const rows = [...(data.by_weapon ?? [])].sort((a, b) => b.duels - a.duels).slice(0, 7)
   const total = (data.by_weapon ?? []).reduce((sum, r) => sum + r.duels, 0)
   return (
-    <section className="panel">
-      <h2>{t('dash_weapons', 'Weapons')}</h2>
+    <Panel title={t('dash_weapons', 'Weapons')}>
       <table className="mini-table">
         <thead>
           <tr>
@@ -113,9 +107,7 @@ export function WeaponList({ data, t }: { data: DashboardData; t: Translate }) {
                 )}
               </td>
               <td>
-                <span className="share-bar" aria-hidden="true">
-                  <i style={{ width: `${total ? (row.duels / total) * 100 : 0}%` }} />
-                </span>
+                <ProgressBar value={total ? (row.duels / total) * 100 : 0} />
                 <span className="share-value">{total ? Math.round((row.duels / total) * 100) : 0}%</span>
               </td>
               <td>{isNumber(row.kd) ? row.kd.toFixed(2) : '—'}</td>
@@ -124,6 +116,6 @@ export function WeaponList({ data, t }: { data: DashboardData; t: Translate }) {
           ))}
         </tbody>
       </table>
-    </section>
+    </Panel>
   )
 }

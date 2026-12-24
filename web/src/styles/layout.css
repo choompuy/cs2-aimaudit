@@ -1,0 +1,41 @@
+/* ------------------------------------------------------------------ layout
+   One centred column, tighter headers and tiles: more numbers per screen. */
+.main-area {
+  width: min(calc(100% - var(--sidebar-w)), 80rem);
+  margin-left: max(var(--sidebar-w), calc((100% + var(--sidebar-w) - 80rem) / 2));
+  padding: var(--space-lg) var(--space-lg) var(--space-32);
+}
+.page-header {
+  align-items: center;
+  margin-bottom: var(--space-md);
+  padding-bottom: var(--space-md);
+}
+.page-header h1 {
+  font-size: var(--font-size-xl);
+}
+.page-header p {
+  margin-top: var(--space-xs);
+}
+.grade-excellent {
+  --grade: var(--tier-rating-excellent);
+}
+.grade-good {
+  --grade: var(--tier-rating-good);
+}
+.grade-normal {
+  --grade: var(--tier-rating-normal);
+}
+.grade-poor {
+  --grade: var(--tier-rating-poor);
+}
+.up {
+  color: var(--positive);
+}
+.down {
+  color: var(--negative);
+}
+.dash-hero,
+.stat-grid,
+.dash-columns {
+  margin-bottom: var(--space-sm);
+}
