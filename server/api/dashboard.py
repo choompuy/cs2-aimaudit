@@ -74,8 +74,11 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
         if rank and (rank.get("type") not in (11, 12) or not rank.get("new")):
             rank = None
         observed_types = {r.get("type") for r in cached.values() if r.get("type") in (11, 12)}
+        parsed_mode = library_ranks.read_mode(entry)
         kind = ("premier" if rank["type"] == 11 else "competitive") if rank else (
-            "premier" if observed_types == {11} else "competitive" if observed_types == {12} else match.get("kind")
+            "premier" if parsed_mode == "Premier" or observed_types == {11} else
+            "competitive" if parsed_mode == "Competitive" or observed_types == {12} else
+            match.get("kind")
         )
         if kind not in ("premier", "competitive"):
             continue

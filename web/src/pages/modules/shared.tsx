@@ -73,6 +73,7 @@ function TrendCard({
       value: finite(row.value),
       roll: finite(row.roll),
       label: label || `#${row.i ?? ''}`,
+      result: typeof row.result === 'string' ? row.result : undefined,
       demoId: typeof row.demo_id === 'string' ? row.demo_id : undefined,
     }
   })
@@ -119,6 +120,7 @@ function TrendCard({
         <Suspense fallback={<div className="trend-empty" />}>
           <TrendChart
             points={points}
+            reference={metric === 'rating' ? 1 : undefined}
             format={format}
             valueName={t('trend_value', 'Match')}
             rollName={t('trend_roll', '5-match mean')}
@@ -158,7 +160,7 @@ export function Funnel({ value, t }: { value: unknown; t: Translate }) {
       tone: 'positive',
     },
   ]
-  return <Meters items={steps} max={base} empty="" />
+  return <Meters className="funnel" items={steps} max={base} empty="" />
 }
 
 export function SectionTitle({ title }: { title: string }) {

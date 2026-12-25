@@ -49,19 +49,45 @@
 }
 .table-column-list {
   display: grid;
-  gap: var(--space-xs);
 }
 .table-column-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-md);
   min-height: 1.9375rem;
   padding: var(--space-2) var(--space-xs);
   border-radius: var(--radius-sm);
 }
+.table-column-item[draggable='true'] {
+  cursor: grab;
+  user-select: none;
+}
+.table-column-item[draggable='true']:active {
+  cursor: grabbing;
+}
+.table-column-item[draggable='true']::after {
+  content: '';
+  flex: none;
+  width: 0.75rem;
+  height: 1rem;
+  background: var(--text-muted);
+  opacity: 0.6;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='9' cy='5' r='1.7'/%3E%3Ccircle cx='15' cy='5' r='1.7'/%3E%3Ccircle cx='9' cy='12' r='1.7'/%3E%3Ccircle cx='15' cy='12' r='1.7'/%3E%3Ccircle cx='9' cy='19' r='1.7'/%3E%3Ccircle cx='15' cy='19' r='1.7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='9' cy='5' r='1.7'/%3E%3Ccircle cx='15' cy='5' r='1.7'/%3E%3Ccircle cx='9' cy='12' r='1.7'/%3E%3Ccircle cx='15' cy='12' r='1.7'/%3E%3Ccircle cx='9' cy='19' r='1.7'/%3E%3Ccircle cx='15' cy='19' r='1.7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.table-column-item.dragging {
+  opacity: 0.45;
+}
 .table-column-item:hover {
   background: var(--surface-hover);
+}
+.table-column-item.off > label {
+  color: var(--text-secondary) !important;
+}
+.table-column-item.off > label small {
+  color: var(--text-muted);
 }
 .table-column-item > label {
   display: flex !important;
@@ -94,20 +120,6 @@
   margin-left: auto;
   color: var(--text-muted);
   font-size: var(--font-size-xs);
-}
-.table-column-order {
-  display: flex;
-  gap: var(--space-xs);
-}
-.table-column-order button {
-  width: 1.625rem;
-  min-height: 1.5625rem;
-  padding: 0;
-  font-size: var(--font-size-xs);
-}
-.table-column-order button:disabled {
-  opacity: 0.3;
-  cursor: default;
 }
 .table-settings-footer {
   display: flex;

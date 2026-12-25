@@ -833,7 +833,173 @@
   font-size: var(--font-size-xs);
   font-weight: 600;
 }
+.nade-chip.flash {
+  --part: var(--nade-flash);
+}
+.nade-chip.smoke {
+  --part: var(--nade-smoke);
+}
+.nade-chip.he {
+  --part: var(--nade-he);
+}
+.nade-chip.molotov {
+  --part: var(--nade-molotov);
+}
+.nade-chip.decoy {
+  --part: var(--nade-decoy);
+}
 .nade-chip b {
-  color: var(--text-primary);
+  color: var(--part, var(--text-primary));
   font-variant-numeric: tabular-nums;
+}
+
+.column-label {
+  display: grid;
+  text-align: center;
+}
+.column-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.column-label small {
+  opacity: 0.7;
+}
+
+/* parts of one whole */
+.split {
+  display: grid;
+  gap: var(--space-md);
+}
+.split-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.875rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.split-bar i {
+  flex-basis: 0;
+}
+.split ul {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+}
+.split li {
+  display: grid;
+  grid-template-columns: auto 1fr auto 2.5rem;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.split li::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: var(--part);
+}
+.split li small {
+  color: var(--text-muted);
+  text-align: right;
+}
+.split i:nth-child(1),
+.split li:nth-child(1) {
+  --part: var(--chart-1);
+}
+.split i:nth-child(2),
+.split li:nth-child(2) {
+  --part: var(--tier-rating-excellent);
+}
+.split i:nth-child(3),
+.split li:nth-child(3) {
+  --part: var(--positive);
+}
+.split i:nth-child(4),
+.split li:nth-child(4) {
+  --part: var(--negative);
+}
+.split i:nth-child(5),
+.split li:nth-child(5) {
+  --part: var(--accent);
+}
+.split i:nth-child(n + 6),
+.split li:nth-child(n + 6) {
+  --part: var(--chart-axis);
+}
+.split-bar i {
+  background: var(--part);
+}
+
+/* each step narrows towards the middle */
+.meters.funnel .progress-bar {
+  justify-self: stretch;
+  display: flex;
+  justify-content: flex-start;
+  height: 1.25rem;
+}
+
+.ring-grid.kast-rings {
+  grid-template-columns: repeat(2, 1fr);
+}
+.kast-rings figcaption small {
+  display: block;
+  opacity: 0.7;
+}
+.mirror-peak {
+  color: var(--text-muted);
+}
+
+.team-compare ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-sm) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+}
+.team-compare li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-xs);
+  font-variant-numeric: tabular-nums;
+}
+.team-compare li > span {
+  color: var(--text-secondary);
+  text-align: center;
+}
+.team-compare .split-bar {
+  grid-column: 1 / -1;
+  height: 0.375rem;
+}
+/* the two teams, not the sides: they swap CT and T at half time */
+.team-compare .split-bar i,
+.team-compare .team-key:first-child {
+  --part: var(--chart-1);
+  background: var(--part);
+}
+.team-compare .split-bar i:last-child,
+.team-compare .team-key:last-child {
+  --part: var(--tier-rating-excellent);
+  background: var(--part);
+}
+.team-compare .team-key {
+  display: inline-block;
+  margin-left: var(--space-sm);
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--surface-1);
+}
+
+.matches-summary {
+  margin-bottom: var(--space-sm);
+}
+@media (max-width: 38.75em) {
+  .matches-summary .stat-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }

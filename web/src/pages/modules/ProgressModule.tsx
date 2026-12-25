@@ -4,7 +4,7 @@ import { fmtMetric, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
-import { Columns, FormStrip, Meters, Panel, StatTiles, type StatItem } from '../../components/viz'
+import { Columns, FormStrip, Panel, StatTiles, type StatItem } from '../../components/viz'
 import { type DataRow, TrendSection, SectionTitle, obj, rows, num } from './shared'
 
 export function ProgressModule({
@@ -105,7 +105,7 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
         />
       </Panel>
       <Panel title={t('progress_clutches', 'Clutches')}>
-        <Meters
+        <Columns
           empty={empty}
           max={100}
           items={rows(more.clutches).map((r) => ({

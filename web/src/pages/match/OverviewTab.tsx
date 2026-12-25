@@ -1,5 +1,6 @@
 import { type Translate } from '../../lib/i18n'
 import { type TeamPart, type MatchBundle } from './model'
+import { TeamCompare } from './TeamCompare'
 import { TeamTables } from './TeamTables'
 import { groupSideWins } from './sideScores'
 
@@ -25,5 +26,10 @@ export function Overview({ data, t }: { data: MatchBundle['tabs']['overview']; t
       </div>
     )
   }
-  return <TeamTables table={data.table} t={t} head={head} settingsKey="match-overview" />
+  return (
+    <>
+      <TeamCompare table={data.table} t={t} />
+      <TeamTables table={data.table} t={t} head={head} settingsKey="match-overview" />
+    </>
+  )
 }

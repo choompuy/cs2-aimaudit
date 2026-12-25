@@ -118,9 +118,10 @@ def _filter_options(frames) -> dict[str, list[str]]:
         icon = weapon_icons.icon(key) if key else None
         if icon:
             icon_options[weapon] = [icon["uri"], icon["w"], icon["h"]]
-    from core.model import WEAPON_CLASSES
+    from core.model import WEAPON_CLASSES, weapon_class
     return {"maps": maps, "weapons": sorted(weapons), "weapon_icons": icon_options,
-            "classes": sorted(WEAPON_CLASSES)}
+            "classes": sorted(WEAPON_CLASSES),
+            "weapon_classes": {w: weapon_class(w) for w in weapons}}
 
 
 def _empty_bundle(spec: FilterSpec) -> dict[str, Any]:

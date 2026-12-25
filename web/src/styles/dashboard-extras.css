@@ -24,63 +24,12 @@
 /* Dashboard-only filter controls and denser secondary score summaries. */
 .dashboard-controls .period-switch {
   gap: var(--space-1);
-  padding: var(--space-xs);
+  padding: 0 var(--space-xs);
 }
 .dashboard-controls .period-switch button {
   white-space: nowrap;
   padding-inline: var(--space-sm);
   font-size: var(--font-size-xs);
-}
-.dashboard-filter-panel {
-  grid-template-columns: repeat(2, minmax(10.625rem, 1fr));
-  width: min(32.5rem, calc(100vw - 2rem));
-  max-height: min(78vh, 38.75rem);
-  overflow: auto;
-  align-items: start;
-}
-.dashboard-filter-panel .weapon-filter {
-  grid-column: 1/-1;
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-md);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
-.weapon-filter legend {
-  padding: 0 var(--space-xs);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.weapon-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
-  gap: var(--space-sm);
-}
-.weapon-option {
-  display: grid;
-  place-items: center;
-  height: 2.375rem;
-  padding: var(--space-xs);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-secondary);
-  transition:
-    color 0.12s,
-    border-color 0.12s,
-    background 0.12s;
-}
-.weapon-option:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
-.weapon-option.selected {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
 }
 .insight-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -97,17 +46,8 @@
   }
 }
 @media (max-width: 42.5em) {
-  .dashboard-filter-panel {
-    grid-template-columns: 1fr;
-  }
-  .dashboard-filter-panel .weapon-filter {
-    grid-column: auto;
-  }
   .insight-grid {
     grid-template-columns: 1fr;
-  }
-  .dashboard-controls .period-switch {
-    flex-wrap: wrap;
   }
 }
 .focus-feature {

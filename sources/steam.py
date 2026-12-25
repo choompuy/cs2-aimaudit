@@ -146,16 +146,6 @@ def _steamid_from_stdout(stdout: str) -> str | None:
 
 
 # ---------------------------------------------------------------- provider
-def _guess_mode(first, players: list) -> str:
-    """Wingman (up to 4 players), Premier (halftime team switch) or
-    Competitive."""
-    if players and len(players) <= 4:
-        return "Wingman"
-    if first is not None and first.b_switched_teams:
-        return "Premier"
-    return "Competitive"
-
-
 def _result_score(last, accounts: list, my_account: int | None):
     """(result, score) from the GC's last round; None where unknown."""
     if last is None or my_account is None:
@@ -249,20 +239,19 @@ class SteamProvider:
         if not m.match_id:
             return None
         last = m.last_round()
-        first = m.first_round()
         played = (
             datetime.fromtimestamp(m.matchtime, tz=UTC) if m.matchtime else None
         )
         accounts = (last.account_ids if last else []) or []
-        players = [a for a in accounts if a]
-        mode = _guess_mode(first, players)
+        mode = None
         result, score = _result_score(last, accounts, my_account)
         demo_url = (last.map if last else "") or ""
         demo_ref = demo_url if demo_url.startswith("http") else None
         map_name = m.game_map or None
+        players = len([a for a in accounts if a])
         if not map_name and last is not None:
-            map_name = _map_from_game_type(last.game_type, len(players))
-        extra = {"players": len(players)}
+            map_name = _map_from_game_type(last.game_type, players)
+        extra = {"players": players}
         if last is not None:
             extra["duration_s"] = last.match_duration
             extra["team_scores"] = list(last.team_scores[:2])

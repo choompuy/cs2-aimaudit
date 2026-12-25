@@ -19,7 +19,7 @@ _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize
 
 
 # bump when LibraryMatch gains or changes a field
-_SCHEMA = 4
+_SCHEMA = 6
 
 
 def _iso(value) -> str | None:
@@ -98,14 +98,47 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
             sid = row.entry.get("me_sid") or (row.stats or {}).get("me_sid") or account
             return (library_ranks.read_ranks(row.entry) or {}).get(str(sid))
 
-        matches = [
-            LibraryMatch(
+        def mode_for(row, rank, cached, parsed_mode):
+            if row.kind == "faceit":
+                return row.mode, row.kind
+            if rank and rank.get("type") in (11, 12):
+                rank_type = rank["type"]
+            elif parsed_mode == "Premier":
+                rank_type = 11
+            elif parsed_mode == "Competitive":
+                rank_type = 12
+            elif parsed_mode == "Wingman":
+                rank_type = 7
+            else:
+                observed_types = {
+                    item.get("type") for item in (cached or {}).values()
+                    if item.get("type") in (11, 12)
+                }
+                rank_type = next(iter(observed_types)) if len(observed_types) == 1 else None
+            if rank_type == 11:
+                return "Premier", "premier"
+            if rank_type == 12:
+                return "Competitive", "competitive"
+            if rank_type == 7:
+                return "Wingman", "wingman"
+            if row.provider == "steam":
+                return None, "other"
+            return row.mode, row.kind
+
+        matches = []
+        for row in rows:
+            cached = library_ranks.read_ranks(row.entry) if row.entry is not None else None
+            rank = rank_for(row)
+            parsed_mode = library_ranks.read_mode(row.entry) if row.entry is not None else None
+            mode, kind = mode_for(row, rank, cached, parsed_mode)
+            matches.append(LibraryMatch(
                 key=row.key,
                 demo_id=row.demo_id,
                 provider=row.provider,
                 match_id=row.match_id,
                 map=row.map_name,
-                mode=row.mode,
+                mode=mode,
+                kind=kind,
                 played_at=_iso(row.played_at),
                 score=row.score,
                 result=row.result,
@@ -113,10 +146,8 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 missing=row.missing,
                 has_stats=bool(row.stats),
                 line=_line(row.stats),
-                rank=rank_for(row),
-            )
-            for row in rows
-        ]
+                rank=rank,
+            ))
         return matches, signature
 
     return _library_cache.get_or_create(signature, build)

@@ -258,7 +258,7 @@ def build_match_bundle(
     weapon_options = sorted(
         set(shots["weapon"].dropna().astype(str)) if len(shots) and "weapon" in shots else set()
     )
-    from core.model import WEAPON_CLASSES
+    from core.model import WEAPON_CLASSES, weapon_class
     utility_known = bool(core.utility_known(demo))
     utility = core.utility_table(demo, filters) if utility_known else pd.DataFrame()
     if len(utility):
@@ -279,7 +279,8 @@ def build_match_bundle(
         "player": player,
         "match": _match_header(demo),
         "filters": spec.model_dump(mode="json"),
-        "filter_options": {"weapons": weapon_options, "classes": sorted(WEAPON_CLASSES)},
+        "filter_options": {"weapons": weapon_options, "classes": sorted(WEAPON_CLASSES),
+                           "weapon_classes": {w: weapon_class(w) for w in weapon_options}},
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {

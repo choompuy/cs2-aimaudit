@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ProgressBar } from '../../components/ProgressBar'
-import { Panel } from '../../components/viz'
+import { Panel, Ring } from '../../components/viz'
 import { MapCell } from '../../components/MapCell'
 import { prettyMap } from '../../lib/cells'
 import { type Translate } from '../../lib/i18n'
@@ -21,22 +21,9 @@ export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
   return (
     <Panel className="rings-panel" title={t('dash_success_rates', 'Success rates')}>
       <div className="ring-grid">
-        {RINGS.map(([id, key, fallback]) => {
-          const value = summary.cur[id]
-          const share = isNumber(value) ? Math.max(0, Math.min(100, value)) : 0
-          return (
-            <figure key={id}>
-              <svg viewBox="0 0 36 36" role="img" aria-label={`${t(key, fallback)}: ${isNumber(value) ? Math.round(value) : '—'}%`}>
-                <circle cx="18" cy="18" r="15.5" pathLength="100" />
-                <circle cx="18" cy="18" r="15.5" pathLength="100" className="ring-value" strokeDasharray={`${share} 100`} />
-                <text x="18" y="18" dominantBaseline="central">
-                  {isNumber(value) ? `${Math.round(value)}%` : '—'}
-                </text>
-              </svg>
-              <figcaption>{t(key, fallback)}</figcaption>
-            </figure>
-          )
-        })}
+        {RINGS.map(([id, key, fallback]) => (
+          <Ring key={id} value={summary.cur[id]} label={t(key, fallback)} />
+        ))}
       </div>
     </Panel>
   )

@@ -1,31 +1,27 @@
 import { Button, Select } from './Controls'
 import { SideFilter } from './SideFilter'
-import { DistanceRange, MultiSelect } from './FilterFields'
+import { CheckList, DateRangeFields, FilterSelect, WeaponClassList } from './FilterFields'
 import { prettyMap } from '../lib/cells'
-import type { CSSProperties } from 'react'
 import { useEffect } from 'react'
-import { useTranslations } from '../lib/i18n'
+import { useTranslations, type Translate } from '../lib/i18n'
 import { useFilterParams } from '../lib/params'
 import { MatchWindow } from './MatchWindow'
 
-const FILTER_KEYS = ['side', 'maps', 'weapons', 'classes', 'duel_type', 'distance_min', 'distance_max']
 interface Props {
   bundle?: {
     player?: string | null
     players?: Record<string, string>
-    filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
+    filter_options?: { maps: string[]; weapons: string[]; classes: string[]; weapon_classes?: Record<string, string> }
   }
 }
 
 export function DashboardControls({ bundle }: Props) {
   const players = bundle?.players ?? {}
   const selectedPlayer = bundle?.player ?? ''
-  const { maps = [], weapons = [], weapon_icons: weaponIcons = {}, classes = [] } = bundle?.filter_options ?? {}
-  const { params, commit, set, count } = useFilterParams()
+  const { params, commit, set } = useFilterParams()
   const { t } = useTranslations()
   const period = params.get('period') ?? 'last_n'
   const lastN = Number(params.get('last_n') ?? 10)
-  const active = count(FILTER_KEYS)
   const setPeriod = (value: number | 'all') =>
     commit((next) => {
       next.delete('date_from')
@@ -39,7 +35,7 @@ export function DashboardControls({ bundle }: Props) {
       }
     })
   useEffect(() => {
-    if (period === '7d' || period === '30d' || period === '90d' || period === 'dates') {
+    if (period === '7d' || period === '30d' || period === '90d') {
       commit((next) => {
         next.delete('period')
         next.delete('last_n')
@@ -60,13 +56,110 @@ export function DashboardControls({ bundle }: Props) {
         allLabel={t('dash_all_matches', 'All matches')}
         ariaLabel={t('match_window', 'Match window')}
       />
-      <details className="filter-popover">
-        <summary>
-          {t('flt_filters', 'Filters')}
-          {active ? ` · ${active}` : ''}
-        </summary>
-        <FilterPanel maps={maps} weapons={weapons} weaponIcons={weaponIcons} classes={classes} />
-      </details>
+      <CustomPeriod t={t} />
+    </div>
+  )
+}
+
+// custom window: a date range picked in the popover
+function CustomPeriod({ t }: { t: Translate }) {
+  const { params, commit } = useFilterParams()
+  const period = params.get('period') ?? 'last_n'
+  const customActive = period === 'dates'
+  const setDates = (from: string, to: string) =>
+    commit((next) => {
+      if (from || to) {
+        if (from) next.set('date_from', from)
+        else next.delete('date_from')
+        if (to) next.set('date_to', to)
+        else next.delete('date_to')
+        next.set('period', 'dates')
+        next.delete('last_n')
+      } else {
+        next.delete('date_from')
+        next.delete('date_to')
+        next.set('period', 'last_n')
+        if (!next.has('last_n')) next.set('last_n', '10')
+      }
+    })
+  return (
+    <details className="filter-popover period-custom">
+      <summary className={customActive ? 'selected' : undefined}>
+        <span className="filter-summary-text">
+          {t('mflt_p_custom', 'Custom')}
+          {customActive && ` · ${t('mflt_range', 'Dates')}`}
+        </span>
+      </summary>
+      <div className="filter-panel period-custom-panel">
+        <DateRangeFields
+          from={params.get('date_from') ?? ''}
+          to={params.get('date_to') ?? ''}
+          onChange={setDates}
+          t={t}
+        />
+      </div>
+    </details>
+  )
+}
+
+const DASHBOARD_FILTER_KEYS = ['side', 'maps', 'weapons', 'classes', 'duel_type', 'distance_min', 'distance_max']
+
+/** The module pages' filter bar: every group is its own selector or switch, inline.
+ `groups` limits which filters a page shows - duel-level picks only make sense
+ where the module actually draws duel data. */
+export function DashboardFilters({ bundle, groups }: Props & { groups?: readonly string[] }) {
+  const { maps = [], weapons = [], weapon_classes: weaponClasses = {} } = bundle?.filter_options ?? {}
+  const { params, set, commit } = useFilterParams()
+  const { t } = useTranslations()
+  const duelType = params.get('duel_type') ?? 'all'
+  const weaponsActive = params.getAll('weapons').length + params.getAll('classes').length
+  const filtersActive =
+    (params.get('side') ?? 'All') !== 'All' ||
+    duelType !== 'all' ||
+    ['maps', 'weapons', 'classes', 'distance_min', 'distance_max'].some((key) => params.has(key))
+  const show = (group: string) => !groups || groups.includes(group)
+  return (
+    <div className="filter-bar dashboard-filter-bar">
+      {show('side') && <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />}
+      {show('maps') && maps.length > 0 && (
+        <FilterSelect label={t('flt_map', 'Map')} count={params.getAll('maps').length}>
+          <CheckList name="maps" options={maps.map((map) => ({ value: map, label: prettyMap(map) }))} />
+        </FilterSelect>
+      )}
+      {show('weapons') && weapons.length > 0 && (
+        <FilterSelect label={t('flt_weapons', 'Weapon')} count={weaponsActive} className="weapon-select-panel">
+          <WeaponClassList weapons={weapons} weaponClasses={weaponClasses} />
+        </FilterSelect>
+      )}
+      {show('duel_type') && (
+        <div className="period-switch duel-type-filter" aria-label={t('flt_duel_type', 'Duel type')}>
+          {(
+            [
+              ['all', 'all', 'All'],
+              ['opening', 'flt_opening', 'Opening'],
+              ['trades', 'flt_trades', 'Trades'],
+              ['other', 'flt_other', 'Other'],
+            ] as const
+          ).map(([id, key, fallback]) => (
+            <Button
+              variant="unstyled"
+              key={id}
+              aria-pressed={duelType === id}
+              className={duelType === id ? 'selected' : ''}
+              onClick={() => set('duel_type', id)}
+            >
+              {t(key, fallback)}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Button
+        className="filter-reset"
+        disabled={!filtersActive}
+        onClick={() => commit((next) => DASHBOARD_FILTER_KEYS.forEach((key) => next.delete(key)))}
+      >
+        {t('flt_reset', 'Reset filters')}
+      </Button>
     </div>
   )
 }
@@ -97,102 +190,5 @@ function PlayerSelect({
         </option>
       ))}
     </Select>
-  )
-}
-
-type FilterOptions = NonNullable<NonNullable<Props['bundle']>['filter_options']>
-
-// the filter popover's body: side, maps, weapons, classes, duel type, distance
-function FilterPanel({
-  maps,
-  weapons,
-  weaponIcons,
-  classes,
-}: {
-  maps: string[]
-  weapons: string[]
-  weaponIcons: NonNullable<FilterOptions['weapon_icons']>
-  classes: string[]
-}) {
-  const { params, commit, set, setMany } = useFilterParams()
-  const { t } = useTranslations()
-  const selectedWeapons = params.getAll('weapons')
-  return (
-    <div className="filter-panel dashboard-filter-panel">
-      <SideFilter value={params.get('side') ?? 'All'} onChange={(value) => set('side', value)} />
-      <MultiSelect
-        label={t('flt_map', 'Map')}
-        name="maps"
-        size={Math.min(Math.max(maps.length, 2), 5)}
-        options={maps.map((map) => ({ value: map, label: prettyMap(map) }))}
-      />
-      <fieldset className="weapon-filter">
-        <legend>{t('flt_weapons', 'Weapon')}</legend>
-        <div className="weapon-options">
-          {weapons.map((weapon) => (
-            <Button
-              variant="unstyled"
-              type="button"
-              key={weapon}
-              className={`weapon-option${selectedWeapons.includes(weapon) ? ' selected' : ''}`}
-              aria-label={weaponLabel(weapon, t)}
-              aria-pressed={selectedWeapons.includes(weapon)}
-              title={weaponLabel(weapon, t)}
-              onClick={() => {
-                const next = selectedWeapons.includes(weapon) ? selectedWeapons.filter((item) => item !== weapon) : [...selectedWeapons, weapon]
-                setMany('weapons', next)
-              }}
-            >
-              <WeaponIcon icon={weaponIcons[weapon]} />
-            </Button>
-          ))}
-        </div>
-      </fieldset>
-      <MultiSelect
-        label={t('flt_weapon_class', 'Weapon class')}
-        name="classes"
-        size={4}
-        options={classes.map((value) => ({ value, label: t(`wc_${value}`, value) }))}
-      />
-      <label>
-        {t('flt_duel_type', 'Duel type')}
-        <Select value={params.get('duel_type') ?? 'all'} onChange={(event) => set('duel_type', event.target.value)}>
-          <option value="all">{t('all', 'All')}</option>
-          <option value="opening">{t('flt_opening', 'Opening')}</option>
-          <option value="trades">{t('flt_trades', 'Trades')}</option>
-          <option value="other">{t('flt_other', 'Other')}</option>
-        </Select>
-      </label>
-      <DistanceRange withPlaceholders />
-      <Button
-        scale="sm"
-        className="filter-reset"
-        onClick={() =>
-          commit((next) => {
-            ;[...next.keys()].forEach((key) => {
-              if (key !== 'player') next.delete(key)
-            })
-          })
-        }
-      >
-        {t('flt_reset', 'Reset filters')}
-      </Button>
-    </div>
-  )
-}
-
-function weaponLabel(weapon: string, t: (key: string, fallback: string) => string) {
-  const key = weapon.toLowerCase().replace(/^weapon_/, '')
-  return t(`weapon_${key}`, weapon.toUpperCase())
-}
-
-function WeaponIcon({ icon }: { icon?: [string, number, number] }) {
-  if (!icon) return null
-  return (
-    <span
-      aria-hidden="true"
-      className="weapon-icon"
-      style={{ '--weapon-icon': `url("${icon[0]}")`, '--weapon-ar': icon[1] / Math.max(icon[2], 1) } as CSSProperties}
-    />
   )
 }

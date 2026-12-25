@@ -4,7 +4,7 @@ import { fmtDeg, fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { HitDistribution } from '../../components/HitDistribution'
 import { ScoreBreakdown } from '../../components/ScoreBreakdown'
-import { Columns, Meters, Panel, tier, type StatItem } from '../../components/viz'
+import { Columns, Panel, tier, type StatItem } from '../../components/viz'
 import { type DataRow, TrendSection, SectionTitle, obj, rows, num } from './shared'
 
 const ERR_ORDER = ['e1', 'e13', 'e36', 'e6']
@@ -62,7 +62,7 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
   return (
     <div className="panel-grid aim-analysis-grid">
       <Panel className="span-4" title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
-        <Meters
+        <Columns
           empty={empty}
           max={100}
           items={byErr.map((r) => ({
@@ -70,7 +70,7 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
             label: enumLabel('bin', String(r.bin), t),
             value: num(r.wr),
             text: fmtPct(num(r.wr), 0),
-            sub: `${r.wins ?? 0}/${r.n ?? 0} ${t('duel_count', 'duels').toLowerCase()}`,
+            sub: `${r.wins ?? 0}/${r.n ?? 0}`,
             tone: tier(num(r.wr), 55, 45),
           }))}
         />
@@ -135,7 +135,7 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
   return (
     <div className="panel-grid aim-control-grid">
       <Panel className="span-4 aim-speed" title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
-        <Meters
+        <Columns
           empty={empty}
           max={100}
           items={speed.map((r) => {
@@ -146,7 +146,8 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
               label: hi == null ? `${lo}+` : `${lo}–${hi}`,
               value: num(r.acc),
               text: fmtPct(num(r.acc), 0),
-              sub: `${r.n ?? 0} ${t('dc_shots_n', 'shots')}`,
+              sub: String(r.n ?? 0),
+              title: `${r.n ?? 0} ${t('dc_shots_n', 'shots')}`,
               tone: tier(num(r.acc), 30, 12),
             }
           })}

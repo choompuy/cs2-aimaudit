@@ -44,8 +44,6 @@ class FilterSpec(BaseModel):
 
     @model_validator(mode="after")
     def validate_ranges(self) -> FilterSpec:
-        if self.period == "dates" and (self.date_from is None or self.date_to is None):
-            raise ValueError("date_from and date_to are required for period=dates")
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("date_from must not be after date_to")
         if self.period == "last_n" and self.last_n is None:
@@ -109,6 +107,7 @@ class LibraryMatch(BaseModel):
     match_id: str | None = None
     map: str | None = None
     mode: str | None = None
+    kind: str = "manual"
     played_at: str | None = None
     score: tuple[int, int] | None = None
     result: str | None = None

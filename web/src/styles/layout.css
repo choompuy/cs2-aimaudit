@@ -6,7 +6,6 @@
   padding: var(--space-lg) var(--space-lg) var(--space-32);
 }
 .page-header {
-  align-items: center;
   margin-bottom: var(--space-md);
   padding-bottom: var(--space-md);
 }

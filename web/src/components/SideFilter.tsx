@@ -1,16 +1,22 @@
-import { Select } from './Controls'
+import { Button } from './Controls'
 import { useTranslations } from '../lib/i18n'
 
+const SIDES: Array<[string, string, string]> = [
+  ['All', 'flt_side_both', 'Both sides'],
+  ['CT', 'side_ct', 'CT'],
+  ['T', 'side_t', 'T'],
+]
+
+/** Side as a three-way segmented switch (All / CT / T). */
 export function SideFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useTranslations()
   return (
-    <label>
-      {t('flt_side', 'Side')}
-      <Select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="All">{t('flt_side_both', 'Both sides')}</option>
-        <option value="CT">{t('side_ct', 'CT')}</option>
-        <option value="T">{t('side_t', 'T')}</option>
-      </Select>
-    </label>
+    <div className="period-switch side-filter" aria-label={t('flt_side', 'Side')}>
+      {SIDES.map(([id, key, fallback]) => (
+        <Button variant="unstyled" key={id} aria-pressed={value === id} className={value === id ? 'selected' : ''} onClick={() => onChange(id)}>
+          {t(key, fallback)}
+        </Button>
+      ))}
+    </div>
   )
 }

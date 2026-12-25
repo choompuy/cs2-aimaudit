@@ -2,7 +2,6 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useTranslations, type Translate } from '../lib/i18n'
-import { MATCH_FILTER_KEYS, MatchControls } from '../components/MatchControls'
 import { type MatchBundle, tabs, type MatchTab } from './match/model'
 import { withoutDuel } from './match/replayParams'
 import { MatchHero } from './match/MatchHero'
@@ -12,6 +11,9 @@ import { Duels } from './match/DuelsTab'
 import { Utility } from './match/UtilityTab'
 import { MapPoints } from './match/MapTab'
 import { Replay } from './match/ReplayTab'
+
+// filter params a shared link may carry; forwarded to the bundle query
+const MATCH_FILTER_KEYS = ['side', 'round_from', 'round_to', 'weapons', 'classes', 'results', 'distance_min', 'distance_max']
 
 export function MatchPage() {
   const { demoId = '', tab: rawTab = 'overview' } = useParams()
@@ -49,7 +51,6 @@ export function MatchPage() {
                 </Link>
               ))}
             </nav>
-            <MatchControls rounds={query.data.match.rounds} weapons={query.data.filter_options.weapons} classes={query.data.filter_options.classes} />
           </div>
           <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} t={t} />
         </>

@@ -2,7 +2,7 @@ import { enumLabel } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
-import { Meters, Panel, StatTiles, tier, type MeterItem } from '../../components/viz'
+import { Panel, StatTiles, tier, Columns, Split } from '../../components/viz'
 import { type DataRow, Funnel, SectionTitle, obj, rows, num } from './shared'
 
 export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: DataRow[]; byType: DataRow[] }) {
@@ -64,10 +64,10 @@ function WinRateAndLosses({ cond, loss, empty, t }: DuelProps & { cond: DataRow;
   return (
     <div className="panel-grid">
       <Panel className="span-3" title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
-        <Meters empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
+        <Columns empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
       </Panel>
       <Panel className="span-3" title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
-        <Meters empty={empty} items={lossItems(loss, t)} />
+        <Split empty={empty} items={lossItems(loss, t)} />
       </Panel>
     </div>
   )
@@ -118,13 +118,13 @@ function FunnelAndFirstShot({ cond, funnel, empty, t }: DuelProps & { cond: Data
         <Funnel value={funnel} t={t} />
       </Panel>
       <Panel className="span-3" title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
-        <Meters empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
+        <Columns empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
       </Panel>
     </div>
   )
 }
 
-function winRateItems(value: unknown, field: 'band' | 'case', t: Translate): MeterItem[] {
+function winRateItems(value: unknown, field: 'band' | 'case', t: Translate) {
   return rows(value).map((r) => ({
     key: String(r[field]),
     label: enumLabel(field, String(r[field]), t),
@@ -135,15 +135,8 @@ function winRateItems(value: unknown, field: 'band' | 'case', t: Translate): Met
   }))
 }
 
-function lossItems(value: unknown, t: Translate): MeterItem[] {
+function lossItems(value: unknown, t: Translate) {
   return rows(value)
     .sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0))
-    .map((r, i) => ({
-      key: String(r.cause),
-      label: enumLabel('cause', String(r.cause), t),
-      value: num(r.share),
-      text: fmtPct(num(r.share), 0),
-      sub: `n=${r.n ?? 0}`,
-      tone: i === 0 ? ('negative' as const) : ('muted' as const),
-    }))
+    .map((r) => ({ key: String(r.cause), label: enumLabel('cause', String(r.cause), t), value: num(r.n) }))
 }

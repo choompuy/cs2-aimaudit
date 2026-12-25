@@ -12,10 +12,13 @@ import { prettyMap } from '../lib/cells'
 import { useMapArtwork } from '../lib/mapArtwork'
 import { MapCell } from '../components/MapCell'
 import { RankDisplay } from '../components/PlayerIdentity'
+import { ChoiceSwitch, DateRangeFields, FilterSelect, StateCheckList } from '../components/FilterFields'
 
 type ImportStatus = { helper_installed: boolean; helper_version: string; steam_id64_configured: boolean }
 
 const formatCount = (v: unknown) => (typeof v === 'number' ? String(Math.round(v)) : '—')
+
+const MATCH_KINDS = ['competitive', 'premier', 'wingman', 'faceit', 'other', 'manual'] as const
 
 type RowActionMutation = UseMutationResult<{ job_id: string }, Error, { action: 'download' | 'local'; matchId: string }>
 
@@ -180,6 +183,32 @@ export function MatchesPage() {
     (library.data?.matches ?? []).flatMap((match) => (match.map ? [match.map] : [])),
     true,
   )
+  const [mapSel, setMapSel] = useState<ReadonlySet<string>>(new Set())
+  const [result, setResult] = useState('')
+  const [mode, setMode] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const mapOptions = useMemo(() => {
+    const maps = new Set((library.data?.matches ?? []).map((match) => match.map).filter((map): map is string => Boolean(map)))
+    return [...maps].sort().map((map) => ({ value: map, label: prettyMap(map) }))
+  }, [library.data])
+  const modeOptions = useMemo(() => {
+    const kinds = new Set((library.data?.matches ?? []).map((match) => match.kind).filter((kind): kind is string => Boolean(kind)))
+    return MATCH_KINDS.filter((kind) => kinds.has(kind))
+  }, [library.data])
+  const visibleMatches = useMemo(
+    () =>
+      (library.data?.matches ?? []).filter((match) => {
+        if (mapSel.size && !(match.map && mapSel.has(match.map))) return false
+        if (result && match.result !== result) return false
+        if (mode && match.kind !== mode) return false
+        const day = match.played_at?.slice(0, 10) ?? ''
+        if (dateFrom && (!day || day < dateFrom)) return false
+        if (dateTo && (!day || day > dateTo)) return false
+        return true
+      }),
+    [library.data, mapSel, result, mode, dateFrom, dateTo],
+  )
 
   return (
     <>
@@ -197,39 +226,141 @@ export function MatchesPage() {
       {library.isLoading && <div className="state-panel">{t('loading_library', 'Loading library…')}</div>}
       {library.error && <div className="state-panel state-error">{library.error.message}</div>}
       {library.data && (
-        <section className="matches-list">
-          <div className="table-toolbar">
-            <strong>{t('match_count', 'Matches: {n}').replace('{n}', String(library.data.count))}</strong>
-            <span>
-              {t('local_cache', 'Local cache')} · {library.data.signature}
-              {library.data.ranks_pending && ` · ${t('loading_match_ranks', 'Loading ranks…')}`}
-            </span>
-          </div>
-          <DataTable
-            settingsKey="matches-list"
-            payload={matchesPayload(library.data.matches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
-            renderCell={(column, row, text) =>
-              column.k === 'map' ? (
-                <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} />
-              ) : column.k === 'match_rank' ? (
-                <RankDisplay rank={byKey.get(row.k)?.rank} rankImages={library.data?.rank_images} />
-              ) : undefined
-            }
-            onRowClick={(row) => {
-              const id = byKey.get(row.k)?.demo_id
-              if (id) navigate(`/match/${encodeURIComponent(id)}/overview`)
+        <>
+          <LibraryFilters
+            mapOptions={mapOptions}
+            mapSel={mapSel}
+            setMapSel={setMapSel}
+            result={result}
+            setResult={setResult}
+            modeOptions={modeOptions}
+            mode={mode}
+            setMode={setMode}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            setDateRange={(from, to) => {
+              setDateFrom(from)
+              setDateTo(to)
             }}
-            trailing={{
-              label: t('match_action', 'Action'),
-              render: (row) => {
-                const match = byKey.get(row.k)
-                return match ? <RowAction match={match} rowAction={rowAction} remove={remove} t={t} /> : null
-              },
-            }}
+            t={t}
           />
-        </section>
+          <section className="matches-list">
+            <div className="table-toolbar">
+              <strong>{t('match_count', 'Matches: {n}').replace('{n}', String(visibleMatches.length))}</strong>
+              <span>
+                {t('local_cache', 'Local cache')} · {library.data.signature}
+                {library.data.ranks_pending && ` · ${t('loading_match_ranks', 'Loading ranks…')}`}
+              </span>
+            </div>
+            <DataTable
+              settingsKey="matches-list"
+              payload={matchesPayload(visibleMatches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
+              renderCell={(column, row, text) =>
+                column.k === 'map' ? (
+                  <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} />
+                ) : column.k === 'match_rank' ? (
+                  <RankDisplay rank={byKey.get(row.k)?.rank} rankImages={library.data?.rank_images} />
+                ) : undefined
+              }
+              onRowClick={(row) => {
+                const id = byKey.get(row.k)?.demo_id
+                if (id) navigate(`/match/${encodeURIComponent(id)}/overview`)
+              }}
+              trailing={{
+                label: t('match_action', 'Action'),
+                render: (row) => {
+                  const match = byKey.get(row.k)
+                  return match ? <RowAction match={match} rowAction={rowAction} remove={remove} t={t} /> : null
+                },
+              }}
+            />
+          </section>
+        </>
       )}
     </>
+  )
+}
+
+// the library's own filters: map, result, mode and a date range, applied client-side
+function LibraryFilters({
+  mapOptions,
+  mapSel,
+  setMapSel,
+  result,
+  setResult,
+  modeOptions,
+  mode,
+  setMode,
+  dateFrom,
+  dateTo,
+  setDateRange,
+  t,
+}: {
+  mapOptions: { value: string; label: string }[]
+  mapSel: ReadonlySet<string>
+  setMapSel: (next: ReadonlySet<string>) => void
+  result: string
+  setResult: (value: string) => void
+  modeOptions: readonly string[]
+  mode: string
+  setMode: (value: string) => void
+  dateFrom: string
+  dateTo: string
+  setDateRange: (from: string, to: string) => void
+  t: Translate
+}) {
+  const datesActive = Boolean(dateFrom || dateTo)
+  const active = mapSel.size + (result ? 1 : 0) + (mode ? 1 : 0) + (datesActive ? 1 : 0)
+  return (
+    <div className="filter-bar matches-filter-bar">
+      {mapOptions.length > 0 && (
+        <FilterSelect label={t('flt_map', 'Map')} count={mapSel.size}>
+          <StateCheckList options={mapOptions} selected={mapSel} onChange={setMapSel} />
+        </FilterSelect>
+      )}
+      <ChoiceSwitch
+        label={t('mflt_result', 'Result')}
+        value={result}
+        onChange={setResult}
+        options={[
+          { value: '', label: t('all', 'All') },
+          { value: 'win', label: t('result_win', 'Win') },
+          { value: 'loss', label: t('result_loss', 'Loss') },
+          { value: 'tie', label: t('result_tie', 'Tie') },
+        ]}
+      />
+      {modeOptions.length > 1 && (
+        <ChoiceSwitch
+          label={t('match_mode', 'Mode')}
+          value={mode}
+          onChange={setMode}
+          options={[{ value: '', label: t('all', 'All') }, ...modeOptions.map((kind) => ({ value: kind, label: t(`kind_${kind}`, kind) }))]}
+        />
+      )}
+      <details className="filter-popover">
+        <summary className={datesActive ? 'selected' : undefined}>
+          <span className="filter-summary-text">
+            {t('mflt_range', 'Dates')}
+            {datesActive && ` · ${dateFrom || '…'} – ${dateTo || '…'}`}
+          </span>
+        </summary>
+        <div className="filter-panel period-custom-panel">
+          <DateRangeFields from={dateFrom} to={dateTo} onChange={setDateRange} t={t} />
+        </div>
+      </details>
+      <Button
+        className="filter-reset"
+        disabled={!active}
+        onClick={() => {
+          setMapSel(new Set())
+          setResult('')
+          setMode('')
+          setDateRange('', '')
+        }}
+      >
+        {t('flt_reset', 'Reset filters')}
+      </Button>
+    </div>
   )
 }
 

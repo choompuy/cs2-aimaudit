@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslations } from '../lib/i18n'
 import { dashboardFilterKey } from '../lib/params'
 import { PageHeader } from '../components/PageHeader'
-import { DashboardControls } from '../components/DashboardControls'
+import { DashboardControls, DashboardFilters } from '../components/DashboardControls'
 import { PendingStats } from '../components/PendingStats'
 import { lazy, Suspense } from 'react'
 import type { DataRow } from './modules/shared'
@@ -27,7 +27,13 @@ interface ModuleBundle {
   matches: DataRow[]
   more: Record<string, unknown>
   players?: Record<string, string>
-  filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
+  filter_options?: {
+    maps: string[]
+    weapons: string[]
+    weapon_icons?: Record<string, [string, number, number]>
+    classes: string[]
+    weapon_classes?: Record<string, string>
+  }
   icons?: Record<string, string>
   benchmarks?: { metrics?: Record<string, { best: 'high' | 'low'; bands: [number, number, number] }> }
 }
@@ -43,6 +49,17 @@ const config = {
 
 type ModuleId = keyof typeof config
 
+// which filter groups each module actually uses: weapons/classes/duel_type are
+// duel-level cuts, so they only show where the module draws duel data
+const MODULE_FILTERS: Record<ModuleId, readonly string[]> = {
+  aim: ['side', 'maps', 'weapons', 'duel_type'],
+  duels: ['side', 'maps', 'weapons', 'duel_type'],
+  utility: ['side', 'maps'],
+  impact: ['side', 'maps', 'weapons', 'duel_type'],
+  maps: ['side', 'maps'],
+  progress: ['side', 'maps'],
+}
+
 export function DashboardModulePage({ module }: { module: ModuleId }) {
   const [params] = useSearchParams()
   const { t, language } = useTranslations()
@@ -55,15 +72,18 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
   const summary = bundle?.summary
   const lastN = Number(params.get('last_n') ?? 10)
   const periodLabel =
-    period === 'all'
-      ? t('dash_all_matches', 'All matches')
-      : period === 'last_n' && Number.isFinite(lastN)
-        ? `${lastN} ${t('dash_matches_n', 'matches')}`
-        : t('dash_all_matches', 'All matches')
+    period === 'dates'
+      ? [params.get('date_from'), params.get('date_to')].filter(Boolean).join(' – ') || t('mflt_range', 'Dates')
+      : period === 'all'
+        ? t('dash_all_matches', 'All matches')
+        : period === 'last_n' && Number.isFinite(lastN)
+          ? `${lastN} ${t('dash_matches_n', 'matches')}`
+          : t('dash_all_matches', 'All matches')
 
   return (
     <>
       <PageHeader title={title} description={t(`${module}_caption`, current.description)} trailing={<DashboardControls bundle={query.data} />} />
+      <DashboardFilters bundle={query.data} groups={MODULE_FILTERS[module]} />
       {query.isLoading && <div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {bundle && <PendingStats pending={bundle.counts?.pending ?? 0} filterKey={filterKey} />}

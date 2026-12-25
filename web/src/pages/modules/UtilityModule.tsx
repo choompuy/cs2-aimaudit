@@ -3,7 +3,7 @@ import { fmtMoney, fmtPct, fmtRatio, fmtSeconds } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
 import { ScoreBreakdown } from '../../components/ScoreBreakdown'
-import { Meters, Panel, StatTiles, tier } from '../../components/viz'
+import { Panel, StatTiles, tier, Split } from '../../components/viz'
 import { type DataRow, SectionTitle, obj, rows, num } from './shared'
 
 const NADES: Array<[string, string, string]> = [
@@ -86,9 +86,9 @@ function UtilityTiles({ util, scores, thrown, icons, t }: UtilityProps & { score
           value: String(util.util_dmg ?? 0),
           sub: (
             <>
-              HE {util.he_dmg ?? 0} ·{' '}
+              HE {Math.round(num(util.he_dmg) ?? 0)} ·{' '}
               {icons?.burning && <i className="mask-ico small" style={{ '--ico': `url("${icons.burning}")` } as CSSProperties} aria-hidden="true" />}{' '}
-              {util.fire_dmg ?? 0}
+              {Math.round(num(util.fire_dmg) ?? 0)}
             </>
           ),
         },
@@ -122,15 +122,13 @@ function ThrowShare({ util, thrown, t }: UtilityProps & { thrown: number }) {
   return (
     <div className="panel-grid">
       <Panel className="span-4 utility-throws" title={t('dc_share_of_throws', 'share of throws')} aside={`${thrown} ${t('dc_thrown_n', 'thrown')}`}>
-        <Meters
+        <Split
           empty={empty}
-          items={NADES.filter(([key]) => (num(util[key]) ?? 0) > 0).map(([key, label, fallback]) => ({
+          items={NADES.map(([key, label, fallback]) => ({
             key,
             label: t(label, fallback),
             value: num(util[key]),
-            text: String(util[key]),
-            sub: fmtPct(((num(util[key]) ?? 0) / thrown) * 100, 0),
-            tone: 'normal',
+            color: `var(--nade-${key})`,
           }))}
         />
       </Panel>

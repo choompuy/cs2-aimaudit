@@ -1,4 +1,4 @@
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
 
 /** Recharts charts using the shared theme tokens, quiet axes, and readable tooltips. */
@@ -22,6 +22,7 @@ interface TrendPoint {
   roll?: number | null
   label?: string
   demoId?: string
+  result?: string
 }
 
 /** A tiny line, no axes: the shape of a tile's history. */
@@ -33,7 +34,10 @@ export function TrendChart({
   valueName,
   rollName,
   onPointClick,
+  reference,
 }: {
+  /** a dashed line to read the values against */
+  reference?: number
   points: TrendPoint[]
   format: (v: number) => string
   height?: number
@@ -41,16 +45,24 @@ export function TrendChart({
   rollName: string
   onPointClick?: (demoId: string) => void
 }) {
-  const data = points.map((p, i) => ({ i: i + 1, label: p.label ?? `#${i + 1}`, value: p.value, roll: p.roll ?? null, demoId: p.demoId }))
+  const data = points.map((p, i) => ({
+    i: i + 1,
+    label: p.label ?? `#${i + 1}`,
+    value: p.value,
+    roll: p.roll ?? null,
+    demoId: p.demoId,
+    result: p.result,
+  }))
   const hasRoll = data.some((d) => d.roll != null)
-  const pointDot = ({ cx, cy, payload }: { cx?: number; cy?: number; payload?: { demoId?: string } }) => {
+  const pointDot = ({ cx, cy, payload }: { cx?: number; cy?: number; payload?: { demoId?: string; result?: string } }) => {
+    const fill = payload?.result === 'win' ? 'var(--result-win)' : payload?.result === 'loss' ? 'var(--result-loss)' : 'var(--chart-axis)'
     if (cx == null || cy == null) return null
     const demoId = payload?.demoId
     const target = demoId ? `/match/${encodeURIComponent(demoId)}/overview` : null
     const dot = (
       <>
         <circle cx={cx} cy={cy} r={8} fill="transparent" />
-        <circle cx={cx} cy={cy} r={2.5} fill="var(--chart-axis)" stroke="var(--surface-1)" strokeWidth={0.75} pointerEvents="none" />
+        <circle cx={cx} cy={cy} r={3} fill={fill} stroke="var(--surface-1)" strokeWidth={0.75} pointerEvents="none" />
       </>
     )
     return target && onPointClick ? (
@@ -74,6 +86,7 @@ export function TrendChart({
         }}
       >
         <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+        {reference != null && <ReferenceLine y={reference} stroke="var(--border-strong)" strokeDasharray="4 3" />}
         <XAxis dataKey="i" hide />
         <YAxis {...AXIS} width={48} domain={['auto', 'auto']} tickFormatter={(v: number) => format(v)} tickCount={3} />
         <Tooltip

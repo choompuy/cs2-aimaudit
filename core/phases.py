@@ -85,9 +85,9 @@ def _parse_ticks_tiered(
 
 
 # ------------------------------------------------------------- load phases
-def _parse_players(p):
+def _parse_players(p, info=None):
     """Phase 1: the player table, the id lookups, the demo header."""
-    info = p.parse_player_info()
+    info = p.parse_player_info() if info is None else info
     flookup, name_to_sid = build_id_lookup(info)
     players = pd.DataFrame(
         {

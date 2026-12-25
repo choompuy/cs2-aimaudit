@@ -1,5 +1,5 @@
 import { Select } from './Controls'
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAppStore } from '../store/app'
 import { useTranslations } from '../lib/i18n'
@@ -20,6 +20,74 @@ export function AppShell() {
   const language = useAppStore((state) => state.language)
   const setLanguage = useAppStore((state) => state.setLanguage)
   const { t } = useTranslations()
+
+  // popovers built on <details class="filter-popover"> close on an outside click or Escape
+  useEffect(() => {
+    // measure a popover panel and flag the edge flips it needs
+    const measurePanel = (el: HTMLDetailsElement) => {
+      const panel = el.querySelector<HTMLElement>('.filter-panel')
+      if (!panel) return
+      // always measure from the natural anchor: stale flip classes would make
+      // the rect reflect the flipped position and the classes would oscillate
+      el.classList.remove('panel-drop-up', 'panel-drop-left', 'panel-drop-right')
+      const rect = panel.getBoundingClientRect()
+      el.classList.toggle('panel-drop-up', rect.bottom > window.innerHeight)
+      el.classList.toggle('panel-drop-left', rect.right > window.innerWidth)
+      el.classList.toggle('panel-drop-right', rect.left < 0)
+    }
+    // pre-compute the flips while the popover is still closed: open + measure +
+    // close synchronously, so no paint happens in between and the panel appears
+    // already in its final position on the real toggle
+    const preflip = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return
+      const el = target.closest('summary')?.parentElement
+      if (!(el instanceof HTMLDetailsElement) || !el.classList.contains('filter-popover') || el.open) return
+      el.open = true
+      measurePanel(el)
+      el.open = false
+    }
+    const closeOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return
+      document.querySelectorAll<HTMLDetailsElement>('details.filter-popover[open]').forEach((el) => {
+        if (!el.contains(event.target as Node)) el.open = false
+      })
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      document.querySelectorAll<HTMLDetailsElement>('details.filter-popover[open]').forEach((el) => {
+        el.open = false
+      })
+    }
+    const onToggle = (event: Event) => {
+      const el = event.target
+      if (el instanceof HTMLDetailsElement && el.classList.contains('filter-popover') && el.open) measurePanel(el)
+    }
+    const preflipOnPointer = (event: PointerEvent) => {
+      if (event.button === 0) preflip(event.target)
+    }
+    const preflipOnKey = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') preflip(event.target)
+    }
+    const remeasureOpen = () => {
+      document.querySelectorAll<HTMLDetailsElement>('details.filter-popover[open]').forEach(measurePanel)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('pointerdown', preflipOnPointer)
+    document.addEventListener('keydown', closeOnEscape)
+    document.addEventListener('keydown', preflipOnKey)
+    document.addEventListener('toggle', onToggle, true)
+    window.addEventListener('resize', remeasureOpen)
+    window.addEventListener('scroll', remeasureOpen, true)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('pointerdown', preflipOnPointer)
+      document.removeEventListener('keydown', closeOnEscape)
+      document.removeEventListener('keydown', preflipOnKey)
+      document.removeEventListener('toggle', onToggle, true)
+      window.removeEventListener('resize', remeasureOpen)
+      window.removeEventListener('scroll', remeasureOpen, true)
+    }
+  }, [])
 
   return (
     <div className="app-frame">

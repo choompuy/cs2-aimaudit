@@ -1,7 +1,7 @@
 import { fmtPct, fmtRatio } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { ScoreBreakdown } from '../../components/ScoreBreakdown'
-import { Meters, Mirror, Panel, StatTiles } from '../../components/viz'
+import { Mirror, Panel, StatTiles, Ring } from '../../components/viz'
 import { type DataRow, Funnel, obj, rows, num } from './shared'
 
 export function ImpactModule({ data }: { data: DataRow }) {
@@ -18,7 +18,7 @@ export function ImpactModule({ data }: { data: DataRow }) {
         t={t}
         emptyLabel={empty}
       />
-      <KastAndFunnel kast={obj(data.kast)} funnel={data.funnel} empty={empty} t={t} />
+      <KastAndFunnel kast={obj(data.kast)} funnel={data.funnel} t={t} />
       <IsolationPanel iso={obj(data.iso)} t={t} />
       <TimingAndRole timing={obj(data.timing)} role={typeof data.role === 'string' ? data.role : null} empty={empty} t={t} />
     </>
@@ -27,23 +27,21 @@ export function ImpactModule({ data }: { data: DataRow }) {
 
 type ImpactProps = { t: Translate }
 
-function KastAndFunnel({ kast, funnel, empty, t }: ImpactProps & { kast: DataRow; funnel: unknown; empty: string }) {
+function KastAndFunnel({ kast, funnel, t }: ImpactProps & { kast: DataRow; funnel: unknown }) {
   const rounds = num(kast.rounds) ?? 0
   return (
     <div className="panel-grid">
       <Panel className="span-3" title={t('impact_kast', 'KAST components')} aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}>
-        <Meters
-          empty={empty}
-          max={rounds || 1}
-          items={(['k', 'a', 's', 't'] as const).map((key) => ({
-            key,
-            label: t(`dc_kast_${key}`, key.toUpperCase()),
-            value: num(kast[key]),
-            text: String(kast[key] ?? 0),
-            sub: rounds ? fmtPct(((num(kast[key]) ?? 0) / rounds) * 100, 0) : undefined,
-            tone: 'accent' as const,
-          }))}
-        />
+        <div className="ring-grid kast-rings">
+          {(['k', 'a', 's', 't'] as const).map((key) => (
+            <Ring
+              key={key}
+              value={rounds ? ((num(kast[key]) ?? 0) / rounds) * 100 : null}
+              label={t(`dc_kast_${key}`, key.toUpperCase())}
+              caption={<small>{String(kast[key] ?? 0)}</small>}
+            />
+          ))}
+        </div>
       </Panel>
       <Panel className="span-3" title={t('dc_trade_funnel', 'Trade funnel')}>
         <Funnel value={funnel} t={t} />

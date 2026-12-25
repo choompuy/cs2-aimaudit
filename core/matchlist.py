@@ -17,8 +17,8 @@ __all__ = ["KINDS", "MatchRow", "build_rows", "kind_of", "manual_demo_ready"]
 # the Source column's two values today (a provider id or your own file)
 SOURCE_FILE = "file"
 
-# official modes by name, FACEIT by provider, everything else your own upload
-KINDS = ("competitive", "premier", "faceit", "manual")
+# official modes by name, FACEIT by provider, otherwise Other until a demo identifies the mode
+KINDS = ("competitive", "premier", "wingman", "faceit", "other", "manual")
 
 
 def kind_of(provider: str | None, mode: str | None) -> str:
@@ -28,8 +28,12 @@ def kind_of(provider: str | None, mode: str | None) -> str:
         return "faceit"
     if "premier" in m:
         return "premier"
+    if "wingman" in m:
+        return "wingman"
     if "competitive" in m:
         return "competitive"
+    if provider == "steam":
+        return "other"
     if provider:
         return "competitive"
     return "manual"

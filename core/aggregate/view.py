@@ -56,10 +56,12 @@ def _within_period(
     out = matches
     if date_from is not None or date_to is not None:
         days = pd.to_datetime(out["played_at"]).dt.date
+        mask = pd.Series(True, index=out.index)
         if date_from is not None:
-            out = out[days >= date_from]
+            mask &= days >= date_from
         if date_to is not None:
-            out = out[days <= date_to]
+            mask &= days <= date_to
+        out = out[mask]
     if last_n is not None and len(out) > last_n:
         out = out.iloc[-last_n:]
     return out.reset_index(drop=True)

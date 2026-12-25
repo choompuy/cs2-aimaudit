@@ -11,6 +11,7 @@ export interface LibraryMatch {
   match_id: string | null
   map: string | null
   mode: string | null
+  kind?: string
   played_at: string | null
   score: [number, number] | null
   result: string | null
@@ -53,7 +54,13 @@ export interface DashboardBundle {
   more?: { form?: { w: number; l: number; t: number } }
   players?: Record<string, string>
   unsupported_filters?: string[]
-  filter_options?: { maps: string[]; weapons: string[]; weapon_icons?: Record<string, [string, number, number]>; classes: string[] }
+  filter_options?: {
+    maps: string[]
+    weapons: string[]
+    weapon_icons?: Record<string, [string, number, number]>
+    classes: string[]
+    weapon_classes?: Record<string, string>
+  }
   data?: Record<string, unknown>
   by_map?: Array<{ map: string; n: number; kd: number | null; adr: number | null; win_rate: number | null }>
   trends?: Partial<

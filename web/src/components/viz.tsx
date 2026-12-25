@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { gradeMetric } from '../lib/grading'
 import type { Grade } from '../lib/stats'
@@ -54,11 +54,11 @@ export interface MeterItem {
 }
 
 /** Labelled horizontal bars: one measure per row, the value on the right. */
-export function Meters({ items, max, empty }: { items: MeterItem[]; max?: number; empty: string }) {
+export function Meters({ items, max, empty, className }: { items: MeterItem[]; max?: number; empty: string; className?: string }) {
   if (!items.length) return <div className="panel-empty">{empty}</div>
   const top = max ?? Math.max(1e-9, ...items.map((i) => i.value ?? 0))
   return (
-    <ul className="meters">
+    <ul className={className ? `meters ${className}` : 'meters'}>
       {items.map((item) => {
         const width = item.value == null ? 0 : Math.max(0, Math.min(1, item.value / (item.max ?? top))) * 100
         return (
@@ -109,12 +109,14 @@ interface ColumnItem {
   tone?: Tone
   grade?: Grade
   muted?: boolean
+  /** the sample behind the value, under the label */
+  sub?: string
 }
 
 /** Vertical bars with a label under each (bullet number, multikills, ...). */
-export function Columns({ items, height = 132, empty }: { items: ColumnItem[]; height?: number; empty: string }) {
+export function Columns({ items, height = 132, max, empty }: { items: ColumnItem[]; height?: number; max?: number; empty: string }) {
   if (!items.length) return <div className="panel-empty">{empty}</div>
-  const top = Math.max(1e-9, ...items.map((i) => i.value ?? 0))
+  const top = max ?? Math.max(1e-9, ...items.map((i) => i.value ?? 0))
   return (
     <div className="columns" style={{ height }}>
       {items.map((item) => (
@@ -127,10 +129,62 @@ export function Columns({ items, height = 132, empty }: { items: ColumnItem[]; h
           <div className="column-bar">
             <i style={{ height: `${(((item.value ?? 0) / top) * 100).toFixed(1)}%` }} />
           </div>
-          <span className="column-label">{item.label}</span>
+          <span className="column-label">
+            <span className="column-label-text">{item.label}</span>
+            {item.sub != null && <small>{item.sub}</small>}
+          </span>
         </div>
       ))}
     </div>
+  )
+}
+
+/** Parts of one whole: a single stacked bar with the numbers listed under it. */
+export function Split({ items, empty }: { items: { key: string; label: string; value: number | null; color?: string }[]; empty: string }) {
+  const parts = items.filter((i) => (i.value ?? 0) > 0)
+  const total = parts.reduce((sum, i) => sum + (i.value ?? 0), 0)
+  if (!total) return <div className="panel-empty">{empty}</div>
+  const share = (value: number | null) => ((value ?? 0) / total) * 100
+  const partStyle = (item: (typeof parts)[number]) => (item.color ? ({ '--part': item.color } as CSSProperties) : undefined)
+  return (
+    <div className="split">
+      <div className="split-bar" aria-hidden="true">
+        {parts.map((i) => (
+          <i key={i.key} style={{ flexGrow: i.value ?? 0, ...partStyle(i) }} title={`${i.label}: ${share(i.value).toFixed(0)}%`} />
+        ))}
+      </div>
+      <ul>
+        {parts.map((i) => (
+          <li key={i.key} style={partStyle(i)}>
+            <span>{i.label}</span>
+            <b>{share(i.value).toFixed(0)}%</b>
+            <small>{i.value}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** A share of 100% as a ring with the number inside. */
+export function Ring({ value, label, caption }: { value: number | null | undefined; label: string; caption?: ReactNode }) {
+  const known = typeof value === 'number' && Number.isFinite(value)
+  const share = known ? Math.max(0, Math.min(100, value)) : 0
+  const text = known ? `${Math.round(value)}%` : '—'
+  return (
+    <figure>
+      <svg viewBox="0 0 36 36" role="img" aria-label={`${label}: ${text}`}>
+        <circle cx="18" cy="18" r="15.5" pathLength="100" />
+        <circle cx="18" cy="18" r="15.5" pathLength="100" className="ring-value" strokeDasharray={`${share} 100`} />
+        <text x="18" y="18" dominantBaseline="central">
+          {text}
+        </text>
+      </svg>
+      <figcaption>
+        {label}
+        {caption}
+      </figcaption>
+    </figure>
   )
 }
 
@@ -157,6 +211,7 @@ export function Mirror({ up, down, labels, upName, downName }: { up: number[]; d
         <span>{labels[labels.length - 1]}</span>
       </div>
       <div className="mirror-legend">
+        <span className="mirror-peak">max {top}</span>
         <span className="tone-positive">
           <i />
           {upName}

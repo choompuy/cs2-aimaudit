@@ -137,7 +137,10 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis
               dataKey="i"
-              tickFormatter={(i: number) => dateLabel(points[i]?.date)}
+              tickFormatter={(i: number) =>
+                // one label per day: several matches of an evening share it
+                dateLabel(points[i]?.date) === dateLabel(points[i - 1]?.date) ? '' : dateLabel(points[i]?.date)
+              }
               tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
               tickLine={false}
               axisLine={false}

@@ -15,7 +15,7 @@ export interface MatchBundle {
   demo_id: string
   player: string
   match: { map: string | null; tickrate: number; players: number; rounds: number }
-  filter_options: { weapons: string[]; classes: string[] }
+  filter_options: { weapons: string[]; classes: string[]; weapon_classes: Record<string, string> }
   tabs: {
     overview: {
       scores: Record<string, { score: number; parts: Array<[string, number]> }>

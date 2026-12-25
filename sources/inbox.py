@@ -133,6 +133,7 @@ def scan_replays(folder: str) -> list[MatchRecord]:
             if m:
                 mid = m.group(1)
         match_id = str(gc.match_id) if gc else mid or f"replays:{stem}"
+        mode = None
         try:
             mtime = os.path.getmtime(path)
             played = datetime.fromtimestamp((gc and gc.matchtime) or mtime, tz=UTC)
@@ -143,7 +144,7 @@ def scan_replays(folder: str) -> list[MatchRecord]:
             match_id=match_id,
             played_at=played,
             map_name=None,
-            mode=None,
+            mode=mode,
             score=None,
             result=None,
             demo=DemoState.MANUAL,
