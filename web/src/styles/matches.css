@@ -61,12 +61,11 @@
   --result: var(--text-secondary);
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+  align-items: center;
   gap: var(--space-xl);
-  min-height: 11.875rem;
   margin-bottom: var(--space-sm);
-  padding: var(--space-32);
+  padding: var(--space-lg) var(--space-xl);
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -106,7 +105,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-lg);
+  gap: var(--space-md);
+  margin: var(--space-md) 0;
+}
+.hero-team {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+.hero-player {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 .match-result {
   color: var(--result);
@@ -134,15 +145,16 @@
   font-style: normal;
 }
 .match-hero h1 {
-  margin-top: var(--space-lg);
-  font-size: var(--font-size-xl);
+  flex-wrap: wrap;
+  font-size: var(--font-size-lg, 1.125rem);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
-.match-hero p {
-  margin-top: var(--space-xs);
+.match-hero h1 small {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .match-podium {
   display: grid;
@@ -186,6 +198,12 @@
 .podium-name {
   display: grid;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .podium-name strong {
   overflow: hidden;
@@ -629,4 +647,195 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   line-height: 1.6;
+}
+
+/* the picked player's numbers, each placed among the ten */
+.player-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+.player-strip li {
+  --rank: var(--text-muted);
+  display: grid;
+  gap: 0.125rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  font-size: var(--font-size-xs);
+}
+.player-strip li.first {
+  --rank: var(--tier-rating-excellent);
+}
+.player-strip li.top {
+  --rank: var(--positive);
+}
+.player-strip li.low {
+  --rank: var(--negative);
+}
+.player-strip span:first-child {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-strip b {
+  font-size: var(--font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+.player-strip small {
+  color: var(--rank);
+}
+.lobby-line {
+  position: relative;
+  height: 0.625rem;
+  margin: 0 0.1875rem;
+  background: linear-gradient(var(--surface-3), var(--surface-3)) center / 100% 2px no-repeat;
+}
+.lobby-line i {
+  position: absolute;
+  top: 0.1875rem;
+  width: 0.25rem;
+  height: 0.25rem;
+  margin-left: -0.125rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.lobby-line i.me {
+  z-index: 1;
+  top: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-left: -0.3125rem;
+  background: var(--accent);
+}
+
+/* rounds, one row per team */
+.round-flow-scroll {
+  display: grid;
+  gap: 0.25rem;
+  overflow-x: auto;
+}
+.round-flow-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(36rem, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+}
+.round-flow-row > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.round-flow-row ol {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.round-flow-row .half-start {
+  margin-left: var(--space-sm);
+}
+.round-flow a {
+  display: grid;
+  place-items: center;
+  height: 1.625rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.round-flow a.won {
+  color: var(--surface-1);
+  font-weight: 800;
+}
+.round-flow a.won.ct,
+.side-key.ct {
+  background: var(--chart-1);
+}
+.round-flow a.won.t,
+.side-key.t {
+  background: var(--tier-rating-excellent);
+}
+.round-flow a:hover {
+  outline: 1px solid var(--text-primary);
+}
+.round-flow-row.numbers {
+  color: var(--text-muted);
+}
+.side-key {
+  margin-left: var(--space-xs);
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--surface-1);
+  font-weight: 700;
+}
+
+/* kills against deaths per opponent / weapon */
+.head-to-head ul {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.head-to-head li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr 7rem 1fr 1.5rem;
+  align-items: center;
+  gap: var(--space-sm);
+  text-align: center;
+}
+.h2h-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.h2h-bar {
+  display: flex;
+  height: 0.625rem;
+  background: var(--surface-2);
+}
+.h2h-bar.left {
+  justify-content: flex-end;
+}
+.h2h-bar i {
+  background: var(--positive);
+}
+.h2h-bar.left i {
+  background: var(--negative);
+}
+
+.match-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 68.75em) {
+  .player-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 38.75em) {
+  .match-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-md);
+  }
+  .player-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .round-flow-row {
+    grid-template-columns: 5rem minmax(36rem, 1fr);
+  }
 }

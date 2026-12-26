@@ -22,11 +22,13 @@ export function TeamTables({
   t,
   head,
   settingsKey,
+  onRowClick,
 }: {
   table: PartsTable
   t: Translate
   head?: (part: TeamPart | null) => ReactNode
   settingsKey: string
+  onRowClick?: (row: PartsTable['rows'][number]) => void
 }) {
   const [mode, setMode] = useState<'team' | 'players'>('team')
   const [sort, setSort] = useState<SortState>({ key: null, dir: 1 })
@@ -45,13 +47,13 @@ export function TeamTables({
       {mode === 'players' ? (
         <section className="team-block">
           {head?.(null)}
-          <DataTable payload={table} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
+          <DataTable payload={table} settingsKey={settingsKey} onRowClick={onRowClick} sort={sort} onSort={setSort} fixed />
         </section>
       ) : (
         table.parts.map((part) => (
           <section className="team-block" key={part.team}>
             {head?.(part)}
-            <DataTable payload={table} only={part.rows} settingsKey={settingsKey} sort={sort} onSort={setSort} fixed />
+            <DataTable payload={table} only={part.rows} settingsKey={settingsKey} onRowClick={onRowClick} sort={sort} onSort={setSort} fixed />
           </section>
         ))
       )}

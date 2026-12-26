@@ -1,3 +1,5 @@
+import { TeamCompare } from './TeamCompare'
+import { COMPARED_UTILITY } from './teamTotals'
 import { type Translate } from '../../lib/i18n'
 import { type TeamPart, type MatchBundle } from './model'
 import { TeamTables } from './TeamTables'
@@ -28,5 +30,10 @@ export function Utility({ data, t }: { data: MatchBundle['tabs']['utility']; t: 
       </div>
     )
   }
-  return <TeamTables table={data.table} t={t} head={head} settingsKey="match-utility" />
+  return (
+    <>
+      <TeamCompare table={data.table} columns={COMPARED_UTILITY} t={t} />
+      <TeamTables table={data.table} t={t} head={head} settingsKey="match-utility" />
+    </>
+  )
 }

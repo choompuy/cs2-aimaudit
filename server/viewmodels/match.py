@@ -11,6 +11,7 @@ import pandas as pd
 import core
 import i18n
 import store
+from core.matchstats import resolve_me
 from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
 from server.viewmodels import tables
@@ -161,7 +162,42 @@ def _round_rows(demo, outcomes: dict) -> list[dict]:
     ]
 
 
-def _recorded_result(demo, demo_id: str, player: str) -> str | None:
+def _account_in_match(demo, demo_id: str) -> str | None:
+    """The user's own player in this match: the account the record was downloaded for,
+    else the pick remembered for the match or the selected / running Steam account."""
+    entry = store.get_demo(demo_id) or {}
+    account = str(((entry.get("match") or {}).get("extra") or {}).get("account") or "")
+    if account in set(demo.players["sid"].astype(str)):
+        return account
+    return resolve_me(demo, entry, store.read_accounts())
+
+
+def _default_player(demo, account: str | None) -> str:
+    """The account when it played, otherwise the first player by name."""
+    if account:
+        return account
+    sids = demo.players["sid"].astype(str)
+    return min(sids, key=lambda sid: str(demo.names.get(sid, sid)).casefold(), default="")
+
+
+def _roster(demo, account: str | None) -> list[dict]:
+    """Everybody in the match, for the player picker."""
+    players = [
+        {"sid": sid, "name": str(demo.names.get(sid, sid)), "team": demo.team_start.get(sid, "?"), "me": sid == account}
+        for sid in demo.players["sid"].astype(str)
+    ]
+    return sorted(players, key=lambda p: (p["team"], p["name"].casefold()))
+
+
+def _round_teams(demo, rounds: list[dict]) -> list[dict]:
+    """Which team (by its starting side) won each round: sides swap, teams do not."""
+    return [
+        {**r, "team": next((team for team in ("T", "CT") if demo.team_side(team, r["round"]) == r["winner"]), None)}
+        for r in rounds
+    ]
+
+
+def _recorded_result(demo, demo_id: str, player: str, account: str | None) -> str | None:
     """The win/loss/tie the match record states (what the provider showed), as seen by
     `player`. The score comparison can disagree with it (inferred round winners), so it
     wins over the computed one. None without a record or when the teams are unknown."""
@@ -170,7 +206,6 @@ def _recorded_result(demo, demo_id: str, player: str) -> str | None:
     if result not in ("win", "loss", "tie"):
         return None
     # the record is written from one account's side
-    account = str((record.get("extra") or {}).get("account") or store.read_accounts().get("steam_id64") or "")
     theirs, mine = demo.team_start.get(account), demo.team_start.get(player)
     if theirs is None or mine is None:
         return None
@@ -208,13 +243,15 @@ def build_match_bundle(
     strict_dist = max(int(thresholds.get("strict_dist", 1500)), safe_dist + 100)
     window_s = float(thresholds.get("window_s", 3.0))
     player = str(player or "").strip()
+    account = _account_in_match(demo, demo_id)
     if player not in set(map(str, demo.players.get("sid", []))):
-        player = str(demo.players.iloc[0]["sid"]) if len(demo.players) else ""
+        player = _default_player(demo, account)
 
-    recorded = _recorded_result(demo, demo_id, player)
+    recorded = _recorded_result(demo, demo_id, player, account)
     material = {
         "demo": demo_id,
         "result": recorded,  # the record can be bound after the first build
+        "account": account,  # names the user's team
         "revision": list(revision),  # a linked file can be replaced under the same id
         "player": player,
         "filters": spec.model_dump(mode="json"),
@@ -271,11 +308,13 @@ def build_match_bundle(
         map_points["weapon_key"] = keys
         weapon_icon_keys = {k for k in keys if k}
     map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
-    rounds = _round_rows(demo, outcomes)
+    rounds = _round_teams(demo, _round_rows(demo, outcomes))
     t = i18n.make_t(lang if lang in i18n.STR else "en")
     names = {str(k): str(v) for k, v in (demo.names or {}).items()}
     bundle = _clean({
         "demo_id": demo_id,
+        "account": account,
+        "roster": _roster(demo, account),
         "player": player,
         "match": _match_header(demo),
         "filters": spec.model_dump(mode="json"),
@@ -284,15 +323,15 @@ def build_match_bundle(
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {
-            "overview": {"scores": scores,
+            "overview": {"scores": scores, "rounds": rounds,
                          "hero": tables.match_hero(summary, demo, player, scores,
-                                                  result=recorded),
-                         "table": tables.overview_table(summary, demo, player, t)},
+                                                  result=recorded, account=account),
+                         "table": tables.overview_table(summary, demo, player, t, account)},
             "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
             "duels": {"replay": _duel_handover(demo, my_duels, player),
                       "table": tables.duels_table(my_duels, names, t)},
             "utility": {"known": utility_known,
-                        "table": tables.utility_table(utility, demo, player, t) if utility_known else None},
+                        "table": tables.utility_table(utility, demo, player, t, account) if utility_known else None},
             "map": {"map": demo.header.get("map_name"), **map_projection,
                     "player_name": names.get(str(player), str(player or "—")),
                     "weapon_icons": ui_icons.payload(weapon_icon_keys) if weapon_icon_keys else {},

@@ -37,11 +37,15 @@ def _div(a, b) -> list[float | None]:
     return out
 
 
-def _teams(frame: pd.DataFrame, demo) -> tuple[pd.Series, dict[str, str]]:
-    """Each row's starting team and the team names (team_<first player by name>)."""
+def _teams(frame: pd.DataFrame, demo, account: str | None = None) -> tuple[pd.Series, dict[str, str]]:
+    """Each row's starting team and the team names: team_<the user's account> for their
+    team, team_<first player by name> for the other."""
     start = frame["sid"].astype(str).map(lambda s: demo.team_start.get(s, "?"))
     by_name = frame.assign(_team=start, _n=frame["player"].astype(str).str.casefold())
     captain = by_name.sort_values("_n").groupby("_team", sort=False)["player"].first()
+    own = frame[frame["sid"].astype(str) == account]["player"] if account else []
+    if len(own):
+        captain[demo.team_start.get(account, "?")] = own.iloc[0]
     return start, {k: "team_" + short_name(p, 16) for k, p in captain.items()}
 
 
@@ -67,10 +71,10 @@ def _rank_images(ranks: dict) -> dict[int, str]:
     return images
 
 
-def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | None:
+def overview_table(summary: pd.DataFrame, demo, player: str, t: T, account: str | None = None) -> dict | None:
     if not len(summary):
         return None
-    start, names = _teams(summary, demo)
+    start, names = _teams(summary, demo, account)
     rating = summary["rating"] if "rating" in summary.columns else summary["kd_ratio"]
     ov = summary.assign(_team=start, _r=rating, _n=summary["player"].astype(str).str.casefold())
     ov = ov.sort_values(["_r", "kills", "_n"], ascending=[False, False, True],
@@ -108,12 +112,12 @@ def overview_table(summary: pd.DataFrame, demo, player: str, t: T) -> dict | Non
     return payload
 
 
-def match_hero(summary: pd.DataFrame, demo, player: str, scores: dict, result: str | None = None) -> dict | None:
+def match_hero(summary: pd.DataFrame, demo, player: str, scores: dict, result: str | None = None, account: str | None = None) -> dict | None:
     """The match header: the player's result and score. `result` is the recorded
     outcome when the match is bound to a provider record; else the score decides."""
     if not len(summary):
         return None
-    start, names = _teams(summary, demo)
+    start, names = _teams(summary, demo, account)
     mine = demo.team_start.get(str(player)) if player else None
     other = next((k for k in scores if k != mine), None)
     own, opp = (scores.get(mine) or {}).get("score"), (scores.get(other) or {}).get("score")
@@ -175,10 +179,10 @@ def duels_table(duels: pd.DataFrame, names: dict, t: T) -> dict | None:
                           row_keys=[str(v) for v in rows["tick"]])
 
 
-def utility_table(utility: pd.DataFrame, demo, player: str, t: T) -> dict | None:
+def utility_table(utility: pd.DataFrame, demo, player: str, t: T, account: str | None = None) -> dict | None:
     if not len(utility):
         return None
-    start, names = _teams(utility, demo)
+    start, names = _teams(utility, demo, account)
     ut = utility.assign(_team=start, _n=utility["player"].astype(str).str.casefold(),
                         _score=utility["util_dmg"] + 10 * utility["enemies_flashed"])
     ut = ut.sort_values(["_score", "thrown", "_n"], ascending=[False, False, True]).reset_index(drop=True)

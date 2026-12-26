@@ -5,6 +5,7 @@ import { useTranslations, type Translate } from '../lib/i18n'
 import { type MatchBundle, tabs, type MatchTab } from './match/model'
 import { withoutDuel } from './match/replayParams'
 import { MatchHero } from './match/MatchHero'
+import { PlayerStrip, type StripColumn } from './match/PlayerStrip'
 import { Overview } from './match/OverviewTab'
 import { Shooting } from './match/ShootingTab'
 import { Duels } from './match/DuelsTab'
@@ -12,13 +13,19 @@ import { Utility } from './match/UtilityTab'
 import { MapPoints } from './match/MapTab'
 import { Replay } from './match/ReplayTab'
 
-// filter params a shared link may carry; forwarded to the bundle query
-const MATCH_FILTER_KEYS = ['side', 'round_from', 'round_to', 'weapons', 'classes', 'results', 'distance_min', 'distance_max']
+// the picked player and the filters a shared link may carry; forwarded to the bundle query
+const MATCH_FILTER_KEYS = ['player', 'side', 'round_from', 'round_to', 'weapons', 'classes', 'results', 'distance_min', 'distance_max']
 
 export function MatchPage() {
   const { demoId = '', tab: rawTab = 'overview' } = useParams()
   const { t, language } = useTranslations()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  // a duel in the URL belongs to the previous player
+  const pickPlayer = (sid: string) => {
+    const next = withoutDuel(searchParams)
+    next.set('player', sid)
+    setSearchParams(next, { replace: true })
+  }
   const filterParams = new URLSearchParams({ lang: language })
   MATCH_FILTER_KEYS.forEach((key) => searchParams.getAll(key).forEach((value) => filterParams.append(key, value)))
   const filterKey = filterParams.toString()
@@ -38,7 +45,7 @@ export function MatchPage() {
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {query.data && (
         <>
-          <MatchHero bundle={query.data} t={t} />
+          <MatchHero bundle={query.data} onPlayer={pickPlayer} t={t} />
           <div className="match-tabs-row">
             <nav className="match-tabs" aria-label={t('match_tabs', 'Match analysis tabs')}>
               {tabs.map((item) => (
@@ -52,23 +59,47 @@ export function MatchPage() {
               ))}
             </nav>
           </div>
-          <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} t={t} />
+          <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} onPlayer={pickPlayer} t={t} />
         </>
       )}
     </>
   )
 }
 
-function MatchTabContent({ tab, bundle, demoId, t }: { tab: MatchTab; bundle: MatchBundle; demoId: string; t: Translate }) {
+type ContentProps = { tab: MatchTab; bundle: MatchBundle; demoId: string; onPlayer: (sid: string) => void; t: Translate }
+
+function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
+  const { overview, utility } = bundle.tabs
+  const strip = (table: typeof overview.table, columns: StripColumn[]) => <PlayerStrip table={table} player={bundle.player} columns={columns} t={t} />
   switch (tab) {
     case 'overview':
-      return <Overview data={bundle.tabs.overview} t={t} />
+      return (
+        <>
+          {strip(overview.table, [['rating'], ['kills'], ['deaths', true], ['adr'], ['kast'], ['hs_kills']])}
+          <Overview data={overview} demoId={demoId} onPlayer={onPlayer} t={t} />
+        </>
+      )
     case 'shooting':
-      return <Shooting data={bundle.tabs.shooting} t={t} />
+      return (
+        <>
+          {strip(overview.table, [['accuracy'], ['first_acc'], ['hs_hits'], ['aim_err', true], ['moving', true], ['risky', true]])}
+          <Shooting data={bundle.tabs.shooting} t={t} />
+        </>
+      )
     case 'duels':
-      return <Duels data={bundle.tabs.duels} demoId={demoId} t={t} />
+      return (
+        <>
+          {strip(overview.table, [['open_rate'], ['first_shot'], ['aim_err', true], ['duration', true], ['kills'], ['deaths', true]])}
+          <Duels data={bundle.tabs.duels} demoId={demoId} t={t} />
+        </>
+      )
     case 'utility':
-      return <Utility data={bundle.tabs.utility} t={t} />
+      return (
+        <>
+          {strip(utility.table, [['u_thrown'], ['u_ef'], ['u_blind'], ['u_fa'], ['u_he_dmg'], ['u_fire_dmg']])}
+          <Utility data={utility} t={t} />
+        </>
+      )
     case 'map':
       return <MapPoints data={bundle.tabs.map} demoId={demoId} player={bundle.player} t={t} />
     case 'replay':

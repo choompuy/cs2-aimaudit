@@ -1,13 +1,13 @@
 import { Panel } from '../../components/viz'
 import { type Translate } from '../../lib/i18n'
 import { type PartsTable } from './model'
-import { COMPARED, teamValue } from './teamTotals'
+import { COMPARED, teamValue, type Compared } from './teamTotals'
 
 /** The two teams side by side: one split bar per number. */
-export function TeamCompare({ table, t }: { table: PartsTable; t: Translate }) {
+export function TeamCompare({ table, columns = COMPARED, t }: { table: PartsTable; columns?: ReadonlyArray<Compared>; t: Translate }) {
   const [left, right] = table.parts
   if (!left || !right) return null
-  const rows = COMPARED.flatMap(([column, sum, digits, unit]) => {
+  const rows = columns.flatMap(([column, sum, digits, unit]) => {
     const a = teamValue(table, left.rows, column, sum)
     const b = teamValue(table, right.rows, column, sum)
     if (a == null || b == null) return []

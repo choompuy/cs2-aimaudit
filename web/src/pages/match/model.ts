@@ -11,14 +11,32 @@ export interface TeamPart {
 
 export type PartsTable = TablePayload & { parts: TeamPart[] }
 
+export interface RosterPlayer {
+  sid: string
+  name: string
+  /** the side the team started on; it names the team for the whole match */
+  team: string
+  /** the user's own account */
+  me: boolean
+}
+
+export interface Round {
+  round: number
+  winner: string | null
+  reason: string | null
+  team: string | null
+}
+
 export interface MatchBundle {
   demo_id: string
   player: string
+  roster: RosterPlayer[]
   match: { map: string | null; tickrate: number; players: number; rounds: number }
   filter_options: { weapons: string[]; classes: string[]; weapon_classes: Record<string, string> }
   tabs: {
     overview: {
       scores: Record<string, { score: number; parts: Array<[string, number]> }>
+      rounds: Round[]
       table: PartsTable | null
       hero: Hero | null
     }

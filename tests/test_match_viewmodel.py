@@ -139,3 +139,29 @@ def test_recorded_result_follows_the_viewed_player_and_reaches_the_cache(demo, m
     record.update(result=stated, extra={"account": S1})  # bound after the first build
     assert result(S1) == result(mate) == stated
     assert result(enemy) == ("loss" if stated == "win" else "win")
+
+
+def test_the_account_is_the_default_player_and_names_its_team(demo, monkeypatch):
+    from server.viewmodels import match as view
+
+    sids = [str(s) for s in demo.players["sid"]]
+    first = min(sids, key=lambda s: demo.names[s].casefold())
+    enemy = next(s for s in sids if demo.team_start[s] != demo.team_start[first])
+    account = max((s for s in sids if demo.team_start[s] == demo.team_start[enemy]), key=lambda s: demo.names[s].casefold())
+    selected = {}
+    monkeypatch.setattr(view.store, "read_accounts", lambda: selected)
+    monkeypatch.setattr("sources.accounts.active_steam_id64", lambda: "")
+
+    def bundle(name):
+        return build_match_bundle(demo, demo_id=name, lang="en")
+
+    other = bundle("fx-no-account")
+    assert other["player"] == first and other["account"] is None
+
+    selected["steam_id64"] = account
+    own = bundle("fx-own-account")
+    assert own["player"] == account
+    names = {p["team"]: p["name"] for p in own["tabs"]["overview"]["table"]["parts"]}
+    assert names[demo.team_start[account]] == f"team_{demo.names[account]}"
+    assert [p["sid"] for p in own["roster"] if p["me"]] == [account]
+    assert all("team" in r for r in own["tabs"]["replay"]["rounds"])
