@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type TablePayload } from '../../components/DataTable'
-import { matchups, standing } from './lobby'
+import { byPlace, matchups, standing } from './lobby'
 
 const table = (cols: string[], rows: Array<[string, ...unknown[]]>) =>
   ({
@@ -42,5 +42,16 @@ describe('matchups', () => {
       { name: 'y', kills: 1, deaths: 2 },
       { name: 'x', kills: 1, deaths: 0 },
     ])
+  })
+})
+
+describe('byPlace', () => {
+  it('groups by where the player stood and skips unnamed places', () => {
+    const points = [
+      { zone: 'Pit', result: 'death' },
+      { zone: 'Pit', result: 'kill' },
+      { zone: '', result: 'kill' },
+    ]
+    expect(byPlace(points)).toEqual([{ name: 'Pit', kills: 1, deaths: 1 }])
   })
 })

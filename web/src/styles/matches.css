@@ -714,71 +714,6 @@
   background: var(--accent);
 }
 
-/* rounds, one row per team */
-.round-flow-scroll {
-  display: grid;
-  gap: 0.25rem;
-  overflow-x: auto;
-}
-.round-flow-row {
-  display: grid;
-  grid-template-columns: 9rem minmax(36rem, 1fr);
-  align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-xs);
-}
-.round-flow-row > b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.round-flow-row ol {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  text-align: center;
-}
-.round-flow-row .half-start {
-  margin-left: var(--space-sm);
-}
-.round-flow a {
-  display: grid;
-  place-items: center;
-  height: 1.625rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  text-decoration: none;
-}
-.round-flow a.won {
-  color: var(--surface-1);
-  font-weight: 800;
-}
-.round-flow a.won.ct,
-.side-key.ct {
-  background: var(--chart-1);
-}
-.round-flow a.won.t,
-.side-key.t {
-  background: var(--tier-rating-excellent);
-}
-.round-flow a:hover {
-  outline: 1px solid var(--text-primary);
-}
-.round-flow-row.numbers {
-  color: var(--text-muted);
-}
-.side-key {
-  margin-left: var(--space-xs);
-  padding: 0 var(--space-xs);
-  border-radius: var(--radius-sm);
-  color: var(--surface-1);
-  font-weight: 700;
-}
-
 /* kills against deaths per opponent / weapon */
 .head-to-head ul {
   display: grid;
@@ -835,7 +770,71 @@
   .player-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .round-flow-row {
-    grid-template-columns: 5rem minmax(36rem, 1fr);
+}
+
+.match-tabs-row .match-controls {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* duels: pick an opponent, then both sides of every duel */
+.head-to-head li.pickable {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.head-to-head li.pickable:hover,
+.head-to-head li.selected {
+  background: var(--surface-3);
+}
+.head-to-head button.h2h-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.duel-compare,
+.duel-list {
+  margin-top: var(--space-sm);
+}
+.duel-list td:nth-child(2),
+.duel-list th:nth-child(2) {
+  text-align: left;
+}
+.duel-list td small {
+  color: var(--text-muted);
+}
+.duel-list td:nth-child(2) small {
+  display: block;
+  white-space: normal;
+}
+.duel-list tbody tr {
+  cursor: pointer;
+  border-left: 3px solid var(--negative);
+}
+.duel-list tbody tr.won {
+  border-left-color: var(--positive);
+}
+.duel-list tbody tr:hover,
+.duel-list tbody tr:focus-visible {
+  background: var(--surface-2);
+}
+.duel-who {
+  display: flex;
+  gap: var(--space-xs);
+}
+.stop-mark {
+  font-size: var(--font-size-md);
+}
+@media (max-width: 38.75em) {
+  .duel-list {
+    overflow-x: auto;
   }
+}
+
+/* the place list sits in the narrow side column of the map */
+.map-analysis-sidebar .head-to-head li {
+  grid-template-columns: 1.25rem 1fr 6rem 1fr 1.25rem;
+  gap: var(--space-xs);
 }

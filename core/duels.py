@@ -365,6 +365,7 @@ def duels_for(duels: pd.DataFrame, me: str, side: str | None = None) -> pd.DataF
                     "my_would_head": df[f"{mine}_would_head"],
                     "opp_would_head": df[f"{opp}_would_head"],
                     "my_first_tick": df[f"{mine}_first_tick"],
+                    "opp_first_tick": df[f"{opp}_first_tick"],
                     "noscope": df["noscope"],
                     "thrusmoke": df["thrusmoke"],
                     "attackerblind": df["attackerblind"],

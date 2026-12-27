@@ -123,11 +123,13 @@ def prune_parsed(max_bytes: int) -> int:
     return freed
 
 
-def _matchstats_file(path: str, code_ver: str) -> str | None:
+def _matchstats_file(path: str, code_ver: str, player: str = "") -> str | None:
     key = parse_key(path)
     if not key:
         return None
-    return os.path.join(matchstats_dir(), f"{key}-{code_ver}.json")
+    # the user's own numbers have no suffix; another picked player gets a file of their own
+    suffix = f".{player}" if player.isdigit() else ""
+    return os.path.join(matchstats_dir(), f"{key}-{code_ver}{suffix}.json")
 
 
 def read_gone_matchstats(entry: dict, code_ver: str) -> dict | None:
@@ -140,9 +142,9 @@ def read_gone_matchstats(entry: dict, code_ver: str) -> dict | None:
     return _read_stats_file(os.path.join(matchstats_dir(), f"{key}-{code_ver}.json"))
 
 
-def read_matchstats(path: str, code_ver: str) -> dict | None:
+def read_matchstats(path: str, code_ver: str, player: str = "") -> dict | None:
     """The cached match summary (JSON), or None (missing, stale, broken)."""
-    return _read_stats_file(_matchstats_file(path, code_ver))
+    return _read_stats_file(_matchstats_file(path, code_ver, player))
 
 
 def _read_stats_file(f: str | None) -> dict | None:
@@ -155,16 +157,17 @@ def _read_stats_file(f: str | None) -> dict | None:
     return d or None
 
 
-def write_matchstats(path: str, code_ver: str, d: dict) -> bool:
+def write_matchstats(path: str, code_ver: str, d: dict, player: str = "") -> bool:
     """Cache the match summary (atomic); older code versions are dropped."""
-    f = _matchstats_file(path, code_ver)
+    f = _matchstats_file(path, code_ver, player)
     if not f or not write_json(f, d):
         return False
     key = os.path.basename(f).split("-")[0]
     try:
         for other in os.listdir(matchstats_dir()):
             full = os.path.join(matchstats_dir(), other)
-            if other.startswith(f"{key}-") and full != f:
+            current = os.path.basename(_matchstats_file(path, code_ver))[: -len("json")]
+            if other.startswith(f"{key}-") and not other.startswith(current):
                 _unlink_freed(full)
     except OSError:
         pass

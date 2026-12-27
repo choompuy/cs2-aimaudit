@@ -549,10 +549,10 @@ def test_steam_records():
         r1, r2, r3, r4, r5, r6 = recs
         assert r1.result == "win" and r1.score == (13, 5), "group0 wins with match_result=1"
         assert r2.result == "loss" and r2.score == (7, 13), "match_result=2 -> my loss"
-        assert r2.mode == "Premier", "premier detected by the first roundstats flag"
+        assert r2.mode is None, "the ladder is read from the demo, not guessed from the list"
         assert r3.result == "tie" and r3.score == (12, 12), "draw -> tie"
-        assert r4.mode == "Wingman", "wingman mode for <= 4 players"
-        assert r1.mode == "Competitive", "competitive default"
+        assert r4.mode is None
+        assert r1.mode is None
         assert r5.demo == sm.DemoState.EXPIRED, "old match -> expired"
         assert r1.demo == sm.DemoState.READY, "fresh match with url -> ready"
         assert r1.map_name == "de_mirage", "map carried"

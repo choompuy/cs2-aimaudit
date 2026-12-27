@@ -248,6 +248,8 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
     pending: list[str] = []
     missing: list[str] = []
     players: dict[str, str] = {}
+    seen: dict[str, int] = {}  # matches each identity played in
+    names: dict[str, str] = {}
     for e in entries:
         gone = e.get("status") == "missing"
         if gone:
@@ -258,9 +260,15 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
                 pending.append(e["id"])
             continue
         sid = str(stats.get("me_sid") or "")
+        roster = stats.get("roster") or {}
+        for other, name in roster.items():
+            seen[other] = seen.get(other, 0) + 1
+            names.setdefault(other, str(name))
         if sid:
             players.setdefault(sid, str(stats.get("me_name") or sid))
         if sid != me_sid:
+            if roster and me_sid not in roster:
+                continue  # they did not play this one: nothing to compute
             pending.append(e["id"])  # the cache belongs to another player
             continue
         when = _iso(stats.get("played_at")) or _fallback_time(e)
@@ -270,6 +278,9 @@ def build_frames(entries, me_sid: str, stats_of) -> Frames:
         w = _weapon_frame(e["id"], map_, when, stats.get("weapons") or {})
         if len(w):
             weapon_parts.append(w)
+    # pickable: everybody cached summaries belong to, then whoever keeps showing up
+    regulars = sorted((s for s, n in seen.items() if n > 1 and s not in players), key=lambda s: (-seen[s], names[s].casefold()))
+    players.update({s: names[s] for s in regulars})
     matches = (
         pd.DataFrame(match_rows).sort_values("played_at").reset_index(drop=True)
         if match_rows

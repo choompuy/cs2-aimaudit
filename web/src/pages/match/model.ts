@@ -20,11 +20,34 @@ export interface RosterPlayer {
   me: boolean
 }
 
-export interface Round {
+/** What one side did in a duel. Times are from the moment the opponent came into view. */
+export interface DuelSide {
+  reaction_ms: number | null
+  damage_ms: number | null
+  aim_err: number | null
+  speed: number | null
+  stop: string | null
+  counter_strafe: boolean | null
+  shots: number
+  hits: number
+  damage: number
+}
+
+export interface Duel {
   round: number
-  winner: string | null
-  reason: string | null
-  team: string | null
+  tick: number
+  result: string
+  opponent: string
+  name: string
+  weapon: string | null
+  opp_weapon: string | null
+  headshot: boolean
+  distance: number | null
+  first: string | null
+  place: string | null
+  flags: string[]
+  me: DuelSide
+  them: DuelSide
 }
 
 export interface MatchBundle {
@@ -36,7 +59,6 @@ export interface MatchBundle {
   tabs: {
     overview: {
       scores: Record<string, { score: number; parts: Array<[string, number]> }>
-      rounds: Round[]
       table: PartsTable | null
       hero: Hero | null
     }
@@ -55,7 +77,7 @@ export interface MatchBundle {
       damage_by_hitgroup: Record<string, number>
       table: TablePayload | null
     }
-    duels: { table: TablePayload | null; replay: Record<string, { round: number; tick: number; victim: string }> }
+    duels: { table: TablePayload | null; replay: Record<string, { round: number; tick: number; victim: string }>; details: Duel[] }
     utility: { known: boolean; table: PartsTable | null }
     map: {
       map: string | null

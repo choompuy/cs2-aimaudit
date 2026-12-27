@@ -11,6 +11,7 @@ import pandas as pd
 import core
 import i18n
 import store
+from core.duel_detail import duel_details
 from core.matchstats import resolve_me
 from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
@@ -189,14 +190,6 @@ def _roster(demo, account: str | None) -> list[dict]:
     return sorted(players, key=lambda p: (p["team"], p["name"].casefold()))
 
 
-def _round_teams(demo, rounds: list[dict]) -> list[dict]:
-    """Which team (by its starting side) won each round: sides swap, teams do not."""
-    return [
-        {**r, "team": next((team for team in ("T", "CT") if demo.team_side(team, r["round"]) == r["winner"]), None)}
-        for r in rounds
-    ]
-
-
 def _recorded_result(demo, demo_id: str, player: str, account: str | None) -> str | None:
     """The win/loss/tie the match record states (what the provider showed), as seen by
     `player`. The score comparison can disagree with it (inferred round winners), so it
@@ -308,7 +301,7 @@ def build_match_bundle(
         map_points["weapon_key"] = keys
         weapon_icon_keys = {k for k in keys if k}
     map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
-    rounds = _round_teams(demo, _round_rows(demo, outcomes))
+    rounds = _round_rows(demo, outcomes)
     t = i18n.make_t(lang if lang in i18n.STR else "en")
     names = {str(k): str(v) for k, v in (demo.names or {}).items()}
     bundle = _clean({
@@ -323,12 +316,13 @@ def build_match_bundle(
         "counts": {"shots": len(my_shots), "duels": len(my_duels), "utility_known": utility_known,
                    "map_points": len(map_points)},
         "tabs": {
-            "overview": {"scores": scores, "rounds": rounds,
+            "overview": {"scores": scores,
                          "hero": tables.match_hero(summary, demo, player, scores,
                                                   result=recorded, account=account),
                          "table": tables.overview_table(summary, demo, player, t, account)},
             "shooting": {**shooting, "table": tables.weapons_table(weapon_stats, t)},
             "duels": {"replay": _duel_handover(demo, my_duels, player),
+                      "details": tables.name_duels(duel_details(demo, player, my_duels, shots, hurts, window_s), names, t),
                       "table": tables.duels_table(my_duels, names, t)},
             "utility": {"known": utility_known,
                         "table": tables.utility_table(utility, demo, player, t, account) if utility_known else None},

@@ -216,3 +216,16 @@ def utility_table(utility: pd.DataFrame, demo, player: str, t: T, account: str |
         part["kinds"] = {k: int(ut[k].iloc[part["rows"]].sum()) for k in KINDS}
     payload["parts"] = parts
     return payload
+
+
+def name_duels(details: list[dict], names: dict, t: T) -> list[dict]:
+    """The per-duel breakdown with player and weapon names in place of ids and codes."""
+    if not details:
+        return details
+    codes = [d[key] or "" for d in details for key in ("weapon", "opp_weapon")]
+    # a side that never fired has no weapon to name
+    labels = iter([label if code else None for code, label in zip(codes, icons.weapon_cells(pd.Series(codes), t)[1], strict=True)])
+    return [
+        {**d, "name": names.get(d["opponent"], d["opponent"]), "weapon": next(labels), "opp_weapon": next(labels)}
+        for d in details
+    ]

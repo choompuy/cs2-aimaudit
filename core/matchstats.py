@@ -729,6 +729,7 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     ]
     return {
         "version": STATS_VERSION,
+        "roster": {str(sid): str((demo.names or {}).get(sid) or sid) for sid in demo.players["sid"]},
         "map": demo.header.get("map_name") or None,
         "tickrate": float(demo.tickrate) if demo.tickrate else None,
         "rounds": rounds,
@@ -770,25 +771,32 @@ def _flag_counts(shots: pd.DataFrame, col: str) -> tuple[int, int]:
     return int(known.sum()), int(v.fillna(False).sum())
 
 
-def read_cached(path: str) -> dict | None:
+def read_cached(path: str, player: str = "") -> dict | None:
     """The cached summary of a demo file (None when missing, stale or of another
  schema version - the caller recomputes on demand)."""
-    stats = store.read_matchstats(path, PARSE_VERSION)
+    stats = store.read_matchstats(path, PARSE_VERSION, player)
     if not stats or stats.get("version") != STATS_VERSION:
         return None
     return stats
 
 
-def write_cached(path: str, stats: dict) -> bool:
+def write_cached(path: str, stats: dict, player: str = "") -> bool:
     """Cache a demo's summary; older code versions are dropped."""
-    return store.write_matchstats(path, PARSE_VERSION, stats)
+    return store.write_matchstats(path, PARSE_VERSION, stats, player)
 
 
 def ensure(demo, entry: dict, me_sid: str) -> None:
-    """Compute and cache the summary unless it is there for this very player."""
+    """Compute and cache the summary unless it is there for this very player. The user's
+    own summary is the main one; any other player's is kept beside it, so looking at
+    somebody else never replaces the user's numbers."""
     path = store.demo_path(entry)
-    if (read_cached(path) or {}).get("me_sid") != me_sid:
-        write_cached(path, compute(demo, me_sid, played_at=played_at_of(entry)))
+    if (read_cached(path) or {}).get("me_sid") == me_sid:
+        return
+    mine = resolve_me(demo, entry, store.read_accounts())
+    beside = me_sid if mine and mine != me_sid else ""
+    if beside and read_cached(path, beside):
+        return
+    write_cached(path, compute(demo, me_sid, played_at=played_at_of(entry)), beside)
 
 
 def drop_cached(path: str) -> bool:
@@ -797,7 +805,7 @@ def drop_cached(path: str) -> bool:
     return store.drop_matchstats(path, PARSE_VERSION)
 
 
-def cached_stats(entry: dict) -> dict | None:
+def cached_stats(entry: dict, player: str = "") -> dict | None:
     """The stats_of callable of core.build_rows: the cached summary of a
     library entry, with the date and score parsed back from JSON. A linked demo whose
     file was deleted still reads the summary computed while it was there."""
@@ -807,6 +815,8 @@ def cached_stats(entry: dict) -> dict | None:
             stats = None
     else:
         stats = read_cached(store.demo_path(entry))
+        if player and (stats or {}).get("me_sid") != player:
+            stats = read_cached(store.demo_path(entry), player) or stats
     if not stats:
         return None
     iso = stats.get("played_at")
@@ -818,15 +828,17 @@ def cached_stats(entry: dict) -> dict | None:
     return stats
 
 
-def cache_mtime(path: str) -> float:
-    """When the cached summary of a demo file was last written (0 when there is none) -
- the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
+def cache_mtime(path: str, player: str = "") -> float:
+    """When the cached summaries of a demo file were last written (0 when there is none) -
+    the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
     key = store.parse_key(path)
     if not key:
         return 0.0
-    try:
-        return os.path.getmtime(
-            os.path.join(store.matchstats_dir(), f"{key}-{PARSE_VERSION}.json")
-        )
-    except OSError:
-        return 0.0
+    newest = 0.0
+    for name in (f"{key}-{PARSE_VERSION}.json", f"{key}-{PARSE_VERSION}.{player}.json" if player else ""):
+        if name:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(store.matchstats_dir(), name)))
+            except OSError:
+                pass
+    return newest

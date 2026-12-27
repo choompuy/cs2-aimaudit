@@ -61,11 +61,11 @@ def _clean(value: Any) -> Any:
     return str(value)
 
 
-def _library_fingerprint(entries: list[dict]) -> tuple:
+def _library_fingerprint(entries: list[dict], player: str) -> tuple:
     return tuple(
         (
             entry["id"], entry.get("status"),
-            matchstats.cache_mtime(store.demo_path(entry)), entry.get("mtime_ns"),
+            matchstats.cache_mtime(store.demo_path(entry), player), entry.get("mtime_ns"),
         )
         for entry in entries
     )
@@ -210,9 +210,13 @@ def build_dashboard_bundle(
     if not player:
         return _empty_bundle(spec)
 
-    stats_of = matchstats.cached_stats if stats_of is None else stats_of
+    # what the frames were built with; a fresh closure each call must not defeat the cache
+    reader = "cached" if stats_of is None else stats_of
+    if stats_of is None:
+        def stats_of(entry):
+            return matchstats.cached_stats(entry, player)
     benchmarks = store.read_benchmarks() if benchmarks is None else benchmarks
-    fingerprint = _library_fingerprint(entries)
+    fingerprint = _library_fingerprint(entries, player)
     cache_material = {
         "player": player, "library": fingerprint,
         "filters": spec.model_dump(mode="json"),
@@ -229,7 +233,7 @@ def build_dashboard_bundle(
         # reading every match's summary is the slow part, and a filter change
         # leaves it as it was: apply_view only selects from these frames
         frames = _frames_cache.get_or_create(
-            (stats_of, player, fingerprint),
+            (reader, player, fingerprint),
             lambda: aggregate.build_frames(entries, player, stats_of),
         )
         view = _view_of(frames, spec)

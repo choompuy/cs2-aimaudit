@@ -470,6 +470,7 @@ class Demo:
     blinds: pd.DataFrame | None = None  # flashes: attacker, victim, dur, entity
     held: pd.DataFrame | None = None
     ranks: dict = field(default_factory=dict)  # SteamID -> last rank_update
+    sight: dict = field(default_factory=dict)  # (death tick, observer, target) -> ticks seen
 
     def side_at(self, round_no: int, sid: str) -> str:
         """Player's side in a given round (falls back to the static team)."""

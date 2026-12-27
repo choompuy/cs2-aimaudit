@@ -164,4 +164,3 @@ def test_the_account_is_the_default_player_and_names_its_team(demo, monkeypatch)
     names = {p["team"]: p["name"] for p in own["tabs"]["overview"]["table"]["parts"]}
     assert names[demo.team_start[account]] == f"team_{demo.names[account]}"
     assert [p["sid"] for p in own["roster"] if p["me"]] == [account]
-    assert all("team" in r for r in own["tabs"]["replay"]["rounds"])

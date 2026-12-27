@@ -4,6 +4,8 @@ import { Button } from '../../components/Controls'
 import { fmtRatio } from '../../lib/fmt'
 import { type Translate } from '../../lib/i18n'
 import { type MatchBundle, prettyMap } from './model'
+import { HeadToHead } from './HeadToHead'
+import { byPlace } from './lobby'
 import { Segmented } from './TeamTables'
 import { MovementHeatmap } from './MovementHeatmap'
 
@@ -314,6 +316,7 @@ function DuelMapPoints({ data, t }: { data: MapData; t: Translate }) {
               })}
             </div>
           </section>
+          <HeadToHead title={t('map_by_place', 'Where you fought')} items={byPlace(points).slice(0, 10)} t={t} />
         </aside>
       </div>
       {!data.radar_uri && (

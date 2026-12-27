@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useTranslations, type Translate } from '../lib/i18n'
 import { type MatchBundle, tabs, type MatchTab } from './match/model'
 import { withoutDuel } from './match/replayParams'
+import { MatchControls, MATCH_FILTER_KEYS } from '../components/MatchControls'
 import { MatchHero } from './match/MatchHero'
 import { PlayerStrip, type StripColumn } from './match/PlayerStrip'
 import { Overview } from './match/OverviewTab'
@@ -14,7 +15,7 @@ import { MapPoints } from './match/MapTab'
 import { Replay } from './match/ReplayTab'
 
 // the picked player and the filters a shared link may carry; forwarded to the bundle query
-const MATCH_FILTER_KEYS = ['player', 'side', 'round_from', 'round_to', 'weapons', 'classes', 'results', 'distance_min', 'distance_max']
+const FORWARDED_KEYS = ['player', ...MATCH_FILTER_KEYS]
 
 export function MatchPage() {
   const { demoId = '', tab: rawTab = 'overview' } = useParams()
@@ -27,7 +28,7 @@ export function MatchPage() {
     setSearchParams(next, { replace: true })
   }
   const filterParams = new URLSearchParams({ lang: language })
-  MATCH_FILTER_KEYS.forEach((key) => searchParams.getAll(key).forEach((value) => filterParams.append(key, value)))
+  FORWARDED_KEYS.forEach((key) => searchParams.getAll(key).forEach((value) => filterParams.append(key, value)))
   const filterKey = filterParams.toString()
   const activeTab: MatchTab = tabs.includes(rawTab as MatchTab) ? (rawTab as MatchTab) : 'overview'
   const query = useQuery({
@@ -58,6 +59,11 @@ export function MatchPage() {
                 </Link>
               ))}
             </nav>
+            <MatchControls
+              rounds={query.data.match.rounds}
+              weapons={query.data.filter_options.weapons}
+              weaponClasses={query.data.filter_options.weapon_classes}
+            />
           </div>
           <MatchTabContent tab={activeTab} bundle={query.data} demoId={demoId} onPlayer={pickPlayer} t={t} />
         </>
@@ -76,7 +82,7 @@ function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
       return (
         <>
           {strip(overview.table, [['rating'], ['kills'], ['deaths', true], ['adr'], ['kast'], ['hs_kills']])}
-          <Overview data={overview} demoId={demoId} onPlayer={onPlayer} t={t} />
+          <Overview data={overview} onPlayer={onPlayer} t={t} />
         </>
       )
     case 'shooting':
@@ -90,7 +96,7 @@ function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
       return (
         <>
           {strip(overview.table, [['open_rate'], ['first_shot'], ['aim_err', true], ['duration', true], ['kills'], ['deaths', true]])}
-          <Duels data={bundle.tabs.duels} demoId={demoId} t={t} />
+          <Duels data={bundle.tabs.duels} demoId={demoId} player={bundle.roster.find((p) => p.sid === bundle.player)?.name ?? ''} t={t} />
         </>
       )
     case 'utility':

@@ -60,3 +60,17 @@ export function matchups(table: TablePayload, column: string): Matchup[] {
   }
   return [...groups.values()].sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || a.name.localeCompare(b.name))
 }
+
+/** Kills and deaths of the map points by the place the player stood in, the busiest first. */
+export function byPlace(points: Array<{ zone?: unknown; result?: unknown }>): Matchup[] {
+  const groups = new Map<string, Matchup>()
+  for (const point of points) {
+    const name = typeof point.zone === 'string' ? point.zone : ''
+    if (!name) continue
+    const group = groups.get(name) ?? { name, kills: 0, deaths: 0 }
+    if (point.result === 'kill') group.kills++
+    else if (point.result === 'death') group.deaths++
+    groups.set(name, group)
+  }
+  return [...groups.values()].sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || a.name.localeCompare(b.name))
+}

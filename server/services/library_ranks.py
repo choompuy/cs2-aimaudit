@@ -15,6 +15,8 @@ _running: set[str] = set()
 
 
 def _path(entry: dict) -> Path | None:
+    if not (entry.get("path") or entry.get("file")):
+        return None  # an entry that names no demo file has nothing to read
     source = store.demo_path(entry)
     key = store.parse_key(source)
     if not key or entry.get("status") == "missing":
