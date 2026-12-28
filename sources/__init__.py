@@ -105,6 +105,10 @@ def list_matches(
         from sources.steam import SteamProvider
 
         return SteamProvider(cfg, transport=transport).list_matches(n)
+    if provider == "faceit":
+        from sources.faceit import FaceitProvider
+
+        return FaceitProvider(cfg, transport=transport).list_matches(n)
     raise ProviderError(f"unknown provider {provider!r}", key="src_err_generic")
 
 
@@ -116,6 +120,7 @@ def _bind(entry: dict, rec: MatchRecord) -> dict:
         "played_at": rec.played_at.isoformat() if rec.played_at else None,
         "score": list(rec.score) if rec.score else None,
         "result": rec.result,
+        "page_url": rec.page_url,
     }
     store.update_meta(entry["id"], match=store_match)
     return store.get_demo(entry["id"]) or entry
@@ -133,14 +138,21 @@ def fetch_demo(
     """Download the demo of `rec` into the library; returns its entry."""
     if transport is None:
         transport = _live_transport()
-    if rec.provider != "steam":
-        raise ProviderError(f"unknown provider {rec.provider!r}")
-    from sources.steam import SteamProvider
+    if rec.provider == "steam":
+        from sources.steam import SteamProvider
 
-    entry = SteamProvider(cfg, transport=transport).fetch_demo(
-        rec, progress=progress, cancel=cancel, folder=folder
-    )
-    return _bind(entry, rec)
+        entry = SteamProvider(cfg, transport=transport).fetch_demo(
+            rec, progress=progress, cancel=cancel, folder=folder
+        )
+        return _bind(entry, rec)
+    if rec.provider == "faceit":
+        from sources.faceit import FaceitProvider
+
+        entry = FaceitProvider(cfg, transport=transport).fetch_demo(
+            rec, progress=progress, cancel=cancel
+        )
+        return _bind(entry, rec)
+    raise ProviderError(f"unknown provider {rec.provider!r}")
 
 
 def import_local(rec: MatchRecord, path: str) -> dict:

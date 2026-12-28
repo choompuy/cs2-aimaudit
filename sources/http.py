@@ -130,6 +130,34 @@ class HttpTransport:
     def get_json(self, url: str, headers: dict | None = None) -> dict:
         return self._request_json(url, headers=headers or {})
 
+    def post_json(self, url: str, payload: dict, headers: dict | None = None) -> dict:
+        """POST a JSON body (same retry policy as get_json)."""
+        _check_offline()
+        _scheme_ok(url, demo=False)
+        hdrs = {
+            "User-Agent": USER_AGENT,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            **(headers or {}),
+        }
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_JSON) as resp:  # noqa: S310
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            try:
+                raw = e.read(4096)
+            except (OSError, ValueError, http.client.HTTPException):
+                raw = b""
+            raise self._json_error(e.code, raw, url) from e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise NetworkError(f"{type(e).__name__}: {e}") from e
+        try:
+            return json.loads(raw.decode("utf-8")) if raw else {}
+        except ValueError as e:
+            raise NetworkError(f"bad JSON from {urllib.parse.urlsplit(url).netloc}") from e
+
     @staticmethod
     def _stream(resp, part: str, *, max_bytes: int, progress, cancel) -> int:
         """Copy the response body into `part`; returns the bytes written."""

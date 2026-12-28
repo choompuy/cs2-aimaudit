@@ -41,7 +41,11 @@ def _teams(frame: pd.DataFrame, demo, account: str | None = None) -> tuple[pd.Se
     """Each row's starting team and the team names: team_<the user's account> for their
     team, team_<first player by name> for the other."""
     start = frame["sid"].astype(str).map(lambda s: demo.team_start.get(s, "?"))
-    by_name = frame.assign(_team=start, _n=frame["player"].astype(str).str.casefold())
+    # leading punctuation must not decide the captain: "---Demo" would sort
+    # before every letter and name the whole team after a decorative nick.
+    folded = frame["player"].astype(str).str.casefold()
+    stripped = folded.str.replace(r"^[\W_]+", "", regex=True)
+    by_name = frame.assign(_team=start, _n=stripped.where(stripped != "", folded))
     captain = by_name.sort_values("_n").groupby("_team", sort=False)["player"].first()
     own = frame[frame["sid"].astype(str) == account]["player"] if account else []
     if len(own):

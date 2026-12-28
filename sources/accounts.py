@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-from sources import inbox
+import sources.inbox as inbox
 
 _STEAMID_BASE = 76561197960265728
 _USER = re.compile(r'"(\d{17})"\s*\{([^{}]*)\}')

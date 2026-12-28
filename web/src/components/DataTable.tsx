@@ -174,17 +174,17 @@ export function DataTable({
 
   if (!rows.length)
     return (
-      <div className="aa-table">
+      <>
         {settings}
         <div className="aa-wrap">
           <div className="aa-empty">{payload.empty}</div>
         </div>
-      </div>
+      </>
     )
 
   const tableClass = ['aa-t', payload.tint ? 'tint' : '', fixed ? 'fixed' : ''].filter(Boolean).join(' ')
   return (
-    <div className="aa-table">
+    <>
       {settings}
       <div className="aa-wrap" style={maxHeight ? { maxHeight } : undefined}>
         <table
@@ -206,7 +206,7 @@ export function DataTable({
           />
         </table>
       </div>
-    </div>
+    </>
   )
 }
 

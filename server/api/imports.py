@@ -37,11 +37,14 @@ def import_status():
     from sources.inbox import cs2_replays_dirs
 
     cfg = _config()
+    from sources.faceit import api_key as faceit_key
+
     return {
         "helper_installed": helper_installed() and os.path.isfile(helper_path()),
         "helper_version": HELPER_VERSION,
         "replays_dirs": cs2_replays_dirs(cfg.replays_dir),
         "steam_id64_configured": bool(cfg.steam_id64) or bool(active_steam_id64()),
+        "faceit": {"configured": bool(faceit_key())},
     }
 
 
@@ -103,6 +106,48 @@ def download_match(match_id: str, request: Request):
 
     def work(progress, cancel):
         entry = sources.fetch_demo(record, cfg, transport=HttpTransport(), progress=progress, cancel=cancel, folder=folder)
+        invalidate_library()
+        return {"demo_id": entry["id"], "name": entry["name"], "size": entry["size"]}
+
+    return _submit(request, "download_demo", work)
+
+
+@router.post("/faceit/refresh")
+def refresh_faceit_matches(request: Request):
+    from sources.http import HttpTransport
+
+    def work(progress, cancel):
+        if cancel():
+            return None
+        progress(0, 1)
+        records = sources.list_matches("faceit", _config(), transport=HttpTransport())
+        if cancel():
+            return None
+        sources.write_cache("faceit", records)
+        invalidate_library()
+        progress(1, 1)
+        return {"count": len(records), "provider": "faceit"}
+
+    return _submit(request, "refresh_faceit", work)
+
+
+@router.post("/faceit/download/{match_id}")
+def download_faceit_match(match_id: str, request: Request):
+    from sources.http import HttpTransport
+
+    record = next(
+        (item for item in sources.read_cache("faceit") if item.match_id == match_id), None
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="FACEIT match record not found; refresh the match list first")
+    from core.matchlist import _aged
+
+    if _aged(record) != DemoState.READY:
+        raise HTTPException(status_code=409, detail="This match does not have an available demo download")
+    cfg = _config()
+
+    def work(progress, cancel):
+        entry = sources.fetch_demo(record, cfg, transport=HttpTransport(), progress=progress, cancel=cancel)
         invalidate_library()
         return {"demo_id": entry["id"], "name": entry["name"], "size": entry["size"]}
 

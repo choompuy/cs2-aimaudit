@@ -32,6 +32,7 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
     pending = library_ranks.schedule(request.app.state.jobs, list(entries.values())) if player else False
     rows = []
     last = {}
+    faceit_levels: set[int] = set()
 
     def timestamp(value):
         try:
@@ -67,6 +68,21 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
         entry = entries.get(match.get("demo_id"))
         if not entry or not player:
             continue
+        # FACEIT demos have no Valve rank events; the rank caches store the
+        # players' match-time FACEIT level (and current ELO as a secondary
+        # number), which the trend draws as its own mode.
+        faceit_data = library_ranks.read_faceit(entry)
+        level = (faceit_data.get("levels") or {}).get(str(player))
+        if level is not None:
+            elo = (faceit_data.get("elo") or {}).get(str(player))
+            faceit_levels.add(int(level))
+            rows.append({
+                "demo_id": match["demo_id"], "map": match.get("map"), "date": match.get("played_at"),
+                "kind": "faceit", "type": 0, "value": int(level), "level": level, "elo": elo,
+                "inferred": False, "result": match.get("result") or "",
+                "score": match.get("score"),
+            })
+            continue
         cached = library_ranks.read_ranks(entry)
         if cached is None or match.get("kind") == "faceit":
             continue
@@ -95,7 +111,14 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
             "score": match.get("score"),
         })
     images = _rank_images({str(i): {"type": 12, "new": i} for i in range(1, 19)})
-    return {"rows": rows, "pending": pending, "rank_images": images}
+    from server.services.faceit import rank_icons
+
+    return {
+        "rows": rows,
+        "pending": pending,
+        "rank_images": images,
+        "faceit_icons": rank_icons(faceit_levels),
+    }
 
 
 @router.get("/maps/images")

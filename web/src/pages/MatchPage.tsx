@@ -92,7 +92,7 @@ function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
       return (
         <>
           {strip(overview.table, [['rating'], ['kills'], ['deaths', true], ['adr'], ['kast'], ['hs_kills']])}
-          <Overview data={overview} onPlayer={onPlayer} t={t} />
+          <Overview data={overview} onPlayer={onPlayer} t={t} faceit={bundle.faceit} player={bundle.player} roster={bundle.roster} />
         </>
       )
     case 'shooting':

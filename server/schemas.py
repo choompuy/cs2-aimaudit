@@ -116,6 +116,8 @@ class LibraryMatch(BaseModel):
     has_stats: bool = False
     line: dict | None = None
     rank: dict | None = None
+    faceit: dict | None = None
+    page_url: str | None = None
 
 
 class LibraryResponse(BaseModel):
@@ -124,6 +126,7 @@ class LibraryResponse(BaseModel):
     signature: str
     benchmarks: dict | None = None
     rank_images: dict[int, str] = Field(default_factory=dict)
+    faceit_icons: dict[int, str] = Field(default_factory=dict)
     ranks_pending: bool = False
 
 
@@ -140,3 +143,4 @@ class SettingsAccounts(BaseModel):
     steam_id64: str = Field(default="", max_length=17, pattern=r"^(?:|\d{17})$")
     replays_dir: str = Field(default="", max_length=2048)
     downloads: dict[str, DownloadTarget] | None = None
+    faceit_api_key: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_-]*$")

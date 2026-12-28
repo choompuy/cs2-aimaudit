@@ -8,9 +8,6 @@
   padding-top: var(--space-md);
   padding-bottom: var(--space-md);
 }
-.matches-list .aa-t td.stick .val {
-  font-weight: 650;
-}
 
 /* jobs */
 .job-status {
@@ -114,9 +111,56 @@
 }
 .hero-player {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.faceit-level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0.2rem 0.45rem;
+  border: 1px solid color-mix(in srgb, #ff7138 38%, var(--border-subtle));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, #ff7138 9%, var(--surface-2));
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.faceit-level img {
+  width: 1.125rem;
+  height: 1.125rem;
+  object-fit: contain;
+}
+.faceit-level i {
+  font-style: normal;
+  color: var(--text-secondary);
+}
+.faceit-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.faceit-cell img {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+.faceit-cell small {
+  color: var(--text-secondary);
+  font-size: var(--font-size-2xs, 0.6875rem);
+}
+.team-faceit-rating {
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.faceit-level-missing {
+  color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
 .match-result {
@@ -157,22 +201,24 @@
   letter-spacing: 0;
 }
 .match-podium {
-  display: grid;
+  display: flex;
+  flex-direction: row;
   gap: var(--space-sm);
-  margin: 0;
+  margin: 0 0 var(--space-lg);
   padding: 0;
   list-style: none;
 }
 .match-podium li {
-  display: grid;
-  grid-template-columns: 1.625rem minmax(0, 1fr) auto;
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--bg-app) 72%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--surface-1);
 }
 .match-podium li.enemy .podium-name strong {
   color: var(--opponent);
@@ -180,23 +226,9 @@
 .match-podium li.me {
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
-.podium-rank {
-  display: grid;
-  width: 1.625rem;
-  height: 1.625rem;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 800;
-}
-.match-podium li:first-child .podium-rank {
-  background: var(--accent);
-  color: var(--text-inverse);
-}
 .podium-name {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -204,18 +236,22 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-}
-.podium-name strong {
-  overflow: hidden;
   font-size: var(--font-size-md);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+  overflow: hidden;
 }
-.podium-name small {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
+.podium-faceit-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: #ff9368;
+}
+.podium-faceit-level img {
+  width: 0.875rem;
+  height: 0.875rem;
+  object-fit: contain;
 }
 .podium-rating {
   padding: var(--space-xs) var(--space-sm);
@@ -273,20 +309,35 @@
   gap: var(--space-md);
   margin-bottom: var(--space-lg);
 }
+/* One horizontal scroll for every team table of the match (like FACEIT's
+   scoreboard): fit-content keeps the columns at their designed minimum and
+   min-width:100% stretches both tables to the full block width. */
+.teams-scroll-wrap {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+}
+.teams-scroll-wrap .aa-wrap {
+  overflow: visible;
+}
 .team-block {
   margin-bottom: var(--space-xl);
 }
 .team-head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-md) var(--space-lg);
+  gap: var(--space-md);
   margin-bottom: var(--space-md);
 }
 .team-head h3 {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-md);
   font-size: var(--font-size-md);
   font-weight: 700;
@@ -302,8 +353,15 @@
 .team-head h3 strong.won {
   color: var(--positive);
 }
+.team-head-info {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-md);
+}
 .side-parts {
   display: flex;
+  flex-direction: row;
   gap: var(--space-sm);
 }
 .side-badge {
@@ -1141,6 +1199,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 60em) {
+  .match-podium {
+    flex-direction: column;
+  }
+}
+
 @media (max-width: 38.75em) {
   .player-compare .player-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));

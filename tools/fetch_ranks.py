@@ -31,6 +31,9 @@ PINS = [
 ]
 COMMIT = "211ef3eb1c1870299b82e4b28ff42f6ce2cba16d"
 BASE = f"https://raw.githubusercontent.com/Juknum/counter-strike-icons/{COMMIT}/cs2/panorama/images/icons/skillgroups"
+FACEIT_COMMIT = "29d0a27fe40bfbadbb6174dd418794b79b676b7c"
+FACEIT_BASE = f"https://raw.githubusercontent.com/Juknum/counter-strike-icons/{FACEIT_COMMIT}/faceit"
+FACEIT_LEVELS = range(12)  # 0 = unranked, 1-10 = FACEIT skill levels, 11 = special badge
 
 
 def main(argv=None):
@@ -44,6 +47,10 @@ def main(argv=None):
             for i, pin in enumerate(PINS, 1):
                 with open(os.path.join(dest, f"skillgroup{i}.svg"), "rb") as fh:
                     if hashlib.sha256(fh.read()).hexdigest() != pin:
+                        return False
+            for level in FACEIT_LEVELS:
+                with open(os.path.join(dest, "faceit", f"{level}.svg"), "rb") as fh:
+                    if not fh.read().lstrip().startswith(b"<svg"):
                         return False
             return True
         except OSError:
@@ -61,7 +68,17 @@ def main(argv=None):
             if hashlib.sha256(raw).hexdigest() != pin:
                 raise ValueError(f"Rank {i} checksum mismatch")
             fetchutil.write(path, raw)
-        return 18
+        faceit_dir = os.path.join(dest, "faceit")
+        os.makedirs(faceit_dir, exist_ok=True)
+        for level in FACEIT_LEVELS:
+            path = os.path.join(faceit_dir, f"{level}.svg")
+            if os.path.isfile(path) and open(path, "rb").read().lstrip().startswith(b"<svg"):
+                continue
+            raw = fetchutil.get(f"{FACEIT_BASE}/{level}.svg", timeout)
+            if b"<svg" not in raw[:512]:
+                raise ValueError(f"FACEIT level {level} is not a valid SVG")
+            fetchutil.write(path, raw)
+        return 18 + len(FACEIT_LEVELS)
 
     return fetchutil.run(dest, what="Rank icons", if_missing=args.if_missing,
                          opt_out="AIMAUDIT_NO_ICONS", present=present, download=download)

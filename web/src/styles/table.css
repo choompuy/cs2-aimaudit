@@ -1,7 +1,4 @@
 /* Table preferences live above the scroll container so the popover is never clipped. */
-.aa-table {
-  min-width: 0;
-}
 .aa-table-toolbar {
   display: flex;
   justify-content: flex-end;
@@ -135,33 +132,23 @@
   font-size: var(--font-size-xs);
 }
 
-/* The universal grid (components/DataTable.tsx), driven by ui/tables.toml. */
-.aa-wrap {
-  overflow: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--surface-1);
-}
 .aa-t {
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 0.125rem;
   font-family: inherit;
   font-size: var(--font-size-md);
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
 .aa-t th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border-strong);
   padding: var(--space-md) var(--space-lg) var(--space-md);
   text-align: start;
   vertical-align: bottom;
   /* a two-word label wraps before the grid needs a horizontal scrollbar */
-  white-space: normal;
+  white-space: nowrap;
+  text-overflow: clip;
   font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -191,10 +178,22 @@
 }
 .aa-t td {
   padding: 0;
+  background-color: var(--surface-1);
   white-space: nowrap;
 }
-.aa-t tbody tr:not(:last-child) td {
-  border-bottom: 1px solid var(--border-subtle);
+/* the wrap's rounded frame: only the four outer corners of the corner cells
+   take the radius, the rest of the grid stays square */
+.aa-t thead tr:first-child th:first-child {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+}
+.aa-t thead tr:first-child th:last-child {
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+.aa-t tbody tr:last-child td:first-child {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+}
+.aa-t tbody tr:last-child td:last-child {
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
 }
 .aa-t .cell {
   display: flex;
@@ -299,16 +298,24 @@
   cursor: pointer;
 }
 .aa-t tbody tr.stripe td:first-child {
-  box-shadow: inset 3px 0 0 var(--stripe);
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--stripe) 12%, transparent), transparent 70%);
+  border-left: 0.25rem solid var(--stripe);
 }
-.aa-t th.stick,
-.aa-t td.stick {
+.aa-t .stick {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: var(--surface-1);
 }
+.aa-t .stick::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block: 0px;
+  inset-inline-end: -0.5rem;
+  block-size: 100%;
+  inline-size: 0.5rem;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, transparent 100%);
+}
+
 /* .fixed: tables that stack (one sort per page) share their column widths */
 .aa-t.fixed {
   table-layout: fixed;

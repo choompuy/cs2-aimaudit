@@ -89,9 +89,20 @@ async def match_bundle(
 ):
     revision = _revision(request, demo_id)
     demo = await _load_demo(request, demo_id)
-    return build_match_bundle(
+    bundle = build_match_bundle(
         demo, demo_id=demo_id, revision=revision, player=player, spec=spec, lang=lang,
     )
+    from server.services.faceit import match_info
+
+    roster = bundle.get("roster") or []
+    faceit = await asyncio.to_thread(
+        match_info, demo_id, [str(person["sid"]) for person in roster],
+        (getattr(demo, "header", None) or {}).get("server_name"),
+        {str(person["sid"]): person["team"] for person in roster},
+    )
+    if faceit is not None:
+        bundle["faceit"] = faceit
+    return bundle
 
 
 @router.get("/{demo_id}/replay/{round_no}")

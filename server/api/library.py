@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/library")
 
 @router.get("", response_model=LibraryResponse)
 def library(request: Request, response: Response):
+    from server.services import faceit as faceit_svc
     from server.services.library_ranks import schedule
     from server.viewmodels.tables import _rank_images
 
@@ -32,6 +33,9 @@ def library(request: Request, response: Response):
         signature=signature,
         benchmarks=store.read_benchmarks(),
         rank_images=_rank_images({str(i): m.rank for i, m in enumerate(matches) if m.rank}),
+        faceit_icons=faceit_svc.rank_icons(
+            {m.faceit["level"] for m in matches if m.faceit and m.faceit.get("level") is not None}
+        ),
         ranks_pending=pending,
     )
 

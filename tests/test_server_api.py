@@ -90,7 +90,9 @@ def test_demo_cache_accepts_library_ids_not_paths():
         cache.close()
 
 
-def test_dashboard_bundle_returns_empty_state_without_saved_player():
+def test_dashboard_bundle_returns_empty_state_without_saved_player(monkeypatch):
+    # the machine's own Steam login must not leak into the test
+    monkeypatch.setattr("sources.accounts.active_steam_id64", lambda: "")
     with client() as c:
         response = c.get(
             "/api/dashboard/bundle?period=all",

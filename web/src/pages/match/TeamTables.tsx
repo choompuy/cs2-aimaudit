@@ -1,8 +1,9 @@
 import { Button } from '../../components/Controls'
+import { FaceitBadge } from '../../components/FaceitBadge'
 import { useState, type ReactNode } from 'react'
 import { type Translate } from '../../lib/i18n'
 import { DataTable, type SortState } from '../../components/DataTable'
-import { type TeamPart, type PartsTable } from './model'
+import { type MatchBundle, type TeamPart, type PartsTable } from './model'
 
 export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: Array<[V, string]>; onChange: (value: V) => void }) {
   return (
@@ -23,15 +24,23 @@ export function TeamTables({
   head,
   settingsKey,
   onRowClick,
+  faceit,
 }: {
   table: PartsTable
   t: Translate
   head?: (part: TeamPart | null) => ReactNode
   settingsKey: string
   onRowClick?: (row: PartsTable['rows'][number]) => void
+  faceit?: MatchBundle['faceit']
 }) {
   const [mode, setMode] = useState<'team' | 'players'>('team')
   const [sort, setSort] = useState<SortState>({ key: null, dir: 1 })
+  const renderCell = (column: { k: string }, row: PartsTable['rows'][number]) => {
+    if (column.k !== 'match_rank' || !faceit) return undefined
+    const level = faceit.levels[row.k]
+    if (level == null) return undefined
+    return <FaceitBadge level={level} icons={faceit.rank_icons} />
+  }
   return (
     <>
       <div className="table-controls">
@@ -44,19 +53,31 @@ export function TeamTables({
           ]}
         />
       </div>
-      {mode === 'players' ? (
-        <section className="team-block">
-          {head?.(null)}
-          <DataTable payload={table} settingsKey={settingsKey} onRowClick={onRowClick} sort={sort} onSort={setSort} fixed />
-        </section>
-      ) : (
-        table.parts.map((part) => (
-          <section className="team-block" key={part.team}>
-            {head?.(part)}
-            <DataTable payload={table} only={part.rows} settingsKey={settingsKey} onRowClick={onRowClick} sort={sort} onSort={setSort} fixed />
+      <div className="teams-scroll-wrap">
+        {mode === 'players' ? (
+          <section className="team-block">
+            <DataTable payload={table} settingsKey={settingsKey} onRowClick={onRowClick} sort={sort} onSort={setSort} fixed renderCell={renderCell} />
           </section>
-        ))
-      )}
+        ) : (
+          table.parts.map((part) => (
+            <>
+              {head?.(part)}
+              <section className="team-block" key={part.team}>
+                <DataTable
+                  payload={table}
+                  only={part.rows}
+                  settingsKey={settingsKey}
+                  onRowClick={onRowClick}
+                  sort={sort}
+                  onSort={setSort}
+                  fixed
+                  renderCell={renderCell}
+                />
+              </section>
+            </>
+          ))
+        )}
+      </div>
     </>
   )
 }

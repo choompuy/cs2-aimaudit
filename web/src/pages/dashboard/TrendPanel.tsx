@@ -17,13 +17,20 @@ type RankRow = {
   map: string
   date: string
   kind: Mode
-  type: 11 | 12
+  type: number
   value: number
+  level?: number | null
+  elo?: number | null
   inferred: boolean
   result: string
   score: [number, number] | null
 }
-type RankResponse = { rows: RankRow[]; pending: boolean; rank_images: Record<number, string> }
+type RankResponse = {
+  rows: RankRow[]
+  pending: boolean
+  rank_images: Record<number, string>
+  faceit_icons?: Record<number, string>
+}
 
 const MODES: Array<[Mode, string, string]> = [
   ['premier', 'kind_premier', 'Matchmaking (Premier)'],
@@ -31,11 +38,11 @@ const MODES: Array<[Mode, string, string]> = [
   ['faceit', 'kind_faceit', 'FACEIT'],
 ]
 
-function rankAt(type: 11 | 12, value: number): MatchRank {
+function rankAt(type: number, value: number): MatchRank {
   return { type, old: value, new: value, change: 0, wins: 0 }
 }
 
-function axisTicks(values: number[], competitive: boolean): number[] {
+function axisTicks(values: number[], competitive: boolean, fine = false): number[] {
   if (!values.length) return []
   const min = Math.min(...values)
   const max = Math.max(...values)
@@ -44,9 +51,11 @@ function axisTicks(values: number[], competitive: boolean): number[] {
     const hi = Math.min(18, max + 1)
     return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
   }
-  const lo = Math.max(0, Math.floor(min / 1000) * 1000)
-  const hi = Math.max(lo + 1000, Math.ceil(max / 1000) * 1000)
-  const step = Math.max(1000, Math.ceil((hi - lo) / 6 / 1000) * 1000)
+  // FACEIT ELO needs a finer grid than the Valve rating ladder (unit 100).
+  const unit = fine ? 100 : 1000
+  const lo = Math.max(0, Math.floor(min / unit) * unit)
+  const hi = Math.max(lo + unit, Math.ceil(max / unit) * unit)
+  const step = Math.max(unit, Math.ceil((hi - lo) / 6 / unit) * unit)
   return Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step)
 }
 
@@ -66,7 +75,8 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
   const modeRows = all.filter((row) => row.kind === mode)
   const maps = [...new Set(modeRows.filter((row) => row.type === 12).map((row) => row.map))].sort()
   const map = maps.includes(selectedMap) ? selectedMap : (maps[0] ?? '')
-  const rows = modeRows.filter((row) => (row.type === 11 ? !maps.length : row.map === map))
+  const faceit = mode === 'faceit'
+  const rows = modeRows.filter((row) => faceit || (row.type === 11 ? !maps.length : row.map === map))
   const competitive = rows[0]?.type === 12
   const points = rows.map((row, i) => ({
     ...row,
@@ -79,11 +89,15 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
     points[i][key] = points[i].value
     points[i - 1][key] = points[i - 1].value
   }
-  const ticks = axisTicks(
-    rows.map((row) => row.value),
-    competitive,
-  )
+  // FACEIT plots the match-time level: one tick per level that occurred
+  const ticks = faceit
+    ? [...new Set(rows.map((row) => row.value))].sort((a, b) => a - b)
+    : axisTicks(
+        rows.map((row) => row.value),
+        competitive,
+      )
   const images = query.data?.rank_images
+  const faceitIcons = query.data?.faceit_icons
   const rankLabel = t('col_match_rank', 'Rank')
   const dateLabel = (date?: string) => {
     if (!date) return ''
@@ -154,10 +168,17 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               axisLine={false}
               tick={({ x, y, payload }) => {
                 const value = Number(payload.value)
+                const faceitIcon = faceit ? faceitIcons?.[value] : undefined
                 return (
                   <foreignObject x={Number(x) - 84} y={Number(y) - 12} width={80} height={24}>
                     <div className="rank-axis-label">
-                      <RankDisplay rank={rankAt(competitive ? 12 : 11, value)} rankImages={images} />
+                      {faceitIcon ? (
+                        <img className="competitive-rank" src={faceitIcon} alt={`FACEIT ${value}`} />
+                      ) : faceit ? (
+                        value
+                      ) : (
+                        <RankDisplay rank={rankAt(competitive ? 12 : 11, value)} rankImages={images} />
+                      )}
                     </div>
                   </foreignObject>
                 )
@@ -168,12 +189,29 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               content={({ active, payload }) => {
                 const row = active ? (payload?.[0]?.payload as RankRow | undefined) : undefined
                 if (!row) return null
+                const idx = (row as { i?: number }).i
+                const prev = idx != null && idx > 0 ? points[idx - 1] : undefined
+                const eloDelta =
+                  row.elo != null && prev?.elo != null ? row.elo - prev.elo : undefined
+                const faceitIcon = faceit ? faceitIcons?.[row.level ?? row.value] : undefined
                 return (
                   <div className="rank-chart-tooltip">
                     <MatchSummary
                       point={{ ...row, map: prettyMap(row.map), date: row.date.slice(0, 10) }}
                       metricLabel={rankLabel}
-                      valueLabel={<RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />}
+                      valueLabel={
+                        faceit ? (
+                          <span>
+                            {faceitIcon && <img className="competitive-rank" src={faceitIcon} alt="" />}{' '}
+                            {t('faceit_level', 'Level {level}').replace('{level}', String(row.level ?? row.value))}
+                            {row.elo != null &&
+                              ` · ${t('faceit_elo', 'ELO {elo}').replace('{elo}', String(row.elo))}`}
+                            {eloDelta != null && ` (${eloDelta > 0 ? '+' : ''}${eloDelta})`}
+                          </span>
+                        ) : (
+                          <RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />
+                        )
+                      }
                       resultLabel={(result) => t(`result_${result}`, result || '—')}
                       locale={language}
                       variant="timeline"

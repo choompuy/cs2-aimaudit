@@ -19,19 +19,61 @@ _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize
 
 
 # bump when LibraryMatch gains or changes a field
-_SCHEMA = 6
+_SCHEMA = 8
 
 
 def _iso(value) -> str | None:
     return value.isoformat() if isinstance(value, datetime) else None
 
 
+def _bind_faceit_entries(records: list, entries: list[dict]) -> None:
+    """A FACEIT demo added by hand (or before the importer existed) still carries the
+    match UUID in its filename: bind it to the provider record so the rows merge into
+    one "downloaded" entry instead of a duplicate "ready" row."""
+    faceit = {r.match_id: r for r in records if r.provider == "faceit"}
+    if not faceit:
+        return
+    from sources.faceit import FaceitProvider
+
+    helper = FaceitProvider()
+    for entry in entries:
+        meta = entry.get("match") or {}
+        if meta.get("provider") or meta.get("match_id"):
+            continue
+        match_id = helper._match_id_of(entry)
+        rec = faceit.get(match_id or "")
+        if rec is None:
+            continue
+        store.update_meta(
+            entry["id"],
+            match={
+                "provider": "faceit",
+                "match_id": rec.match_id,
+                "map": rec.map_name,
+                "played_at": _iso(rec.played_at),
+                "score": list(rec.score) if rec.score else None,
+                "result": rec.result,
+                "page_url": rec.page_url,
+            },
+        )
+        entry["match"] = {
+            "provider": "faceit",
+            "match_id": rec.match_id,
+            "map": rec.map_name,
+            "played_at": _iso(rec.played_at),
+            "score": list(rec.score) if rec.score else None,
+            "result": rec.result,
+            "page_url": rec.page_url,
+        }
+
+
 def _inputs() -> tuple[list, list[dict], str]:
-    records = sources.read_cache("steam")
+    records = sources.read_cache("steam") + sources.read_cache("faceit")
     # a downloaded demo in the replays folder is the same match: one row, not two
     known = {record.match_id for record in records}
     records += [record for record in replays_records(store.read_accounts().get("replays_dir", "")) if record.match_id not in known]
     entries = store.list_demos()
+    _bind_faceit_entries(records, entries)
     benchmarks = store.read_benchmarks()
     payload = {
         # the response shape and every cached summary change the rows too: a stale
@@ -98,6 +140,25 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
             sid = row.entry.get("me_sid") or (row.stats or {}).get("me_sid") or account
             return (library_ranks.read_ranks(row.entry) or {}).get(str(sid))
 
+        def faceit_for(row):
+            sid = (
+                (row.entry or {}).get("me_sid")
+                or (row.stats or {}).get("me_sid")
+                or account
+            )
+            data = library_ranks.read_faceit(row.entry) if row.entry is not None else {}
+            level = (data.get("levels") or {}).get(str(sid))
+            elo = (data.get("elo") or {}).get(str(sid))
+            if level is None and row.rec is not None and row.provider == "faceit":
+                # no demo yet: the history record still knows the level at match time
+                try:
+                    level = int((row.rec.extra or {}).get("level"))
+                except (TypeError, ValueError):
+                    level = None
+            if level is None and elo is None:
+                return None
+            return {"level": level, "elo": elo}
+
         def mode_for(row, rank, cached, parsed_mode):
             if row.kind == "faceit":
                 return row.mode, row.kind
@@ -147,6 +208,8 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 has_stats=bool(row.stats),
                 line=_line(row.stats),
                 rank=rank,
+                faceit=faceit_for(row),
+                page_url=row.page_url,
             ))
         return matches, signature
 

@@ -7,7 +7,7 @@ import { JobProgress } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
 
 type SettingsData = {
-  accounts: { steam_id64: string; replays_dir: string }
+  accounts: { steam_id64: string; replays_dir: string; faceit_api_key?: string }
   local_accounts: { steam_id64: string; name: string }[]
   active_steam_id64: string
   downloads: Record<string, Target>
@@ -66,10 +66,12 @@ function AccountSection({ data }: { data: SettingsData }) {
   const importStatus = useImportStatus()
   const [steamId, setSteamId] = useState('')
   const [replaysDir, setReplaysDir] = useState('')
+  const [faceitKey, setFaceitKey] = useState('')
   useEffect(() => {
     setSteamId(data.accounts.steam_id64)
     setReplaysDir(data.accounts.replays_dir)
-  }, [data.accounts.steam_id64, data.accounts.replays_dir])
+    setFaceitKey(data.accounts.faceit_api_key ?? '')
+  }, [data.accounts.steam_id64, data.accounts.replays_dir, data.accounts.faceit_api_key])
 
   const [downloads, setDownloads] = useState<Record<string, Target>>({})
   useEffect(() => {
@@ -84,7 +86,12 @@ function AccountSection({ data }: { data: SettingsData }) {
       api('/api/settings/accounts', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ steam_id64: steamId.trim(), replays_dir: replaysDir.trim(), downloads }),
+        body: JSON.stringify({
+          steam_id64: steamId.trim(),
+          replays_dir: replaysDir.trim(),
+          downloads,
+          faceit_api_key: faceitKey.trim(),
+        }),
       }),
     onSuccess: () => {
       // the profile decides whose statistics the other pages show
@@ -141,6 +148,23 @@ function AccountSection({ data }: { data: SettingsData }) {
             <Input value={target.dir} onChange={(event) => setTarget({ ...target, dir: event.target.value })} />
           </label>
         )}
+        <label>
+          {t('faceit_api_key', 'FACEIT API key')}
+          <Input
+            type="password"
+            value={faceitKey}
+            onChange={(event) => setFaceitKey(event.target.value)}
+            placeholder={t('faceit_api_key_placeholder', 'Optional — enables FACEIT match history')}
+            autoComplete="off"
+          />
+        </label>
+        <p className="settings-note">
+          {t('faceit_api_key_hint', 'Get a key at')}{' '}
+          <a href="https://developers.faceit.com" target="_blank" rel="noreferrer">
+            developers.faceit.com
+          </a>{' '}
+          {t('faceit_api_key_hint_2', '— sign in with your FACEIT account, open your app and copy the API key. Stored in accounts.json on this machine only.')}
+        </p>
         <div className="settings-actions">
           <Button
             variant="primary"

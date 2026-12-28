@@ -54,6 +54,16 @@ export interface MatchBundle {
   demo_id: string
   player: string
   roster: RosterPlayer[]
+  faceit?: {
+    match_id: string
+    configured: boolean
+    unlinked?: boolean
+    levels: Record<string, number>
+    elo: Record<string, number>
+    team_rating?: Record<string, { rating: number | null; win_probability: number | null }>
+    team_names?: Record<string, string>
+    rank_icons: Record<number, string>
+  } | null
   match: { map: string | null; tickrate: number; players: number; rounds: number }
   filter_options: { weapons: string[]; classes: string[]; weapon_classes: Record<string, string> }
   tabs: {

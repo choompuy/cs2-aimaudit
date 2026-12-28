@@ -19,6 +19,8 @@ export interface LibraryMatch {
   missing: boolean
   has_stats: boolean
   rank?: MatchRank | null
+  faceit?: { level: number | null; elo: number | null } | null
+  page_url?: string | null
   line?: {
     kills: number | null
     deaths: number | null
@@ -36,6 +38,7 @@ export interface LibraryResponse {
   count: number
   signature: string
   rank_images?: Record<number, string>
+  faceit_icons?: Record<number, string>
   ranks_pending?: boolean
   benchmarks?: { metrics?: Record<string, { best: 'high' | 'low'; bands: [number, number, number] }> }
 }

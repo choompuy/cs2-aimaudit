@@ -4,7 +4,10 @@ from server.services import library_ranks
 def test_rank_metadata_is_cached_and_scheduled_once(tmp_path, monkeypatch):
     path = tmp_path / "rank.json"
     monkeypatch.setattr(library_ranks, "_path", lambda entry: path)
-    monkeypatch.setattr(library_ranks, "_extract", lambda entry: ({"123": {"type": 12, "new": 18}}, "Competitive"))
+    monkeypatch.setattr(
+        library_ranks, "_extract",
+        lambda entry: ({"123": {"type": 12, "new": 18}}, "Competitive", None, None),
+    )
 
     class Jobs:
         work = None

@@ -57,6 +57,7 @@ class MatchRow:
     demo_state: str  # a DemoState value; DOWNLOADED once the demo is in
     missing: bool  # a linked demo whose file is gone (locate it again)
     stats: dict | None  # the cached per-match summary, when computed
+    page_url: str | None = None  # the match's page on the provider's site
 
     @property
     def source(self) -> str:
@@ -116,8 +117,9 @@ def _stats_of(stats_of, entry: dict | None):
 
 def _aged(rec: MatchRecord) -> str:
     """The record's demo state today: a list kept from an earlier refresh says "ready"
-    for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS)."""
-    if rec.demo == DemoState.READY and rec.played_at is not None:
+    for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS). FACEIT keeps
+    its demos on its own CDN, so the Valve retention window does not apply."""
+    if rec.demo == DemoState.READY and rec.provider == "steam" and rec.played_at is not None:
         w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=UTC)
         if datetime.now(UTC) - w > timedelta(days=DEMO_KEEP_DAYS):
             return DemoState.EXPIRED
@@ -151,6 +153,7 @@ def _record_row(rec: MatchRecord, entry: dict | None, stats) -> MatchRow:
         ),
         missing=bool(entry is not None and entry.get("status") == "missing"),
         stats=stats,
+        page_url=rec.page_url or em.get("page_url"),
     )
 
 
@@ -175,6 +178,7 @@ def _library_row(e: dict, stats) -> MatchRow:
         demo_state=DemoState.DOWNLOADED,
         missing=bool(e.get("status") == "missing"),
         stats=stats,
+        page_url=m.get("page_url"),
     )
 
 
