@@ -15,7 +15,7 @@ def test_another_players_stats_are_kept_beside_the_users_own(monkeypatch, tmp_pa
     assert sorted(p.name for p in tmp_path.iterdir()) == ["key-v2.json"]
 
 
-def test_players_who_show_up_again_can_be_picked():
+def test_only_own_identities_are_listed_and_absent_matches_are_not_waited_for():
     roster = {"1": "me", "2": "mate", "3": "once"}
     stats = {
         "a": {"me_sid": "1", "me_name": "me", "rounds": 24, "roster": roster},
@@ -23,6 +23,5 @@ def test_players_who_show_up_again_can_be_picked():
     }
     entries = [{"id": key, "name": key} for key in stats]
     own = aggregate.build_frames(entries, "1", lambda e: stats[e["id"]])
-    assert list(own.players) == ["1", "2"]
-    # "3" played one match only: the other is not waiting to be computed for them
+    assert list(own.players) == ["1"]
     assert aggregate.build_frames(entries, "3", lambda e: stats[e["id"]]).pending == ["a"]

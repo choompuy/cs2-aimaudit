@@ -9,9 +9,12 @@ import { Segmented } from './TeamTables'
 type Cell = { x: number; y: number; seconds: number; lower: boolean }
 type Movement = { cells: Cell[]; seconds: number; radar_uri: string | null; lower_uri?: string | null; radar_size: number }
 
+const fmtShare = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`
+
 export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; player: string; map: string | null; t: Translate }) {
   const [params] = useSearchParams()
   const [level, setLevel] = useState<'upper' | 'lower'>('upper')
+  const [over, setOver] = useState<Cell | null>(null)
   const filters = new URLSearchParams({ player })
   for (const key of ['side', 'round_from', 'round_to']) {
     const value = params.get(key)
@@ -32,13 +35,12 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
   }
   return (
     <section className="map-view-section">
-      <div className="section-heading">
-        <h2>
-          {map ? prettyMap(map) : t('tab_map', 'Map')} · {t('map_time_heatmap', 'Time heatmap')}
-        </h2>
-      </div>
-      <p className="map-heatmap-help">
-        {t('map_time_help', 'Time spent alive in each area, sampled four times per second. Side and round filters apply.')}
+      <p className="map-howto">
+        {t(
+          'map_time_help',
+          'Where you stood while alive, sampled four times a second: the brighter the spot, the longer you were there. Point at a spot for the time. Side and round filters apply.',
+        )}
+        {data ? ` ${map ? prettyMap(map) : ''}: ${time(seconds)}.` : ''}
       </p>
       {data?.lower_uri && (
         <Segmented
@@ -79,28 +81,19 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
                   r={data.radar_size * 0.024}
                   fill="url(#movement-heat)"
                   opacity={peak ? 0.72 * Math.sqrt(c.seconds / peak) : 0}
-                >
-                  <title>{time(c.seconds)}</title>
-                </circle>
+                  onPointerEnter={() => setOver(c)}
+                  onPointerLeave={() => setOver(null)}
+                />
               ))}
+              {over && <circle className="heat-ring" cx={over.x} cy={over.y} r={data.radar_size * 0.024} />}
             </svg>
           </div>
           <aside className="panel map-detail-panel">
-            <h3>{t('map_time_summary', 'Time summary')}</h3>
-            <dl className="map-detail-stats">
-              <div>
-                <dt>{t('map_sampled_time', 'Sampled time')}</dt>
-                <dd>{time(seconds)}</dd>
-              </div>
-              <div>
-                <dt>{t('map_peak_cell', 'Busiest cell')}</dt>
-                <dd>{time(peak)}</dd>
-              </div>
-              <div>
-                <dt>{t('map_visited_cells', 'Visited cells')}</dt>
-                <dd>{cells.length}</dd>
-              </div>
-            </dl>
+            <div className="heat-readout" aria-live="polite">
+              <b>{over ? time(over.seconds) : time(peak)}</b>
+              <span>{over ? t('map_time_here', 'spent at this spot') : t('map_peak_cell', 'longest at one spot')}</span>
+              {seconds > 0 && <small>{fmtShare(over ? over.seconds : peak, seconds)}</small>}
+            </div>
             <div className="heatmap-scale" />
             <div className="heatmap-scale-labels">
               <span>{t('map_less', 'Less')}</span>

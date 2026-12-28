@@ -76,7 +76,17 @@ type ContentProps = { tab: MatchTab; bundle: MatchBundle; demoId: string; onPlay
 
 function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
   const { overview, utility } = bundle.tabs
-  const strip = (table: typeof overview.table, columns: StripColumn[]) => <PlayerStrip table={table} player={bundle.player} columns={columns} t={t} />
+  const strip = (table: typeof overview.table, columns: StripColumn[]) => (
+    <PlayerStrip
+      table={table}
+      player={bundle.player}
+      roster={bundle.roster}
+      teams={overview.table?.parts ?? []}
+      columns={columns}
+      onPlayer={onPlayer}
+      t={t}
+    />
+  )
   switch (tab) {
     case 'overview':
       return (
@@ -107,7 +117,7 @@ function MatchTabContent({ tab, bundle, demoId, onPlayer, t }: ContentProps) {
         </>
       )
     case 'map':
-      return <MapPoints data={bundle.tabs.map} demoId={demoId} player={bundle.player} t={t} />
+      return <MapPoints data={bundle.tabs.map} demoId={demoId} player={bundle.player} replay={bundle.tabs.duels.replay} t={t} />
     case 'replay':
       return <Replay demoId={demoId} rounds={bundle.tabs.replay.rounds} />
   }

@@ -300,9 +300,12 @@ def build_match_bundle(
         keys = [ui_icons.weapon_key(w) or "" for w in map_points["weapon"]]
         map_points["weapon_key"] = keys
         weapon_icon_keys = {k for k in keys if k}
+    t = i18n.make_t(lang if lang in i18n.STR else "en")
+    if len(map_points):
+        # the names people know, not the game's keys; the icons already went by weapon_key
+        map_points["weapon"] = ui_icons.weapon_cells(map_points["weapon"], t)[1]
     map_projection = _map_projection(map_points, str(demo.header.get("map_name") or ""))
     rounds = _round_rows(demo, outcomes)
-    t = i18n.make_t(lang if lang in i18n.STR else "en")
     names = {str(k): str(v) for k, v in (demo.names or {}).items()}
     bundle = _clean({
         "demo_id": demo_id,

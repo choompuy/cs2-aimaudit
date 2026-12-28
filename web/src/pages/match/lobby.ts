@@ -9,7 +9,7 @@ export interface Standing {
   /** everybody has the same number, so the place says nothing */
   level: boolean
   /** everybody on a 0-1 line, the best on the right */
-  marks: Array<{ sid: string; at: number }>
+  marks: Array<{ sid: string; at: number; value: number; text: string }>
 }
 
 /** Where one player stands among everybody in the match, for one table column. */
@@ -33,7 +33,7 @@ export function standing(table: TablePayload, sid: string, column: string, lower
     level: !span,
     marks: known.map((r) => {
       const at = span ? (r.value - min) / span : 0.5
-      return { sid: r.sid, at: lower ? 1 - at : at }
+      return { sid: r.sid, at: lower ? 1 - at : at, value: r.value, text: r.text }
     }),
   }
 }

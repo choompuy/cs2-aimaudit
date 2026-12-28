@@ -378,6 +378,42 @@
 .map-zone-marker {
   cursor: pointer;
 }
+.map-zone-marker circle {
+  --zone: var(--warning);
+  fill: var(--zone);
+  fill-opacity: 0.55;
+  stroke: var(--surface-1);
+  stroke-width: 2;
+  transition:
+    fill-opacity 0.12s,
+    stroke 0.12s;
+}
+.map-zone-marker.won circle {
+  --zone: var(--positive);
+}
+.map-zone-marker.lost circle {
+  --zone: var(--negative);
+}
+.map-zone-marker:hover circle,
+.map-zone-marker:focus-visible circle,
+.map-zone-marker.over circle,
+.map-zone-marker.selected circle {
+  fill-opacity: 0.85;
+  stroke: var(--text-primary);
+  stroke-width: 3;
+}
+.map-zone-marker.selected circle {
+  fill-opacity: 0.25;
+}
+.map-zone-marker.dim circle {
+  fill-opacity: 0.15;
+}
+.map-zone-marker .map-zone-name {
+  font-size: 15px;
+  paint-order: stroke;
+  stroke: var(--surface-1);
+  stroke-width: 4px;
+}
 .map-zone-marker text {
   fill: white;
   font-size: 18px;
@@ -837,4 +873,282 @@
 .map-analysis-sidebar .head-to-head li {
   grid-template-columns: 1.25rem 1fr 6rem 1fr 1.25rem;
   gap: var(--space-xs);
+}
+
+/* map: what each view answers, how to read it */
+.map-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.map-mode {
+  display: grid;
+  gap: 0.125rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  text-align: left;
+}
+.map-mode span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-mode:hover {
+  background: var(--surface-2);
+}
+.map-mode[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.map-totals {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-howto {
+  margin: var(--space-sm) 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-analysis-sidebar {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+}
+.place-duels {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 24rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: var(--font-size-xs);
+}
+.place-duels li {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  border-left: 3px solid var(--negative);
+}
+.place-duels li.won {
+  border-left-color: var(--positive);
+}
+.place-duels li > button:first-child {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 2rem 1fr auto;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.place-duels li > button:first-child:hover,
+.place-duels li > button[aria-pressed='true'] {
+  background: var(--surface-3);
+}
+.heat-ring {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 3;
+  pointer-events: none;
+}
+.heat-readout {
+  display: grid;
+  margin-bottom: var(--space-md);
+}
+.heat-readout b {
+  font-size: var(--font-size-xl);
+}
+.heat-readout span,
+.heat-readout small {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+/* player numbers: cards on the left, the ranking of the chosen one on the right */
+.player-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.player-compare .player-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.player-strip li {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.player-strip button {
+  --rank: var(--text-muted);
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.player-strip button:hover {
+  background: var(--surface-2);
+}
+.player-strip button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.player-strip button.first {
+  --rank: var(--tier-rating-excellent);
+}
+.player-strip button.top {
+  --rank: var(--positive);
+}
+.player-strip button.low {
+  --rank: var(--negative);
+}
+.strip-label {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-a {
+  --team: var(--chart-1);
+}
+.team-b {
+  --team: var(--tier-rating-excellent);
+}
+.lobby-line i {
+  top: 0.0625rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: -0.25rem;
+  background: var(--team);
+  opacity: 0.75;
+}
+.lobby-line i.me,
+.lobby-line i.hover {
+  z-index: 2;
+  top: -0.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-left: -0.4375rem;
+  border: 2px solid var(--text-primary);
+  background: var(--team);
+  opacity: 1;
+}
+.lobby-line i:hover::after,
+.lobby-line i.hover::after {
+  content: attr(data-value);
+  position: absolute;
+  bottom: 120%;
+  left: 50%;
+  z-index: 3;
+  padding: 0.125rem var(--space-xs);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-primary);
+  white-space: nowrap;
+  /* stays inside the card: left-aligned at the left end, right-aligned at the right */
+  transform: translateX(calc(-1 * var(--at, 50%)));
+}
+.lobby-line i:hover::after {
+  content: attr(data-tip);
+}
+.stat-board ol {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stat-board button {
+  display: grid;
+  grid-template-columns: 1.25rem 6rem 1fr 3.5rem;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: 0.1875rem var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.stat-board button:hover,
+.stat-board button:focus-visible {
+  background: var(--surface-3);
+}
+.stat-board button.me {
+  background: var(--surface-3);
+  font-weight: 700;
+}
+.board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-bar {
+  height: 0.5rem;
+  background: var(--surface-2);
+}
+.board-bar i {
+  display: block;
+  height: 100%;
+  background: var(--team);
+}
+.stat-board button b {
+  text-align: right;
+}
+.team-legend {
+  margin-left: var(--space-sm);
+}
+.team-legend::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+  background: var(--team);
+}
+
+@media (max-width: 68.75em) {
+  .player-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 38.75em) {
+  .player-compare .player-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .map-modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-totals {
+    margin-left: 0;
+  }
 }
