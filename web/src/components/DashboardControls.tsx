@@ -11,7 +11,12 @@ interface Props {
   bundle?: {
     player?: string | null
     players?: Record<string, string>
-    filter_options?: { maps: string[]; weapons: string[]; classes: string[]; weapon_classes?: Record<string, string> }
+    filter_options?: {
+      maps: string[]
+      weapons: string[]
+      classes: string[]
+      weapon_classes?: Record<string, string>
+    }
   }
 }
 
@@ -21,18 +26,13 @@ export function DashboardControls({ bundle }: Props) {
   const { params, commit, set } = useFilterParams()
   const { t } = useTranslations()
   const period = params.get('period') ?? 'last_n'
-  const lastN = Number(params.get('last_n') ?? 10)
-  const setPeriod = (value: number | 'all') =>
+  const lastN = Number(params.get('last_n') ?? 30)
+  const setPeriod = (value: number) =>
     commit((next) => {
       next.delete('date_from')
       next.delete('date_to')
-      if (value === 'all') {
-        next.set('period', 'all')
-        next.delete('last_n')
-      } else {
-        next.set('period', 'last_n')
-        next.set('last_n', String(value))
-      }
+      next.set('period', 'last_n')
+      next.set('last_n', String(value))
     })
   useEffect(() => {
     if (period === '7d' || period === '30d' || period === '90d') {
@@ -53,7 +53,6 @@ export function DashboardControls({ bundle }: Props) {
         lastN={lastN}
         onSelect={setPeriod}
         matchLabel={t('dash_matches_n', 'matches')}
-        allLabel={t('dash_all_matches', 'All matches')}
         ariaLabel={t('match_window', 'Match window')}
       />
       <CustomPeriod t={t} />
@@ -79,7 +78,7 @@ function CustomPeriod({ t }: { t: Translate }) {
         next.delete('date_from')
         next.delete('date_to')
         next.set('period', 'last_n')
-        if (!next.has('last_n')) next.set('last_n', '10')
+        if (!next.has('last_n')) next.set('last_n', '30')
       }
     })
   return (
@@ -91,12 +90,7 @@ function CustomPeriod({ t }: { t: Translate }) {
         </span>
       </summary>
       <div className="filter-panel period-custom-panel">
-        <DateRangeFields
-          from={params.get('date_from') ?? ''}
-          to={params.get('date_to') ?? ''}
-          onChange={setDates}
-          t={t}
-        />
+        <DateRangeFields from={params.get('date_from') ?? ''} to={params.get('date_to') ?? ''} onChange={setDates} t={t} />
       </div>
     </details>
   )

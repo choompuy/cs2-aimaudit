@@ -24,7 +24,11 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
   })
   const hasPrevious = rows.some((row) => row.before != null)
   return (
-    <Panel className="radar-panel" title={t('dash_scores', 'Performance profile')}>
+    <Panel
+      className="radar-panel"
+      help={t('help_dash_scores', 'Six skills from 0 to 100. Filled is this period, dashed is the one before.')}
+      title={t('dash_scores', 'Performance profile')}
+    >
       {rows.length >= 3 && (
         <ResponsiveContainer width="100%" height={210}>
           <RadarChart data={rows} outerRadius="72%" aria-label={t('dash_scores', 'Performance profile')}>

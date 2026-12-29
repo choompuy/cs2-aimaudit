@@ -23,7 +23,9 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
     from server.services import library_ranks
     from server.viewmodels.tables import _rank_images
 
-    bundle = build_dashboard_bundle(spec)
+    # ranks have their own window: the last N of each ladder, not of all matches together
+    per_ladder = spec.last_n if getattr(spec, "period", None) == "last_n" else None
+    bundle = build_dashboard_bundle(spec.model_copy(update={"period": "all", "last_n": None}) if per_ladder else spec)
     player = bundle.get("player")
     matches = bundle.get("matches") or []
     ids = {row.get("demo_id") for row in matches}
@@ -110,6 +112,15 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
             "inferred": rank is None, "result": match.get("result") or "",
             "score": match.get("score"),
         })
+    if per_ladder:
+        taken: dict[tuple, int] = {}
+        newest = []
+        for row in reversed(rows):
+            ladder = (row["kind"], row["map"] if row["kind"] == "competitive" else None)
+            taken[ladder] = taken.get(ladder, 0) + 1
+            if taken[ladder] <= per_ladder:
+                newest.append(row)
+        rows = newest[::-1]
     images = _rank_images({str(i): {"type": 12, "new": i} for i in range(1, 19)})
     from server.services.faceit import rank_icons
 

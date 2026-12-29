@@ -11,11 +11,14 @@ export function MapsModule({
   ratingBands,
   winRateBands,
   matches,
+  lastN,
 }: {
   rows: DataRow[]
   ratingBands?: [number, number, number]
   winRateBands?: [number, number, number]
   matches: DataRow[]
+  /** the period of the page: every map is counted over this many of its own matches */
+  lastN: number | null
 }) {
   const { t } = useTranslations()
   const [sort, setSort] = useState<'rating' | 'win_rate' | 'n'>('rating')
@@ -63,6 +66,14 @@ export function MapsModule({
             </Select>
           </label>
         </div>
+        {lastN != null && (
+          <p className="table-hint">
+            {t('maps_per_map_note', 'Each map is counted over its own last {n} matches, so a map played rarely is not judged by one game.').replace(
+              '{n}',
+              String(lastN),
+            )}
+          </p>
+        )}
         {status === 'missing' && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
         {sorted.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
         <div className="map-cards">

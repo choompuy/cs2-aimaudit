@@ -24,6 +24,7 @@ export function AimModule({ data, trends, summary, duels }: { data: DataRow; tre
   return (
     <>
       <ScoreBreakdown
+        help={t('help_dc_score_aim', '0–100 from your aim numbers against the benchmarks. Open it to see the parts.')}
         title={t('dc_score_aim', 'Aim score')}
         score={num(scores.aim)}
         parts={rows(scores.aim_parts)
@@ -61,7 +62,12 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
   const errGap = lowErrWr != null && num(errHigh?.wr) != null ? lowErrWr - (num(errHigh?.wr) ?? 0) : null
   return (
     <div className="panel-grid aim-analysis-grid">
-      <Panel className="span-4" title={t('dc_wr_by_err', 'Win rate vs aim error')} aside={t('dc_err_units', 'First-shot aim error · degrees')}>
+      <Panel
+        className="span-4"
+        help={t('help_dc_wr_by_err', 'Duels grouped by how far the crosshair was from the enemy at your first shot. Each bar is the share you won.')}
+        title={t('dc_wr_by_err', 'Win rate vs aim error')}
+        aside={t('dc_err_units', 'First-shot aim error · degrees')}
+      >
         <Columns
           empty={empty}
           max={100}
@@ -86,6 +92,7 @@ function ErrorAndPlacement({ byErr, hitgroups, empty, t }: AimProps & { byErr: D
       </Panel>
       <Panel
         className="aim-hit-placement span-4"
+        help={t('help_aim_hit_placement', 'Where on the body your bullets land. More head means kills with fewer shots.')}
         title={t('aim_hit_placement', 'Hit placement')}
         aside={t('aim_hit_panel_aside', 'Hits · damage · share')}
       >
@@ -100,6 +107,7 @@ function LadderPanel({ ladder, empty, t }: AimProps & { ladder: DataRow[]; empty
   return (
     <Panel
       className="aim-ladder-panel span-8"
+      help={t('help_dc_ladder', 'Accuracy of the 1st, 2nd, 3rd… bullet of a burst. Shows where your spray falls apart.')}
       title={t('dc_ladder', 'How accuracy changes through a spray')}
       aside={t('dc_bullet_n', 'bullet number in the series')}
     >
@@ -134,7 +142,12 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
   const [safeN, safeAcc] = pair(risky.safe)
   return (
     <div className="panel-grid aim-control-grid">
-      <Panel className="span-4 aim-speed" title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')} aside="u/s">
+      <Panel
+        className="span-4 aim-speed"
+        help={t('help_dc_acc_by_speed', 'How often the first shot hits, by how fast you were moving. Slower should mean more accurate.')}
+        title={t('dc_acc_by_speed', 'First-shot accuracy by movement speed')}
+        aside="u/s"
+      >
         <Columns
           empty={empty}
           max={100}
@@ -159,7 +172,12 @@ function ControlPanels({ speed, cond, risky, empty, t }: AimProps & { speed: Dat
           )}
         </p>
       </Panel>
-      <Panel className="span-4" title={t('aim_discipline_title', 'Control and shot discipline')} aside={t('accuracy', 'Shot accuracy')}>
+      <Panel
+        className="span-4"
+        help={t('help_aim_discipline_title', 'Whether you win more standing or moving, and how often shots with a high miss risk land.')}
+        title={t('aim_discipline_title', 'Control and shot discipline')}
+        aside={t('accuracy', 'Shot accuracy')}
+      >
         <div className="aim-discipline-group">
           <div className="aim-subhead">
             <strong>{t('dc_wr_of_duels', 'Duel win rate')}</strong>
@@ -201,6 +219,7 @@ function BiasPanel({ bias, t }: AimProps & { bias: DataRow }) {
   return (
     <Panel
       className="aim-bias-panel span-6"
+      help={t('help_dc_bias_card', 'Which way your crosshair has to travel to the target at the first shot. The centre is perfect.')}
       title={t('dc_bias_card', 'Crosshair correction pattern')}
       aside={`${t('dc_bias_sample', 'shots analyzed')}: ${bias.n ?? 0}`}
     >
@@ -218,7 +237,7 @@ function BiasPanel({ bias, t }: AimProps & { bias: DataRow }) {
 function AimTrends({ trends, summary, t }: AimProps & { trends: Record<string, DataRow[]>; summary: DataRow }) {
   return (
     <section className="aim-trend-section span-6">
-      <SectionTitle title={t('aim_history_title', 'Aim over time')} />
+      <SectionTitle help={t('help_aim_history_title', 'Your aim numbers match by match.')} title={t('aim_history_title', 'Aim over time')} />
       <p className="aim-panel-note aim-trend-note">
         {t('aim_trend_explainer', 'Each point is one match. Open a graph to inspect match values and comparisons.')}
       </p>

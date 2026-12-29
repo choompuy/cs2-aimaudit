@@ -1,3 +1,4 @@
+import { Help } from './Help'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { gradeMetric } from '../lib/grading'
@@ -22,6 +23,7 @@ export function Panel({
   actions,
   children,
   className,
+  help,
 }: {
   title: ReactNode
   /** a short note beside the title */
@@ -30,11 +32,16 @@ export function Panel({
   actions?: ReactNode
   children: ReactNode
   className?: string
+  /** what the block shows, behind a "?" beside the title */
+  help?: string
 }) {
   return (
     <section className={`panel${className ? ` ${className}` : ''}`}>
       <header className="panel-head">
-        <h3>{title}</h3>
+        <h3>
+          {title}
+          {help && <Help text={help} />}
+        </h3>
         {aside != null && <span>{aside}</span>}
         {actions != null && <div className="panel-actions">{actions}</div>}
       </header>
@@ -84,6 +91,9 @@ export interface StatItem {
   value: string
   sub?: ReactNode
   tone?: Tone
+  help?: string
+  /** how the value compares with its benchmark */
+  verdict?: { grade: Grade | string; text: string } | null
 }
 
 export function StatTiles({ items, columns }: { items: StatItem[]; columns?: number }) {
@@ -91,8 +101,12 @@ export function StatTiles({ items, columns }: { items: StatItem[]; columns?: num
     <div className="stat-tiles" style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
       {items.map((item) => (
         <div key={item.key} className={`stat-tile${item.tone ? ` tone-${item.tone}` : ''}`}>
-          <span>{item.label}</span>
+          <span>
+            {item.label}
+            {item.help && <Help text={item.help} />}
+          </span>
           <strong>{item.value}</strong>
+          {item.verdict && <em className={`verdict grade-${item.verdict.grade}`}>{item.verdict.text}</em>}
           {item.sub != null && <small>{item.sub}</small>}
         </div>
       ))}
@@ -167,13 +181,13 @@ export function Split({ items, empty }: { items: { key: string; label: string; v
 }
 
 /** A share of 100% as a ring with the number inside. */
-export function Ring({ value, label, caption }: { value: number | null | undefined; label: string; caption?: ReactNode }) {
+export function Ring({ value, label, caption }: { value: number | null | undefined; label: ReactNode; caption?: ReactNode }) {
   const known = typeof value === 'number' && Number.isFinite(value)
   const share = known ? Math.max(0, Math.min(100, value)) : 0
   const text = known ? `${Math.round(value)}%` : '—'
   return (
     <figure>
-      <svg viewBox="0 0 36 36" role="img" aria-label={`${label}: ${text}`}>
+      <svg viewBox="0 0 36 36" role="img" aria-label={typeof label === 'string' ? `${label}: ${text}` : text}>
         <circle cx="18" cy="18" r="15.5" pathLength="100" />
         <circle cx="18" cy="18" r="15.5" pathLength="100" className="ring-value" strokeDasharray={`${share} 100`} />
         <text x="18" y="18" dominantBaseline="central">

@@ -1,5 +1,6 @@
 import { fmtRatio } from '../lib/fmt'
 import type { Translate } from '../lib/i18n'
+import { Help } from './Help'
 import { ProgressBar } from './ProgressBar'
 
 type ScorePart = { part: string; value: number; weight: number }
@@ -10,12 +11,14 @@ export function ScoreBreakdown({
   parts,
   t,
   emptyLabel,
+  help,
 }: {
   title: string
   score: number | null
   parts: ScorePart[]
   t: Translate
   emptyLabel: string
+  help?: string
 }) {
   const valid = parts.filter((part) => Number.isFinite(part.value) && Number.isFinite(part.weight) && part.weight > 0)
   const hasScore = score != null && Number.isFinite(score)
@@ -26,7 +29,10 @@ export function ScoreBreakdown({
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M2 5h9M2 10h15M2 15h12" />
           </svg>
-          <h2>{title}</h2>
+          <h2>
+            {title}
+            {help && <Help text={help} />}
+          </h2>
           <span className="score-breakdown-score">
             <strong>{hasScore ? fmtRatio(score, 0) : '—'}</strong>
             <small>/100</small>

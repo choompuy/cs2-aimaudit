@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { type Translate } from '../../lib/i18n'
+import { useFilterParams } from '../../lib/params'
 import { prettyMap } from './model'
 import { Segmented } from './TeamTables'
 
@@ -12,7 +12,7 @@ type Movement = { cells: Cell[]; seconds: number; radar_uri: string | null; lowe
 const fmtShare = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`
 
 export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; player: string; map: string | null; t: Translate }) {
-  const [params] = useSearchParams()
+  const { params } = useFilterParams()
   const [level, setLevel] = useState<'upper' | 'lower'>('upper')
   const [over, setOver] = useState<Cell | null>(null)
   const filters = new URLSearchParams({ player })

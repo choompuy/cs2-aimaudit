@@ -1,3 +1,4 @@
+import { Help } from './Help'
 import type { ReactNode } from 'react'
 
 export type StatGrade = 'excellent' | 'good' | 'normal' | 'poor'
@@ -9,9 +10,11 @@ export function StatTile({
   sparkline,
   change,
   scale,
+  help,
 }: {
   label: string
   value: string
+  help?: string
   sparkline?: ReactNode
   change?: { text: string; tone: 'up' | 'down' | ''; title: string } | null
   /** position 0-100 on four equal zones, worst to best */
@@ -20,7 +23,10 @@ export function StatTile({
   return (
     <article className="stat">
       <header>
-        <span>{label}</span>
+        <span>
+          {label}
+          {help && <Help text={help} />}
+        </span>
         {sparkline}
       </header>
       <p>

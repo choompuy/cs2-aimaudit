@@ -155,13 +155,13 @@ def _best_per_kind(cands: list[dict], *, low: bool) -> list[dict]:
     return picked
 
 
-def insights2(view, s: dict, bench: dict) -> tuple[list[dict], dict | None]:
+def insights2(view, s: dict, bench: dict, by_maps=None) -> tuple[list[dict], dict | None]:
     """The coaching engine: every rule emits (title kwargs, the effect size, its n, a
     train hint, a chart target). Priority = |effect| x n; at most one insight per
     kind; small-n rules stay grey notes. Returns (insights, focus-of-the-week)."""
     cur = s["cur"]
     d = view.duels
-    v1 = agg.insights(view, s)  # the trend / breakdown families
+    v1 = agg.insights(view, s, by_maps)  # the trend / breakdown families
 
     cands: list[dict] = []
     for one in v1:

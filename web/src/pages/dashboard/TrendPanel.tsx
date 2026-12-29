@@ -189,10 +189,6 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
               content={({ active, payload }) => {
                 const row = active ? (payload?.[0]?.payload as RankRow | undefined) : undefined
                 if (!row) return null
-                const idx = (row as { i?: number }).i
-                const prev = idx != null && idx > 0 ? points[idx - 1] : undefined
-                const eloDelta =
-                  row.elo != null && prev?.elo != null ? row.elo - prev.elo : undefined
                 const faceitIcon = faceit ? faceitIcons?.[row.level ?? row.value] : undefined
                 return (
                   <div className="rank-chart-tooltip">
@@ -204,9 +200,6 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
                           <span>
                             {faceitIcon && <img className="competitive-rank" src={faceitIcon} alt="" />}{' '}
                             {t('faceit_level', 'Level {level}').replace('{level}', String(row.level ?? row.value))}
-                            {row.elo != null &&
-                              ` · ${t('faceit_elo', 'ELO {elo}').replace('{elo}', String(row.elo))}`}
-                            {eloDelta != null && ` (${eloDelta > 0 ? '+' : ''}${eloDelta})`}
                           </span>
                         ) : (
                           <RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />

@@ -63,10 +63,20 @@ function DuelTiles({ first, classified, t }: DuelProps & { first: DataRow[]; cla
 function WinRateAndLosses({ cond, loss, empty, t }: DuelProps & { cond: DataRow; loss: unknown; empty: string }) {
   return (
     <div className="panel-grid">
-      <Panel className="span-3" title={t('dc_wr_by_band', 'Win rate by distance')} aside={t('dc_wr_short', 'WR')}>
+      <Panel
+        className="span-3"
+        help={t('help_dc_wr_by_band', 'The share of duels you win at close, middle and long range.')}
+        title={t('dc_wr_by_band', 'Win rate by distance')}
+        aside={t('dc_wr_short', 'WR')}
+      >
         <Columns empty={empty} max={100} items={winRateItems(cond.by_band, 'band', t)} />
       </Panel>
-      <Panel className="span-3" title={t('dc_why_lose', 'Why I lose duels')} aside={t('dc_share_title', 'Share of lost duels, %')}>
+      <Panel
+        className="span-3"
+        help={t('help_dc_why_lose', 'Every lost duel is given one most likely reason. The bar is the whole of your losses.')}
+        title={t('dc_why_lose', 'Why I lose duels')}
+        aside={t('dc_share_title', 'Share of lost duels, %')}
+      >
         <Split empty={empty} items={lossItems(loss, t)} />
       </Panel>
     </div>
@@ -77,7 +87,10 @@ function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byTy
   return (
     <>
       <section className="content-section duel-table">
-        <SectionTitle title={t('duels_distance_bands', 'Duel distance bands')} />
+        <SectionTitle
+          help={t('help_duels_distance_bands', 'The duel numbers for each distance.')}
+          title={t('duels_distance_bands', 'Duel distance bands')}
+        />
         <RowsTable
           settingsKey="dashboard-duels-distance"
           rows={byBand}
@@ -93,7 +106,7 @@ function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byTy
         />
       </section>
       <section className="content-section duel-table">
-        <SectionTitle title={t('duels_types', 'Duel types')} />
+        <SectionTitle help={t('help_duels_types', 'Opening duels of a round, trades and the rest.')} title={t('duels_types', 'Duel types')} />
         <RowsTable
           settingsKey="dashboard-duels-types"
           rows={byType}
@@ -114,10 +127,19 @@ function DuelTables({ byBand, byType, t }: DuelProps & { byBand: DataRow[]; byTy
 function FunnelAndFirstShot({ cond, funnel, empty, t }: DuelProps & { cond: DataRow; funnel: unknown; empty: string }) {
   return (
     <div className="panel-grid">
-      <Panel className="span-3" title={t('dc_trade_funnel', 'Trade funnel')}>
+      <Panel
+        className="span-3"
+        help={t('help_dc_trade_funnel', 'Of your deaths: how many happened close to a teammate, and how many of those were avenged.')}
+        title={t('dc_trade_funnel', 'Trade funnel')}
+      >
         <Funnel value={funnel} t={t} />
       </Panel>
-      <Panel className="span-3" title={t('dc_who_first', 'Who fired first')} aside={t('dc_wr_of_duels', 'Duel win rate')}>
+      <Panel
+        className="span-3"
+        help={t('help_dc_who_first', 'Your win share when you fired first and when the opponent did.')}
+        title={t('dc_who_first', 'Who fired first')}
+        aside={t('dc_wr_of_duels', 'Duel win rate')}
+      >
         <Columns empty={empty} max={100} items={winRateItems(cond.by_first, 'case', t)} />
       </Panel>
     </div>

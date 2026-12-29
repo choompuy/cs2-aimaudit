@@ -61,11 +61,52 @@ def _clean(value: Any) -> Any:
     return str(value)
 
 
+def _with_mode(entry: dict) -> dict:
+    """The entry with the mode read from its demo: Steam's match list often names none,
+    and without it Premier, Competitive and Wingman cannot be told apart."""
+    from server.services import library_ranks
+
+    try:
+        mode = library_ranks.read_mode(entry)
+    except (KeyError, OSError):  # the entry names no readable demo
+        mode = None
+    return {**entry, "match": {**(entry.get("match") or {}), "mode": mode}} if mode else entry
+
+
+def _kinds(frames, spec: FilterSpec) -> tuple[str, ...]:
+    """The picked modes; by default every 5v5 one - Wingman's short 2v2 games would skew
+    the averages - unless there is nothing else."""
+    if spec.kinds or not len(frames.matches) or "kind" not in frames.matches:
+        return spec.kinds
+    present = set(frames.matches["kind"].dropna().astype(str))
+    return tuple(sorted(present - {"wingman"})) or tuple(sorted(present))
+
+
+def _per_map_view(frames, spec: FilterSpec, kinds: tuple[str, ...], view):
+    """What the map blocks are built from: "the last N" counted on each map by itself."""
+    if spec.period != "last_n":
+        return view
+    trimmed = aggregate.newest_per_map(frames, spec.last_n, kinds)
+    return _view_of(trimmed, spec.model_copy(update={"period": "all", "last_n": None}), kinds)
+
+
+def _scope(view, spec: FilterSpec, kinds: tuple[str, ...]) -> dict:
+    """In words, what the numbers on the page are counted from."""
+    played = pd.to_datetime(view.matches.get("played_at", pd.Series(dtype=object)), errors="coerce").dropna()
+    return {
+        "kinds": list(kinds),
+        "last_n": spec.last_n if spec.period == "last_n" else None,
+        "from": played.min().date().isoformat() if len(played) else None,
+        "to": played.max().date().isoformat() if len(played) else None,
+    }
+
+
 def _library_fingerprint(entries: list[dict], player: str) -> tuple:
     return tuple(
         (
             entry["id"], entry.get("status"),
             matchstats.cache_mtime(store.demo_path(entry), player), entry.get("mtime_ns"),
+            (entry.get("match") or {}).get("mode"),
         )
         for entry in entries
     )
@@ -119,7 +160,9 @@ def _filter_options(frames) -> dict[str, list[str]]:
         if icon:
             icon_options[weapon] = [icon["uri"], icon["w"], icon["h"]]
     from core.model import WEAPON_CLASSES, weapon_class
-    return {"maps": maps, "weapons": sorted(weapons), "weapon_icons": icon_options,
+    modes = frames.matches["kind"].value_counts() if len(frames.matches) and "kind" in frames.matches else {}
+    return {"maps": maps, "kinds": [{"id": str(k), "count": int(n)} for k, n in modes.items()],
+            "weapons": sorted(weapons), "weapon_icons": icon_options,
             "classes": sorted(WEAPON_CLASSES),
             "weapon_classes": {w: weapon_class(w) for w in weapons}}
 
@@ -134,12 +177,13 @@ def _empty_bundle(spec: FilterSpec) -> dict[str, Any]:
     }
 
 
-def _view_of(frames, spec: FilterSpec):
+def _view_of(frames, spec: FilterSpec, kinds: tuple[str, ...] = ()):
     last_n, date_from, date_to = _period(spec)
     view = aggregate.apply_view(
         frames,
         side=spec.side,
         maps=spec.maps,
+        kinds=kinds,
         last_n=last_n,
         date_from=date_from,
         date_to=date_to,
@@ -171,7 +215,7 @@ def _match_rows(view) -> pd.DataFrame:
     return rows
 
 
-def _view_blocks(view, benchmarks: dict) -> dict[str, Any]:
+def _view_blocks(view, benchmarks: dict, by_maps) -> dict[str, Any]:
     """Every aggregate block of the filtered view."""
     summary = aggregate.summarize(view)
     return {
@@ -182,9 +226,10 @@ def _view_blocks(view, benchmarks: dict) -> dict[str, Any]:
             "form": aggregate.form(view),
             "records": aggregate.records(view),
         },
-        "data": dashagg.build_tab_data(view, summary, benchmarks),
+        "data": dashagg.build_tab_data(view, summary, benchmarks, by_maps),
         "trends": {metric: aggregate.trend(view, metric, 5) for metric in aggregate.METRICS},
-        "by_map": aggregate.by_map(view),
+        "by_map": aggregate.by_map(by_maps),
+        "map_matches": _match_rows(by_maps),
         "by_weapon": aggregate.by_weapon(view),
         "by_band": aggregate.by_band(view),
         "by_duel_type": aggregate.by_duel_type(view),
@@ -201,7 +246,7 @@ def build_dashboard_bundle(
     benchmarks: dict | None = None,
 ) -> dict[str, Any]:
     """Build all Dashboard tab data once; injectable dependencies keep it testable."""
-    entries = store.list_demos() if entries is None else entries
+    entries = [_with_mode(e) for e in (store.list_demos() if entries is None else entries)]
     if player is None:
         accounts = store.read_accounts()
         from sources.accounts import active_steam_id64
@@ -236,7 +281,9 @@ def build_dashboard_bundle(
             (reader, player, fingerprint),
             lambda: aggregate.build_frames(entries, player, stats_of),
         )
-        view = _view_of(frames, spec)
+        kinds = _kinds(frames, spec)
+        view = _view_of(frames, spec, kinds)
+        by_maps = _per_map_view(frames, spec, kinds, view)
         return _clean({
             "player": player,
             "stats_version": aggregate.STATS_VERSION,
@@ -244,7 +291,8 @@ def build_dashboard_bundle(
             "filters": spec.model_dump(mode="json"),
             "filter_options": _filter_options(frames),
             "counts": _counts(view, frames),
-            **_view_blocks(view, benchmarks),
+            "scope": _scope(view, spec, kinds),
+            **_view_blocks(view, benchmarks, by_maps),
             "pending": frames.pending,
             "missing": frames.missing,
             "players": frames.players,

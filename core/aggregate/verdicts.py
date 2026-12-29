@@ -95,22 +95,22 @@ def _opening_cards(view: View) -> list[dict]:
     return out
 
 
-def _breakdown_insights(view: View) -> list[dict]:
+def _breakdown_insights(view: View, by_maps: View) -> list[dict]:
     """Standouts: map / map-side openings / weapon / distance band, best and worst,
     with their n. A group under its threshold becomes a grey note, not a verdict."""
     return [
-        *_kd_cards("map", by_map(view), "map", "n", MIN_N_MATCHES),
-        *_opening_cards(view),
+        *_kd_cards("map", by_map(by_maps), "map", "n", MIN_N_MATCHES),
+        *_opening_cards(by_maps),
         *_kd_cards("weapon", by_weapon(view), "weapon", "duels", MIN_N_DUELS),
         *_kd_cards("band", by_band(view), "band", "duels", MIN_N_DUELS),
     ]
 
 
-def insights(view: View, s: dict) -> list[dict]:
+def insights(view: View, s: dict, by_maps: View | None = None) -> list[dict]:
     """3-5 short data findings, sorted by importance (|change| x sample size), each
  with its n, a "what to train" hint, and a greyed not-enough-data state instead of
  a verdict under the thresholds."""
-    cands = _trend_insights(s) + _breakdown_insights(view)
+    cands = _trend_insights(s) + _breakdown_insights(view, view if by_maps is None else by_maps)
     if not cands:
         return []
     verdicts = sorted(

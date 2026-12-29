@@ -54,11 +54,16 @@ export interface DashboardBundle {
     delta_info: { w: number; mode: string } | null
   } | null
   matches?: Array<Record<string, unknown>>
+  /** the matches of the map blocks: the last N of every map */
+  map_matches?: Array<Record<string, unknown>>
+  /** what the numbers are counted from */
+  scope?: { kinds: string[]; last_n: number | null; from: string | null; to: string | null }
   more?: { form?: { w: number; l: number; t: number } }
   players?: Record<string, string>
   unsupported_filters?: string[]
   filter_options?: {
     maps: string[]
+    kinds?: Array<{ id: string; count: number }>
     weapons: string[]
     weapon_icons?: Record<string, [string, number, number]>
     classes: string[]

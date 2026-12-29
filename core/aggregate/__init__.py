@@ -54,6 +54,7 @@ from .verdicts import (
 from .view import (
     View,
     apply_view,
+    newest_per_map,
 )
 
 __all__ = [
@@ -72,6 +73,7 @@ __all__ = [
     "View",
     "_sum",
     "apply_view",
+    "newest_per_map",
     "build_frames",
     "by_band",
     "by_duel_type",

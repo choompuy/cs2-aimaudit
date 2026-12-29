@@ -298,3 +298,14 @@
   width: 1.25rem;
   height: 1.25rem;
 }
+
+.ring-grid figcaption small {
+  display: block;
+}
+.mini-table a {
+  color: inherit;
+  text-decoration: none;
+}
+.mini-table a:hover {
+  color: var(--accent);
+}

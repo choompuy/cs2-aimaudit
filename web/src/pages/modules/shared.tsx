@@ -1,3 +1,4 @@
+import { Help } from '../../components/Help'
 import { useNavigate } from 'react-router-dom'
 import { finite, fmtMetric, metricLabel, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
@@ -163,10 +164,13 @@ export function Funnel({ value, t }: { value: unknown; t: Translate }) {
   return <Meters className="funnel" items={steps} max={base} empty="" />
 }
 
-export function SectionTitle({ title }: { title: string }) {
+export function SectionTitle({ title, help }: { title: string; help?: string }) {
   return (
     <div className="section-heading">
-      <h2>{title}</h2>
+      <h2>
+        {title}
+        {help && <Help text={help} />}
+      </h2>
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import numpy as np
@@ -188,3 +188,15 @@ def _kd(kills: float, deaths: float) -> float:
     if kills <= 0 and deaths <= 0:
         return np.nan
     return kills / max(1.0, deaths)
+
+
+def newest_per_map(frames: Frames, last_n: int, kinds: tuple[str, ...] = ()) -> Frames:
+    """The frames cut to the last `last_n` matches of every map (of the picked modes), so
+    a map is not judged by the one game that happens to be among the newest overall."""
+    matches = frames.matches
+    if kinds and len(matches):
+        matches = matches[matches["kind"].isin(kinds)]
+    if len(matches):
+        matches = matches.sort_values("played_at", kind="stable")
+        matches = matches.groupby("map", sort=False, dropna=False).tail(last_n)
+    return replace(frames, matches=matches.reset_index(drop=True))

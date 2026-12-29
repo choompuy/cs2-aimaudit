@@ -1,10 +1,11 @@
 import { useDashboardBundle } from '../lib/dashboard'
-import { useSearchParams } from 'react-router-dom'
+import { type DashboardBundle } from '../lib/api'
 import { useTranslations } from '../lib/i18n'
-import { dashboardFilterKey } from '../lib/params'
+import { dashboardFilterKey, useDashboardFilterParams } from '../lib/params'
 import { PageHeader } from '../components/PageHeader'
 import { DashboardControls, DashboardFilters } from '../components/DashboardControls'
 import { PendingStats } from '../components/PendingStats'
+import { ScopeLine } from '../components/ScopeLine'
 import { lazy, Suspense } from 'react'
 import type { DataRow } from './modules/shared'
 const AimModule = lazy(() => import('./modules/AimModule').then((m) => ({ default: m.AimModule })))
@@ -25,6 +26,8 @@ interface ModuleBundle {
   by_band: DataRow[]
   by_duel_type: DataRow[]
   matches: DataRow[]
+  map_matches?: DataRow[]
+  scope?: DashboardBundle['scope']
   more: Record<string, unknown>
   players?: Record<string, string>
   filter_options?: {
@@ -61,24 +64,14 @@ const MODULE_FILTERS: Record<ModuleId, readonly string[]> = {
 }
 
 export function DashboardModulePage({ module }: { module: ModuleId }) {
-  const [params] = useSearchParams()
+  const { params } = useDashboardFilterParams()
   const { t, language } = useTranslations()
   const filterKey = dashboardFilterKey(params)
-  const period = params.get('period') ?? 'last_n'
   const query = useDashboardBundle<ModuleBundle>(filterKey, language, module)
   const current = config[module]
   const title = t(`nav_${module === 'aim' ? 'shooting' : module}`, current.title)
   const bundle = query.data
   const summary = bundle?.summary
-  const lastN = Number(params.get('last_n') ?? 10)
-  const periodLabel =
-    period === 'dates'
-      ? [params.get('date_from'), params.get('date_to')].filter(Boolean).join(' – ') || t('mflt_range', 'Dates')
-      : period === 'all'
-        ? t('dash_all_matches', 'All matches')
-        : period === 'last_n' && Number.isFinite(lastN)
-          ? `${lastN} ${t('dash_matches_n', 'matches')}`
-          : t('dash_all_matches', 'All matches')
 
   return (
     <>
@@ -94,31 +87,21 @@ export function DashboardModulePage({ module }: { module: ModuleId }) {
       )}
       {bundle && summary && (
         <>
-          <div className="module-context">
-            <span>
-              <b>{bundle.counts.matches}</b> {t('module_matches', 'matches')}
-            </span>
-            <span>
-              <b>{bundle.counts.rounds}</b> {t('module_rounds', 'rounds')}
-            </span>
-            <span>
-              <b>{bundle.counts.duels}</b> {t('module_duels', 'duels')}
-            </span>
-            <span>
-              {t('period_label', 'Period')}: <b>{periodLabel}</b>
-            </span>
-          </div>
+          <ScopeLine bundle={query.data!} t={t} />
           <Suspense fallback={<div className="state-panel">{t('loading_dashboard', 'Loading dashboard data…')}</div>}>
             <div className={`module-grid module-${module}`}>
               {module === 'aim' && <AimModule data={bundle.data} trends={bundle.trends ?? {}} summary={summary} duels={bundle.counts.duels} />}
               {module === 'duels' && <DuelsModule data={bundle.data} byBand={bundle.by_band} byType={bundle.by_duel_type} />}
-              {module === 'utility' && <UtilityModule data={bundle.data} icons={bundle.icons} />}
+              {module === 'utility' && (
+                <UtilityModule benchmarks={query.data?.benchmarks?.metrics as never} data={bundle.data} icons={bundle.icons} />
+              )}
               {module === 'impact' && <ImpactModule data={bundle.data} />}
             </div>
             {module === 'maps' && (
               <MapsModule
                 rows={bundle.by_map}
-                matches={(bundle.matches ?? []) as never}
+                matches={(query.data?.map_matches ?? []) as never}
+                lastN={query.data?.scope?.last_n ?? null}
                 ratingBands={bundle.benchmarks?.metrics?.rating?.bands}
                 winRateBands={bundle.benchmarks?.metrics?.win_rate?.bands}
               />

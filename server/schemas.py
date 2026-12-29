@@ -35,6 +35,8 @@ class FilterSpec(BaseModel):
     last_n: int | None = Field(default=None, ge=1, le=10000)
     side: Literal["All", "CT", "T"] = "All"
     maps: tuple[str, ...] = ()
+    # match modes (core.matchlist KINDS); empty = every 5v5 mode, Wingman only when asked
+    kinds: tuple[str, ...] = ()
     weapons: tuple[str, ...] = ()
     classes: tuple[str, ...] = ()
     duel_type: Literal["all", "opening", "trades", "other"] = "all"

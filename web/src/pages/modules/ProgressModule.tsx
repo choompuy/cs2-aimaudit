@@ -25,7 +25,10 @@ export function ProgressModule({
     <>
       <FormAndRecords more={more} t={t} />
       <section className="progress-rating-history">
-        <SectionTitle title={t('progress_rating_history', 'Rating history')} />
+        <SectionTitle
+          help={t('help_progress_rating_history', 'Your rating match by match. The dashed line is 1.00.')}
+          title={t('progress_rating_history', 'Rating history')}
+        />
         <TrendSection values={summary?.cur} trends={trends} metrics={['rating']} />
       </section>
       <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
@@ -90,7 +93,11 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
   const mRounds = num(multi.rounds) ?? 0
   return (
     <div className="panel-grid">
-      <Panel title={t('progress_multikills', 'Multikills')} aside={`${mRounds} ${t('dc_rounds_n', 'rounds')}`}>
+      <Panel
+        help={t('help_progress_multikills', 'Rounds by the number of your kills in them.')}
+        title={t('progress_multikills', 'Multikills')}
+        aside={`${mRounds} ${t('dc_rounds_n', 'rounds')}`}
+      >
         <Columns
           empty={empty}
           height={150}
@@ -104,7 +111,10 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
           }))}
         />
       </Panel>
-      <Panel title={t('progress_clutches', 'Clutches')}>
+      <Panel
+        help={t('help_progress_clutches', 'Rounds where you were the last one alive against several, and how many you won.')}
+        title={t('progress_clutches', 'Clutches')}
+      >
         <Columns
           empty={empty}
           max={100}
@@ -154,6 +164,7 @@ function RatingDistribution({ rows: history, bands, t }: { rows: DataRow[]; band
   const middle = median(values)
   return (
     <Panel
+      help={t('help_rating_distribution', 'How many matches fall into each rating range.')}
       title={t('rating_distribution', 'Rating distribution')}
       aside={`${values.length} ${t('module_matches', 'matches')} · ${t('median', 'median')} ${middle?.toFixed(2) ?? '—'}`}
     >

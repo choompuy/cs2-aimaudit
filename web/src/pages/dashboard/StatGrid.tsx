@@ -1,5 +1,6 @@
 import { Sparkline } from '../../components/Sparkline'
 import { StatTile } from '../../components/StatTile'
+import { normText } from '../../lib/norm'
 import { prettyMap } from '../../lib/cells'
 import { type Translate } from '../../lib/i18n'
 import { gradeOf, isNotable, isNumber, scalePosition } from '../../lib/stats'
@@ -42,6 +43,7 @@ function Stat({ metric, data, summary, t, language }: Props & { metric: Metric }
   return (
     <StatTile
       label={label}
+      help={benchmark ? normText(benchmark, metric.unit ?? '', t) : undefined}
       value={formatMetric(value, metric)}
       change={change}
       scale={known && benchmark && grade ? { position: scalePosition(value, benchmark), grade, verdict: t(`grade_${grade}`, names[grade]) } : null}

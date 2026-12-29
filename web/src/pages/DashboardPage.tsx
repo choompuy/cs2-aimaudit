@@ -1,10 +1,11 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { DashboardControls } from '../components/DashboardControls'
 import { PageHeader } from '../components/PageHeader'
+import { ScopeLine } from '../components/ScopeLine'
 import { PendingStats } from '../components/PendingStats'
 import { useDashboardBundle } from '../lib/dashboard'
 import { useTranslations, type Translate } from '../lib/i18n'
-import { dashboardFilterKey } from '../lib/params'
+import { dashboardFilterKey, useDashboardFilterParams } from '../lib/params'
 import { MapList, Rings, WeaponList } from './dashboard/Breakdowns'
 import { type DashboardData, type Summary } from './dashboard/model'
 import { ProfileRadar } from './dashboard/ProfileRadar'
@@ -12,7 +13,7 @@ import { StatGrid } from './dashboard/StatGrid'
 import { TrendPanel } from './dashboard/TrendPanel'
 
 export function DashboardPage() {
-  const [params] = useSearchParams()
+  const { params } = useDashboardFilterParams()
   const filterKey = dashboardFilterKey(params)
   const { t, language } = useTranslations()
   const query = useDashboardBundle<DashboardData>(filterKey, language, 'overview')
@@ -35,6 +36,7 @@ export function DashboardPage() {
       )}
       {query.data && summary && (
         <>
+          <ScopeLine bundle={query.data} t={t} />
           {!query.data.player && (
             <div className="state-panel">
               {t('dash_no_player', 'No player selected. Analyze a demo or configure a Steam account to populate the dashboard.')}
@@ -47,13 +49,13 @@ export function DashboardPage() {
           <StatGrid data={query.data} summary={summary} t={t} language={language} />
           <div className="dash-columns">
             <Rings summary={summary} t={t} />
-            <MapList data={query.data} search={params.size ? `?${params}` : ''} t={t} />
+            <MapList data={query.data} t={t} />
             <WeaponList data={query.data} t={t} />
           </div>
           <p className="dash-takeaway">
             <b>{t('dash_reading_title', 'Period takeaway')}:</b> {dashboardReading(summary, t)}
           </p>
-          <InsightSection data={query.data} params={params} t={t} />
+          <InsightSection data={query.data} t={t} />
         </>
       )}
     </>
@@ -62,7 +64,7 @@ export function DashboardPage() {
 
 type SectionProps = { data: DashboardData; t: Translate }
 
-function InsightSection({ data, params, t }: SectionProps & { params: URLSearchParams }) {
+function InsightSection({ data, t }: SectionProps) {
   return (
     <section className="content-section insight-section">
       <div className="section-heading">
@@ -88,8 +90,8 @@ function InsightSection({ data, params, t }: SectionProps & { params: URLSearchP
               {t('dash_train', 'Train:')} {data.localized.focus.hint_text}
             </small>
           </div>
-          {insightPath(data.localized.focus.chart, params) && (
-            <Link className="ui-button ui-button--secondary ui-button--sm focus-cta" to={insightPath(data.localized.focus.chart, params)!}>
+          {insightPath(data.localized.focus.chart) && (
+            <Link className="ui-button ui-button--secondary ui-button--sm focus-cta" to={insightPath(data.localized.focus.chart)!}>
               {t('dash_show_chart', 'Open analysis')} <b aria-hidden="true">↗</b>
             </Link>
           )}
@@ -114,8 +116,8 @@ function InsightSection({ data, params, t }: SectionProps & { params: URLSearchP
                   </>
                 )}
               </small>
-              {!insight.low && insightPath(insight.chart, params) && (
-                <Link to={insightPath(insight.chart, params)!}>
+              {!insight.low && insightPath(insight.chart) && (
+                <Link to={insightPath(insight.chart)!}>
                   {t('dash_show_chart', 'Open analysis')} <span aria-hidden="true">→</span>
                 </Link>
               )}
@@ -166,10 +168,9 @@ function dashboardReading(summary: Summary, t: (key: string, fallback: string) =
     .replace('{relative}', relative)
 }
 
-function insightPath(chart?: [string | null, string | null], params?: URLSearchParams): string | null {
+function insightPath(chart?: [string | null, string | null]): string | null {
   if (!chart?.[0]) return null
   const tab = chart[0] === 'shooting' ? 'aim' : chart[0]
   if (!['aim', 'duels', 'utility', 'impact', 'maps', 'progress'].includes(tab)) return null
-  const search = params?.toString()
-  return `/${tab}${search ? `?${search}` : ''}`
+  return `/${tab}`
 }

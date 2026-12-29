@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/Controls'
 import { fmtRatio } from '../../lib/fmt'
 import { type Translate } from '../../lib/i18n'
@@ -7,7 +7,7 @@ import { HeadToHead } from './HeadToHead'
 import { byPlace } from './lobby'
 import { type MatchBundle, prettyMap } from './model'
 import { MovementHeatmap } from './MovementHeatmap'
-import { withDuel } from './replayParams'
+import { useReplayTarget } from './replayTarget'
 import { Segmented } from './TeamTables'
 
 type MapData = MatchBundle['tabs']['map']
@@ -58,7 +58,7 @@ function DuelMapPoints({ data, demoId, replay, t }: { data: MapData; demoId: str
   const [hover, setHover] = useState<{ point: MapPoint; role: MarkerRole; x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const openReplay = useReplayTarget((state) => state.open)
   useEffect(() => setPicked(null), [side, show, level, place])
   useEffect(() => {
     const el = frame.current
@@ -89,7 +89,10 @@ function DuelMapPoints({ data, demoId, replay, t }: { data: MapData; demoId: str
   const limit = (v: number) => Math.max(-(data.radar_size - size) / 2, Math.min((data.radar_size - size) / 2, v))
   const watch = (point: MapPoint) => {
     const go = replay[String(point.tick)]
-    if (go) navigate(`/match/${encodeURIComponent(demoId)}/replay?${withDuel(params, go).toString()}`)
+    if (go) {
+      openReplay(go)
+      navigate(`/match/${encodeURIComponent(demoId)}/replay`)
+    }
   }
   const reset = () => {
     setZoom(1)

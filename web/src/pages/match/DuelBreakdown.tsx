@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/Controls'
 import { Panel } from '../../components/viz'
 import { type Translate } from '../../lib/i18n'
 import { CompareRows, type CompareRow } from './CompareRows'
 import { duelSummary, type SideSummary } from './duelStats'
 import { type Duel, type DuelSide, type MatchBundle } from './model'
-import { withDuel } from './replayParams'
+import { useReplayTarget } from './replayTarget'
 
 type Metric = [keyof SideSummary, string, string, string, boolean]
 // key, i18n key, fallback, unit, true when less is better
@@ -95,11 +95,14 @@ export function DuelList({
   t: Translate
 }) {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const openReplay = useReplayTarget((state) => state.open)
   const [all, setAll] = useState(false)
   const open = (duel: Duel) => {
     const go = replay[String(duel.tick)]
-    if (go) navigate(`/match/${encodeURIComponent(demoId)}/replay?${withDuel(params, go).toString()}`)
+    if (go) {
+      openReplay(go)
+      navigate(`/match/${encodeURIComponent(demoId)}/replay`)
+    }
   }
   return (
     <Panel className="duel-list" title={t('du_every', 'Duel by duel')} aside={t('du_pair_note', 'you / opponent')}>

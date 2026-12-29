@@ -7,6 +7,7 @@ import { type Translate } from '../../lib/i18n'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { isNumber } from '../../lib/stats'
 import { type DashboardData, type Summary } from './model'
+import { useFilterParams } from '../../lib/params'
 
 const RINGS = [
   ['win_rate', 'dash_win_rate', 'Win rate'],
@@ -17,19 +18,30 @@ const RINGS = [
   ['cs_pct', 'dash_counter_strafe', 'Counter-strafe'],
 ] as const
 
+/** Percentage points against the period before. */
+function Change({ value }: { value: number | null | undefined }) {
+  if (value == null || !Number.isFinite(value) || Math.round(value) === 0) return null
+  return <small className={value > 0 ? 'up' : 'down'}>{value > 0 ? `▲${Math.round(value)}` : `▼${-Math.round(value)}`}</small>
+}
+
 export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
   return (
-    <Panel className="rings-panel" title={t('dash_success_rates', 'Success rates')}>
+    <Panel
+      className="rings-panel"
+      help={t('help_dash_success_rates', 'How often each thing works out. The arrow compares with the period before.')}
+      title={t('dash_success_rates', 'Success rates')}
+    >
       <div className="ring-grid">
         {RINGS.map(([id, key, fallback]) => (
-          <Ring key={id} value={summary.cur[id]} label={t(key, fallback)} />
+          <Ring key={id} value={summary.cur[id]} label={t(key, fallback)} caption={<Change value={summary.delta?.[id]} />} />
         ))}
       </div>
     </Panel>
   )
 }
 
-export function MapList({ data, search, t }: { data: DashboardData; search: string; t: Translate }) {
+export function MapList({ data, t }: { data: DashboardData; t: Translate }) {
+  const { setMany } = useFilterParams()
   const rows = [...(data.by_map ?? [])].sort((a, b) => b.n - a.n).slice(0, 7)
   const { artOf } = useMapArtwork(
     rows.map((r) => r.map),
@@ -37,7 +49,12 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
   )
   const number = (v: number | null, digits: number) => (isNumber(v) ? v.toFixed(digits) : '—')
   return (
-    <Panel title={t('nav_maps', 'Maps')} actions={<Link to={`/maps${search}`}>{t('dash_view_all', 'All')} →</Link>}>
+    <Panel
+      help={t('help_nav_maps', 'Every map over its own last matches. Click a map to open its page.')}
+      title={t('nav_maps', 'Maps')}
+      aside={data.scope?.last_n ? t('maps_per_map', 'last {n} on each map').replace('{n}', String(data.scope.last_n)) : undefined}
+      actions={<Link to="/maps">{t('dash_view_all', 'All')} →</Link>}
+    >
       <table className="mini-table">
         <thead>
           <tr>
@@ -52,7 +69,9 @@ export function MapList({ data, search, t }: { data: DashboardData; search: stri
           {rows.map((row) => (
             <tr key={row.map}>
               <td>
-                <MapCell icon={artOf(row.map)?.icon} name={prettyMap(row.map)} />
+                <Link to="/maps" onClick={() => setMany('maps', [row.map])}>
+                  <MapCell icon={artOf(row.map)?.icon} name={prettyMap(row.map)} />
+                </Link>
               </td>
               <td>{row.n}</td>
               <td>
@@ -73,7 +92,7 @@ export function WeaponList({ data, t }: { data: DashboardData; t: Translate }) {
   const rows = [...(data.by_weapon ?? [])].sort((a, b) => b.duels - a.duels).slice(0, 7)
   const total = (data.by_weapon ?? []).reduce((sum, r) => sum + r.duels, 0)
   return (
-    <Panel title={t('dash_weapons', 'Weapons')}>
+    <Panel help={t('help_dash_weapons', 'The weapons you fight with: share of duels, K/D and accuracy.')} title={t('dash_weapons', 'Weapons')}>
       <table className="mini-table">
         <thead>
           <tr>

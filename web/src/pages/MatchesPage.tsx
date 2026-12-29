@@ -1,5 +1,6 @@
 import { Button, FileButton } from '../components/Controls'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { usePersistentState } from '../hooks/usePersistentState'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { api, type LibraryMatch, type LibraryResponse } from '../lib/api'
@@ -246,12 +247,14 @@ export function MatchesPage() {
     (library.data?.matches ?? []).flatMap((match) => (match.map ? [match.map] : [])),
     true,
   )
-  const [mapSel, setMapSel] = useState<ReadonlySet<string>>(new Set())
-  const [result, setResult] = useState('')
-  const [mode, setMode] = useState('')
-  const [downloadedOnly, setDownloadedOnly] = useState(false)
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [mapSelList, setMapSelList] = usePersistentState<string[]>('matches.filters.maps', [])
+  const [result, setResult] = usePersistentState<string>('matches.filters.result', '')
+  const [mode, setMode] = usePersistentState<string>('matches.filters.mode', '')
+  const [downloadedOnly, setDownloadedOnly] = usePersistentState<boolean>('matches.filters.downloaded', false)
+  const [dateFrom, setDateFrom] = usePersistentState<string>('matches.filters.date_from', '')
+  const [dateTo, setDateTo] = usePersistentState<string>('matches.filters.date_to', '')
+  const mapSel = useMemo(() => new Set(mapSelList), [mapSelList])
+  const setMapSel = useCallback((next: ReadonlySet<string>) => setMapSelList([...next]), [setMapSelList])
   const mapOptions = useMemo(() => {
     const maps = new Set((library.data?.matches ?? []).map((match) => match.map).filter((map): map is string => Boolean(map)))
     return [...maps].sort().map((map) => ({ value: map, label: prettyMap(map) }))

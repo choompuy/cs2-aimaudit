@@ -2,15 +2,14 @@ import { Button } from './Controls'
 interface Props {
   period: string
   lastN: number
-  onSelect: (value: number | 'all') => void
+  onSelect: (value: number) => void
   matchLabel: string
-  allLabel: string
   ariaLabel: string
 }
 
-const PERIODS = [10, 20, 30] as const
+const PERIODS = [30, 60, 90] as const
 
-export function MatchWindow({ period, lastN, onSelect, matchLabel, allLabel, ariaLabel }: Props) {
+export function MatchWindow({ period, lastN, onSelect, matchLabel, ariaLabel }: Props) {
   return (
     <div className="period-switch" aria-label={ariaLabel}>
       {PERIODS.map((n) => {
@@ -21,9 +20,6 @@ export function MatchWindow({ period, lastN, onSelect, matchLabel, allLabel, ari
           </Button>
         )
       })}
-      <Button variant="unstyled" aria-pressed={period === 'all'} className={period === 'all' ? 'selected' : ''} onClick={() => onSelect('all')}>
-        {allLabel}
-      </Button>
     </div>
   )
 }

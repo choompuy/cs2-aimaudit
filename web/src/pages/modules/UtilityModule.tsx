@@ -3,7 +3,9 @@ import { fmtMoney, fmtPct, fmtRatio, fmtSeconds } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
 import { ScoreBreakdown } from '../../components/ScoreBreakdown'
-import { Panel, StatTiles, tier, Split } from '../../components/viz'
+import { Panel, StatTiles, Split } from '../../components/viz'
+import { normText } from '../../lib/norm'
+import { gradeOf, type Benchmark } from '../../lib/stats'
 import { type DataRow, SectionTitle, obj, rows, num } from './shared'
 
 const NADES: Array<[string, string, string]> = [
@@ -14,7 +16,15 @@ const NADES: Array<[string, string, string]> = [
   ['decoy', 'ut_kind_decoy', 'Decoys'],
 ]
 
-export function UtilityModule({ data, icons }: { data: DataRow; icons?: Record<string, string> }) {
+export function UtilityModule({
+  data,
+  icons,
+  benchmarks,
+}: {
+  data: DataRow
+  icons?: Record<string, string>
+  benchmarks?: Record<string, Benchmark>
+}) {
   const { t } = useTranslations()
   const util = obj(data.util)
   const thrown = num(util.thrown) ?? 0
@@ -22,7 +32,7 @@ export function UtilityModule({ data, icons }: { data: DataRow; icons?: Record<s
   return (
     <>
       <UtilityScore scores={obj(data.scores)} t={t} />
-      <UtilityTiles util={util} scores={obj(data.scores)} thrown={thrown} icons={icons} t={t} />
+      <UtilityTiles util={util} scores={obj(data.scores)} thrown={thrown} icons={icons} benchmarks={benchmarks} t={t} />
       <ThrowShare util={util} thrown={thrown} t={t} />
       <UtilityHistory util={util} t={t} />
     </>
@@ -35,6 +45,7 @@ function UtilityScore({ scores, t }: { scores: DataRow; t: Translate }) {
   const empty = t('no_data', 'No data for the selected filters.')
   return (
     <ScoreBreakdown
+      help={t('help_dc_score_utility', '0–100 from your grenade numbers against the benchmarks. Open it to see the parts.')}
       title={t('dc_score_utility', 'Utility score')}
       score={num(scores.utility)}
       parts={[
@@ -55,26 +66,43 @@ function UtilityScore({ scores, t }: { scores: DataRow; t: Translate }) {
   )
 }
 
-function UtilityTiles({ util, scores, thrown, icons, t }: UtilityProps & { scores: DataRow; thrown: number; icons?: Record<string, string> }) {
+function UtilityTiles({
+  util,
+  scores,
+  thrown,
+  icons,
+  benchmarks,
+  t,
+}: UtilityProps & { scores: DataRow; thrown: number; icons?: Record<string, string>; benchmarks?: Record<string, Benchmark> }) {
+  const names = { excellent: 'Excellent', good: 'Good', normal: 'Average', poor: 'Needs work' }
+  // the verdict and where "good" starts, for a number benchmarks.json knows
+  const judged = (id: string, value: number | null) => {
+    const benchmark = benchmarks?.[id]
+    if (!benchmark || value == null) return {}
+    const grade = gradeOf(value, benchmark)
+    return { help: normText(benchmark, '', t), verdict: { grade, text: t(`grade_${grade}`, names[grade]) } }
+  }
   return (
     <StatTiles
       columns={4}
       items={[
         {
           key: 'thrown',
+          ...judged('nades_per_round', num(util.per_round)),
           label: t('dc_nade_count', 'How many grenades thrown'),
           value: String(thrown),
           sub: `${fmtRatio(num(util.per_round), 2)} ${t('dc_per_round', 'grenades per round')}`,
         },
         {
           key: 'ef',
+          ...judged('enemies_per_flash', num(util.per_flash)),
           label: t('enemies_flashed', 'Enemies flashed'),
           value: String(util.enemies_flashed ?? '—'),
           sub: `${fmtRatio(num(util.per_flash), 2)} ${t('dc_part_per_flash', 'Enemies per flash').toLowerCase()}`,
-          tone: tier(num(util.per_flash), 0.8, 0.4),
         },
         {
           key: 'blind',
+          ...judged('blind_s_per_flash', num(util.per_enemy)),
           label: t('dc_part_per_enemy', 'Blind seconds per enemy'),
           value: fmtSeconds(num(util.per_enemy), 2),
           sub: `${fmtRatio(num(util.enemy_blind_s), 0)} s`,
@@ -83,7 +111,7 @@ function UtilityTiles({ util, scores, thrown, icons, t }: UtilityProps & { score
         {
           key: 'dmg',
           label: t('dc_util_damage', 'Grenade damage'),
-          value: String(util.util_dmg ?? 0),
+          value: String(Math.round(num(util.util_dmg) ?? 0)),
           sub: (
             <>
               HE {Math.round(num(util.he_dmg) ?? 0)} ·{' '}
@@ -101,10 +129,10 @@ function UtilityTiles({ util, scores, thrown, icons, t }: UtilityProps & { score
         },
         {
           key: 'unused',
+          ...judged('unused_value_per_death', num(util.unused_per_death)),
           label: t('dc_unused_per_death', '$ utility per death'),
           value: fmtMoney(num(util.unused_per_death)),
           sub: `${util.deaths_held ?? 0} ${t('dc_deaths_n', 'deaths')}`,
-          tone: tier(num(util.unused_per_death), 150, 300, true),
         },
         {
           key: 'q',
@@ -121,7 +149,12 @@ function ThrowShare({ util, thrown, t }: UtilityProps & { thrown: number }) {
   const empty = t('no_data', 'No data for the selected filters.')
   return (
     <div className="panel-grid">
-      <Panel className="span-4 utility-throws" title={t('dc_share_of_throws', 'share of throws')} aside={`${thrown} ${t('dc_thrown_n', 'thrown')}`}>
+      <Panel
+        className="span-4 utility-throws"
+        help={t('help_dc_share_of_throws', 'Which grenades you throw, as parts of all your throws.')}
+        title={t('dc_share_of_throws', 'share of throws')}
+        aside={`${thrown} ${t('dc_thrown_n', 'thrown')}`}
+      >
         <Split
           empty={empty}
           items={NADES.map(([key, label, fallback]) => ({

@@ -17,13 +17,13 @@ from .composites import radar_profile, scores
 from .grenades import utility_blocks
 
 
-def build_tab_data(view, s: dict, bench: dict) -> dict:
+def build_tab_data(view, s: dict, bench: dict, by_maps=None) -> dict:
     """Everything the eight Dashboard tabs draw beyond the summary, computed once
  per filter set (the page caches this whole dict). All NaN-safe: a library of
  v3-sized caches (tests) simply draws empty blocks."""
     from core.aggregate import distribution
 
-    ins, focus = insights2(view, s, bench)
+    ins, focus = insights2(view, s, bench, by_maps)
     return {
         "cond": cond_winrates(view),
         "loss": loss_causes(view),

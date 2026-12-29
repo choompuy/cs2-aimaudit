@@ -12,6 +12,7 @@ export function ImpactModule({ data }: { data: DataRow }) {
   return (
     <>
       <ScoreBreakdown
+        help={t('help_dc_score_impact', '0–100 from your effect on rounds: openings, trades, clutches. Open it to see the parts.')}
         title={t('dc_score_impact', 'Impact score')}
         score={num(scores.impact)}
         parts={impactParts.filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)}
@@ -31,7 +32,12 @@ function KastAndFunnel({ kast, funnel, t }: ImpactProps & { kast: DataRow; funne
   const rounds = num(kast.rounds) ?? 0
   return (
     <div className="panel-grid">
-      <Panel className="span-3" title={t('impact_kast', 'KAST components')} aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}>
+      <Panel
+        className="span-3"
+        help={t('help_impact_kast', 'In what share of rounds you got a kill (K), an assist (A), survived (S) or were traded (T).')}
+        title={t('impact_kast', 'KAST components')}
+        aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}
+      >
         <div className="ring-grid kast-rings">
           {(['k', 'a', 's', 't'] as const).map((key) => (
             <Ring
@@ -43,7 +49,11 @@ function KastAndFunnel({ kast, funnel, t }: ImpactProps & { kast: DataRow; funne
           ))}
         </div>
       </Panel>
-      <Panel className="span-3" title={t('dc_trade_funnel', 'Trade funnel')}>
+      <Panel
+        className="span-3"
+        help={t('help_dc_trade_funnel', 'Of your deaths: how many happened close to a teammate, and how many of those were avenged.')}
+        title={t('dc_trade_funnel', 'Trade funnel')}
+      >
         <Funnel value={funnel} t={t} />
       </Panel>
     </div>
@@ -53,7 +63,12 @@ function KastAndFunnel({ kast, funnel, t }: ImpactProps & { kast: DataRow; funne
 // how far from a teammate I die, and what that costs
 function IsolationPanel({ iso, t }: ImpactProps & { iso: DataRow }) {
   return (
-    <Panel className="span-6 impact-isolation" title={t('dc_isolation', 'Isolation at death')} aside={`n=${iso.n ?? 0}`}>
+    <Panel
+      className="span-6 impact-isolation"
+      help={t('help_dc_isolation', 'How far the nearest teammate was when you died, and how that changes what follows.')}
+      title={t('dc_isolation', 'Isolation at death')}
+      aside={`n=${iso.n ?? 0}`}
+    >
       <StatTiles
         items={[
           {
@@ -89,6 +104,7 @@ function TimingAndRole({ timing, role, empty, t }: ImpactProps & { timing: DataR
     <div className="panel-grid">
       <Panel
         className="span-8"
+        help={t('help_dc_timing', 'When in the round you kill (up) and die (down).')}
         title={t('dc_timing', 'When I kill and die')}
         aside={t('dc_after_bomb', 'Deaths after the bomb plant: {v:.0f}% (n={n}).')
           .replace('{v:.0f}', fmtRatio(num(timing.after_bomb_pct), 0))
@@ -107,7 +123,11 @@ function TimingAndRole({ timing, role, empty, t }: ImpactProps & { timing: DataR
         )}
       </Panel>
       {role && (
-        <Panel className="span-4" title={t('dc_role', 'Role (auto)')}>
+        <Panel
+          className="span-4"
+          help={t('help_dc_role', 'The role your positions and first contacts look like.')}
+          title={t('dc_role', 'Role (auto)')}
+        >
           <div className="role-card">
             <strong>{t(`dc_role_${role}`, role)}</strong>
             <p>{t(`dc_role_${role}_why`, '')}</p>
