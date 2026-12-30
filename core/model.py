@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Sequence
+from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
@@ -469,6 +469,8 @@ class Demo:
     util_hurts: pd.DataFrame | None = None
     blinds: pd.DataFrame | None = None  # flashes: attacker, victim, dur, entity
     held: pd.DataFrame | None = None
+    ranks: dict = field(default_factory=dict)  # SteamID -> last rank_update
+    sight: dict = field(default_factory=dict)  # (death tick, observer, target) -> ticks seen
 
     def side_at(self, round_no: int, sid: str) -> str:
         """Player's side in a given round (falls back to the static team)."""

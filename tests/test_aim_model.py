@@ -50,7 +50,6 @@ def test_crouch_aware_error(duels):
         and abs(ha_arr[1] - ha) < 1e-9
         and pd.isna(ha_arr[2])
     ), "head_ang vector"
-    kerr = duels.iloc[0]["killer_err"]
     assert not bool(duels.iloc[0]["killer_would_head"]), "killer would_head False (punch pushes out)"
     assert bool(duels.iloc[0]["victim_would_head"]), "victim would_head True (aimed straight)"
     assert 3.0 < duels.iloc[0]["killer_err_hw"] < 5.0, "killer err_hw ~ err/1.289 (3..5)"
@@ -293,11 +292,12 @@ def test_no_events():
 
 def test_corrupt_archives():
     _cd = tempfile.mkdtemp()
-    _parts = lambda: {
-        f
-        for f in os.listdir(store.unpacked_dir())
-        if f.startswith("cs2_aimaudit_") and f.endswith(".part")
-    }  # noqa: E731
+    def _parts():
+        return {
+            f
+            for f in os.listdir(store.unpacked_dir())
+            if f.startswith("cs2_aimaudit_") and f.endswith(".part")
+        }
     _parts_before = _parts()
     _good = bz2.compress(b"PBDEMS2\0" + os.urandom(4000))
     for _name, _data in (

@@ -119,6 +119,7 @@ class GcMatch:
     tv_port: int = 0
     roundstatsall: list[RoundStats] = field(default_factory=list)
     roundstats_legacy: RoundStats | None = None
+    raw: bytes = b""  # the match as received: CS2 keeps exactly this in <demo>.dem.info
 
     def last_round(self) -> RoundStats | None:
         # the same precedence CS Demo Manager uses
@@ -181,6 +182,7 @@ def _parse_watchable(buf: bytes, m: GcMatch) -> None:
 
 def _parse_match_info(buf: bytes) -> GcMatch:
     m = GcMatch()
+    m.raw = bytes(buf)
     for fno, wt, value in _fields(buf):
         if fno == 1 and wt == _WT_VARINT:
             m.match_id = value
@@ -193,6 +195,11 @@ def _parse_match_info(buf: bytes) -> GcMatch:
         elif fno == 5 and wt == _WT_LEN:
             m.roundstatsall.append(_parse_roundstats(value))
     return m
+
+
+def parse_match_info(data: bytes) -> GcMatch:
+    """One match, the content of a .dem.info file."""
+    return _parse_match_info(data)
 
 
 def parse_matchlist(data: bytes) -> list[GcMatch]:

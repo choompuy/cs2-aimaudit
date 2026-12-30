@@ -66,6 +66,36 @@ def fix_ids(
     )
 
 
+_NO_PAIR = (np.nan, np.nan)
+
+
+def _pair_of(values: list) -> tuple[float, float]:
+    """(first, second) of a sequence of numbers; a missing one is NaN."""
+    if len(values) >= 2:
+        return (values[0], values[1])
+    if len(values) == 1:
+        return (values[0], np.nan)
+    return _NO_PAIR
+
+
+def _punch_pair(v) -> tuple[float, float]:
+    """One aim_punch_angle cell -> (pitch, yaw); a string, a sequence or a scalar."""
+    try:
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return _NO_PAIR
+        if isinstance(v, str):
+            cleaned = v.replace(",", " ").replace("[", " ").replace("]", " ")
+            return _pair_of([float(x) for x in cleaned.split()])
+        if isinstance(v, (list, tuple, np.ndarray)):
+            return _pair_of([float(x) for x in list(v)[:2]])
+        if isinstance(v, (int, float, np.integer, np.floating)):
+            f = float(v)
+            return _NO_PAIR if np.isnan(f) else (f, np.nan)
+    except (ValueError, TypeError):
+        return _NO_PAIR
+    return _NO_PAIR
+
+
 def _extract_punch(df: pd.DataFrame) -> pd.DataFrame:
     """aim_punch_angle (string, list or pre-split columns) -> punch_pitch / punch_yaw."""
 
@@ -73,50 +103,17 @@ def _extract_punch(df: pd.DataFrame) -> pd.DataFrame:
     df["punch_pitch"] = np.nan
     df["punch_yaw"] = np.nan
     cands = [c for c in df.columns if str(c).startswith("aim_punch_angle")]
-    if not cands:
-        return df
-
-    def _pair(v):
-        try:
-            if v is None or (isinstance(v, float) and np.isnan(v)):
-                return (np.nan, np.nan)
-            if isinstance(v, str):
-                parts = [
-                    float(x)
-                    for x in v.replace(",", " ")
-                    .replace("[", " ")
-                    .replace("]", " ")
-                    .split()
-                ]
-                if len(parts) >= 2:
-                    return (parts[0], parts[1])
-                if len(parts) == 1:
-                    return (parts[0], np.nan)
-                return (np.nan, np.nan)
-            if isinstance(v, (list, tuple, np.ndarray)):
-                a = list(v)
-                if len(a) >= 2:
-                    return (float(a[0]), float(a[1]))
-                if len(a) == 1:
-                    return (float(a[0]), np.nan)
-            if isinstance(v, (int, float, np.integer, np.floating)):
-                f = float(v)
-                return (np.nan, np.nan) if np.isnan(f) else (f, np.nan)
-        except (ValueError, TypeError):
-            return (np.nan, np.nan)
-        return (np.nan, np.nan)
-
     if len(cands) == 1:
-        pairs = df[cands[0]].map(_pair)
+        pairs = df[cands[0]].map(_punch_pair)
         df["punch_pitch"] = [p[0] for p in pairs]
         df["punch_yaw"] = [p[1] for p in pairs]
     else:
         # pre-split columns: _0/_x = pitch, _1/_y = yaw
         for c in cands:
-            s = str(c).lower()
-            if s.endswith(("_0", "_x", "0", "x")):
+            name = str(c).lower()
+            if name.endswith(("_0", "_x", "0", "x")):
                 df["punch_pitch"] = pd.to_numeric(df[c], errors="coerce")
-            elif s.endswith(("_1", "_y", "1", "y")):
+            elif name.endswith(("_1", "_y", "1", "y")):
                 df["punch_yaw"] = pd.to_numeric(df[c], errors="coerce")
     return df
 

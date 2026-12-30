@@ -1,9 +1,10 @@
 """Match import: the only calls the pages make into the package. The network runs on
-explicit actions only; a leaf package (no Streamlit)."""
+explicit actions only; a leaf package (no web framework)."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from dataclasses import replace
+from datetime import UTC, datetime
 
 import store
 
@@ -20,7 +21,6 @@ from sources.model import (
     OfflineError,
     ProviderError,
     RateLimitError,
-    ShareCodeError,
     SteamConfig,
 )
 
@@ -36,7 +36,6 @@ __all__ = [
     "OfflineError",
     "ProviderError",
     "RateLimitError",
-    "ShareCodeError",
     "SteamConfig",
     "http",
     "model",
@@ -59,7 +58,7 @@ def sorted_records(records: list[MatchRecord]) -> list[MatchRecord]:
     """By date, newest first; undated records keep to the end."""
     return sorted(
         records,
-        key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc),
+        key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC),
         reverse=True,
     )
 
@@ -67,12 +66,18 @@ def sorted_records(records: list[MatchRecord]) -> list[MatchRecord]:
 def read_cache(provider: str) -> list[MatchRecord]:
     """A provider's cached match list (empty when nothing was loaded yet)."""
     data = (store.read_matches_cache().get("providers") or {}).get(provider) or {}
+    # caches written before per-record tagging still carry the account once at
+    # the provider level — stamp the records that lack it
+    account = str(data.get("account") or "")
     out: list[MatchRecord] = []
     for d in data.get("records") or []:
         try:
-            out.append(MatchRecord.from_dict(d))
+            rec = MatchRecord.from_dict(d)
         except (TypeError, ValueError):
             continue
+        if account and not (rec.extra or {}).get("account"):
+            rec = replace(rec, extra={**rec.extra, "account": account})
+        out.append(rec)
     return out
 
 
@@ -81,10 +86,17 @@ def write_cache(provider: str, records: list[MatchRecord]) -> None:
     cache = store.read_matches_cache()
     cache.setdefault("version", 1)
     cache.setdefault("providers", {})
-    cache["providers"][provider] = {
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+    account = next(
+        (str((r.extra or {}).get("account")) for r in records if (r.extra or {}).get("account")),
+        "",
+    )
+    entry = {
+        "updated_at": datetime.now(UTC).isoformat(),
         "records": [r.to_dict() for r in sorted_records(records)],
     }
+    if account:
+        entry["account"] = account
+    cache["providers"][provider] = entry
     store.write_matches_cache(cache)
 
 
@@ -107,6 +119,10 @@ def list_matches(
         from sources.steam import SteamProvider
 
         return SteamProvider(cfg, transport=transport).list_matches(n)
+    if provider == "faceit":
+        from sources.faceit import FaceitProvider
+
+        return FaceitProvider(cfg, transport=transport).list_matches(n)
     raise ProviderError(f"unknown provider {provider!r}", key="src_err_generic")
 
 
@@ -118,6 +134,8 @@ def _bind(entry: dict, rec: MatchRecord) -> dict:
         "played_at": rec.played_at.isoformat() if rec.played_at else None,
         "score": list(rec.score) if rec.score else None,
         "result": rec.result,
+        "page_url": rec.page_url,
+        "account": (rec.extra or {}).get("account"),
     }
     store.update_meta(entry["id"], match=store_match)
     return store.get_demo(entry["id"]) or entry
@@ -130,18 +148,26 @@ def fetch_demo(
     transport=None,
     progress=None,
     cancel=None,
+    folder: str | None = None,
 ) -> dict:
     """Download the demo of `rec` into the library; returns its entry."""
     if transport is None:
         transport = _live_transport()
-    if rec.provider != "steam":
-        raise ProviderError(f"unknown provider {rec.provider!r}")
-    from sources.steam import SteamProvider
+    if rec.provider == "steam":
+        from sources.steam import SteamProvider
 
-    entry = SteamProvider(cfg, transport=transport).fetch_demo(
-        rec, progress=progress, cancel=cancel
-    )
-    return _bind(entry, rec)
+        entry = SteamProvider(cfg, transport=transport).fetch_demo(
+            rec, progress=progress, cancel=cancel, folder=folder
+        )
+        return _bind(entry, rec)
+    if rec.provider == "faceit":
+        from sources.faceit import FaceitProvider
+
+        entry = FaceitProvider(cfg, transport=transport).fetch_demo(
+            rec, progress=progress, cancel=cancel
+        )
+        return _bind(entry, rec)
+    raise ProviderError(f"unknown provider {rec.provider!r}")
 
 
 def import_local(rec: MatchRecord, path: str) -> dict:

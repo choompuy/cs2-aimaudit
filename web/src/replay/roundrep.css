@@ -1,0 +1,7 @@
+/* 2D replay stylesheet entry point. Import order follows the replay layout. */
+@import './styles/chrome.css';
+@import './styles/players.css';
+@import './styles/controls.css';
+@import './styles/timeline.css';
+@import './styles/duels.css';
+@import './styles/overlays.css';

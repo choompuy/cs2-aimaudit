@@ -2,24 +2,21 @@
 
 import ast
 import re
-import tomllib
 from pathlib import Path
 
 import pytest
 
-import core
 import i18n
-import state
 import theme
-from theme.loader import config_theme_dict, contrast, font_faces
+from theme.loader import contrast, font_faces
+from tools import sync_theme
 
 ROOT = Path(__file__).resolve().parents[1]
 EN, RU = i18n.STR["en"], i18n.STR["ru"]
-CONFIG = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
 
 MODULES = {
     p.relative_to(ROOT).with_suffix("").as_posix().replace("/", ".").removesuffix(".__init__"): p
-    for pattern in ("*.py", "core/*.py", "ui/*.py", "theme/*.py", "views/*.py", "sources/*.py", "store/*.py")
+    for pattern in ("*.py", "core/*.py", "ui/*.py", "theme/*.py", "sources/*.py", "store/*.py", "server/**/*.py", "desktop/*.py")
     for p in ROOT.glob(pattern)
 }
 SOURCE = {name: p.read_text(encoding="utf-8") for name, p in MODULES.items()}
@@ -33,12 +30,12 @@ def joined(*packages: str) -> str:
     return "\n".join(s for name, s in SOURCE.items() if package(name) in packages)
 
 
-UI_PACKAGES = ("app", "context", "filters_ui", "shell", "ui", "views")
-UI_CODE = joined(*UI_PACKAGES)
-APP_CODE = UI_CODE + joined("core", "sources", "store", "mapview", "nativedialog")
+WEB = ROOT / "web" / "src"
+WEB_CODE = "\n".join(p.read_text(encoding="utf-8") for p in sorted(WEB.rglob("*")) if p.suffix in (".ts", ".tsx", ".js"))
+PY_CODE = joined("core", "sources", "store", "ui", "server", "i18n")
 
-USED_KEYS = set(re.findall(r'(?<![A-Za-z_0-9])t\("([a-z_0-9]+)"\)', UI_CODE))
-USED_KEYS |= {f"k_{b}" for b in core.BUTTONS}
+USED_KEYS = set(re.findall(r'(?<![A-Za-z_0-9])t\("([a-z_0-9]+)"', PY_CODE))
+USED_KEYS |= set(re.findall(r'(?<![A-Za-z_0-9.])t\("([a-z_0-9]+)"', WEB_CODE))
 
 
 # -------------------------------------------------------------------- i18n
@@ -48,8 +45,9 @@ def test_used_keys_exist():
 
 SAME_IN_RU = {
     "col_adr", "col_hs", "col_kast", "col_mk_multi", "col_u_he", "ut_kind_he", "dash_kast", "dash_rec_adr", "dash_rec_kast",
-    "dash_res_u", "dash_sid_label", "first_none", "k_BACK",
+    "dash_res_u", "dash_sid_label", "faceit_elo", "first_none", "k_BACK",
     "k_FORWARD", "k_LEFT", "k_RIGHT", "kind_faceit", "none_val", "m_k2", "m_k3", "m_k4",
+    "open_on_faceit",
     "rr_pt_hp", "rr_pt_money", "rr_u_s", "weapon_none",
     "dc_dyaw", "dc_dpitch", "dc_part_kast", "side_ct", "side_t",
 }
@@ -61,18 +59,12 @@ def test_ru_is_translated():
     assert not {k for k in RU if RU[k] == EN[k]} - SAME_IN_RU, "still English in ru"
 
 
-def test_no_dead_keys():
-    literals = set(re.findall(r"""["']([a-z_0-9]{3,})["']""", APP_CODE))
-    for m in re.finditer(r'(?:label|help)\s*=\s*"([a-z_0-9]+)"',
-                         (ROOT / "ui" / "tables.toml").read_text(encoding="utf-8")):
-        literals.add(m.group(1))
-    prefixes = set(re.findall(r"""\bt\(f["']([a-z_0-9]+_)""", APP_CODE))
-    prefixes |= set(re.findall(r"""\bt\(["']([a-z_0-9]+_)["']\s*\+""", APP_CODE))
-    prefixes |= {"col_", "weapon_"}  # ui/schema.py, ui/icons.py
-    assert not {
-        k for k in EN
-        if k not in literals and k not in USED_KEYS and not k.startswith(tuple(prefixes))
-    }
+def test_web_keys_have_one_fallback():
+    """A key used with two different English fallbacks shows two texts for one string."""
+    seen: dict[str, set[str]] = {}
+    for key, double, single in re.findall(r"""(?<![A-Za-z_0-9.])t\(["']([a-z_0-9]+)["'],\s*(?:"([^"]*)"|'([^']*)')""", WEB_CODE):
+        seen.setdefault(key, set()).add((double or single).lower())
+    assert not {k: v for k, v in seen.items() if len(v) > 1}
 
 
 def placeholders(text: str) -> list[str]:
@@ -100,27 +92,21 @@ def test_formatting(lang):
 
 
 def test_navigation_labels():
-    for key in [f"nav_{p}" for p in state.NAV_PAGES] + [f"tab_{p}" for p in state.MATCH_TABS]:
-        assert key in EN and key in RU
-    assert not set(f"nav_{p}" for p in state.NAV_PAGES) - set(EN)
-
-
-def test_core_attrs_exist():
-    assert not set(re.findall(r"\bcore\.([A-Za-z_]\w*)", UI_CODE)) - set(dir(core)) - {"py"}
+    nav = re.findall(r"""key: ["'](nav_[a-z_]+)["']""", (WEB / "components" / "AppShell.tsx").read_text(encoding="utf-8"))
+    tabs = re.search(r"const tabs = \[([^\]]+)\]", (WEB / "pages" / "match" / "model.ts").read_text(encoding="utf-8"))
+    keys = nav + [f"tab_{t}" for t in re.findall(r"""["']([a-z]+)["']""", tabs.group(1))]
+    assert nav and tabs and not {k for k in keys if k not in EN or k not in RU}
 
 
 # ---------------------------------------------------------------- launcher
 BAT = (ROOT / "start.bat").read_bytes()
 
 
-def test_no_telemetry():
-    assert CONFIG["browser"]["gatherUsageStats"] is False
-
-
 def test_start_bat():
-    assert b"credentials.toml" in BAT and b"email = " in BAT
+    assert b"streamlit" not in BAT.lower()
+    assert b"python -m server --open" in BAT and b"npm run build --prefix web" in BAT
     assert b"\n" not in BAT.replace(b"\r\n", b""), "cmd.exe may mis-parse LF endings"
-    assert b"fetch_radars.py --if-missing" in BAT and b"AIMAUDIT_NO_RADARS" in BAT
+    assert b"sync_assets.py --if-missing" in BAT
     assert b"py -3" in BAT and b":no_python" in BAT
     assert not (ROOT / "start.sh").exists(), "the project is Windows-only"
 
@@ -131,7 +117,7 @@ def test_start_bat_python_pin():
     assert f"== ({major}, {minor})".encode() in BAT and f"py -{major}.{minor}".encode() in BAT
 
 
-@pytest.mark.parametrize("var", ["TEMP", "TMP", "USERPROFILE", "PIP_CACHE_DIR", "PYTHONPYCACHEPREFIX"])
+@pytest.mark.parametrize("var", ["TEMP", "TMP", "USERPROFILE", "PIP_CACHE_DIR", "PYTHONPYCACHEPREFIX", "npm_config_cache"])
 def test_start_bat_is_portable(var):
     """Deleting the app folder is a complete uninstall."""
     assert f'set "{var}='.encode() in BAT and b"AIMAUDIT_DATA_DIR" in BAT
@@ -155,19 +141,20 @@ def test_only_store_picks_folders():
 
 
 # ------------------------------------------------------------------- theme
-def test_config_theme_matches_tokens():
-    live = CONFIG["theme"]
-    expected = config_theme_dict()
-    assert {k: live.get(k) for k in expected} == expected, "run python tools/sync_theme.py"
-    faces = font_faces()
-    assert live.get("fontFaces", []) == [
-        {k: f[k] for k in ("family", "url", "weight", "style") if f.get(k) is not None} for f in faces
-    ]
-    assert not faces or CONFIG["server"]["enableStaticServing"] is True
-    assert all((ROOT / f["file"]).is_file() for f in faces if f.get("file"))
+def test_web_tokens_match_tokens():
+    values = theme.tokens(sync_theme.WEB_THEME)
+    assert (WEB / "styles" / "tokens.css").read_text(encoding="utf-8") == sync_theme.web_tokens_css(values), "run python tools/sync_theme.py"
+    assert (WEB / "lib" / "tokens.ts").read_text(encoding="utf-8") == sync_theme.web_tokens_ts(values), "run python tools/sync_theme.py"
+    assert all((ROOT / f["file"]).is_file() for f in font_faces() if f.get("file"))
 
 
-@pytest.mark.parametrize("name", [n for n in SOURCE if package(n) in (*UI_PACKAGES, "i18n")])
+def test_no_streamlit_left():
+    assert "streamlit" not in (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    assert not {n for n, s in SOURCE.items() if re.search(r"^\s*(import|from) (streamlit|plotly)\b", s, re.M)}
+    assert not (ROOT / ".streamlit").exists() and not (ROOT / "views").exists()
+
+
+@pytest.mark.parametrize("name", [n for n in SOURCE if package(n) in ("ui", "server", "i18n")])
 def test_no_colour_literals(name):
     assert not re.findall(r"#[0-9a-fA-F]{6,8}\b|\brgba?\(", SOURCE[name]), "use theme.tok()"
 
@@ -218,44 +205,18 @@ def test_no_import_cycles():
 
 def test_graphite_palette_and_metric_semantics():
     tokens = theme.tokens()
-    assert tokens["bg-app"] == "#101214"
-    assert tokens["surface-1"] == "#191D21"
-    assert tokens["primary"] == "#F0F1ED"
-    assert tokens["secondary"] == "#6FA8C9"
-    assert tokens["tertiary"] == "#A78BC4"
-    assert tokens["quaternary"] == "#D5A45F"
-    assert tokens["positive"] == "#78AD8B"
-    assert tokens["negative"] == "#D47777"
-    assert tokens["surface-hover"] == "#22262a"
-    assert tokens["border-subtle"].endswith(",0.090)")
-    assert tokens["border-strong"].endswith(",0.140)")
+    assert tokens["bg-app"] == "#0B0D10"
+    assert tokens["surface-1"] == "#13161A"
+    assert tokens["primary"] == "#C8F04A"
+    assert tokens["secondary"] == "#5AA9E6"
+    assert tokens["tertiary"] == "#A98AE6"
+    assert tokens["quaternary"] == "#E8A33D"
+    assert tokens["positive"] == "#3FCF8E"
+    assert tokens["negative"] == "#F2555A"
+    assert tokens["surface-hover"] == "#1b1e22"
+    assert tokens["border-subtle"].endswith(",0.070)")
+    assert tokens["border-strong"].endswith(",0.130)")
     assert tokens["chart-grid"].endswith(",0.060)")
-    assert theme.METRIC_COLOR == {
-        "rating": tokens["primary"], "kd": tokens["secondary"],
-        "adr": tokens["tertiary"], "kast": tokens["quaternary"],
-    }
-    assert theme.EVENT_COLOR["kill"] == tokens["secondary"]
-    assert theme.EVENT_COLOR["death"] == tokens["negative"]
-    assert theme.EVENT_COLOR["win"] == tokens["positive"]
-    assert theme.GRENADE_COLOR == {
-        "flash": tokens["nade-flash"], "smoke": tokens["nade-smoke"],
-        "he": tokens["nade-he"], "molotov": tokens["nade-molotov"],
-        "decoy": tokens["nade-decoy"],
-    }
-
-
-def test_overview_key_tiles_respect_requested_groups():
-    source = (ROOT / "views" / "dash_overview.py").read_text(encoding="utf-8")
-    assert "selected = set(groups) if groups else None" in source
-    assert "if selected is not None and label not in selected:" in source
-
-
-def test_movement_is_part_of_shooting_not_a_separate_page():
-    assert "movement" not in state.NAV_PAGES
-    assert '"movement": _dash_page("movement")' not in (ROOT / "app.py").read_text(encoding="utf-8")
-    shooting = (ROOT / "views" / "dash_shooting.py").read_text(encoding="utf-8")
-    assert "dash_movement.render_section(d)" in shooting
-    assert '"movement": dash_movement' not in (ROOT / "views" / "dashboard.py").read_text(encoding="utf-8")
 
 
 def test_insight_templates_receive_numeric_values_for_numeric_formats():
@@ -270,9 +231,8 @@ def test_insight_templates_receive_numeric_values_for_numeric_formats():
 
 @pytest.mark.parametrize("leaf", ["core", "ui", "theme", "sources", "store"])
 def test_layering(leaf):
-    banned = {"app", "views", "shell", "filters_ui", "context"}
-    if leaf in ("core", "sources", "store"):
-        banned.add("streamlit")
+    """Analysis and presentation helpers never reach up into the API layer."""
+    banned = {"server", "desktop", "fastapi", "uvicorn"}
     assert not {
         (name, target)
         for name in MODULES if package(name) == leaf
@@ -282,3 +242,37 @@ def test_layering(leaf):
 
 def test_module_size():
     assert not {n: len(s.splitlines()) for n, s in SOURCE.items() if len(s.splitlines()) > 1500}
+
+
+_PX_KEPT = re.compile(r"^(border(?!-radius)|outline|box-shadow|text-shadow|filter|backdrop-filter|stroke)")
+
+
+def test_css_sizes_come_from_rem_and_tokens():
+    """Sizes follow the browser's font size: rem and the --space / --font-size /
+    --radius tokens. px stays only for hairlines (<= 1px), borders, shadows and
+    strokes; media queries are in em."""
+    found = []
+    for path in sorted((WEB / "src").rglob("*.css")):
+        if path.name == "tokens.css":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            declaration = re.match(r"\s*([a-z-]+):\s*(.+);", line)
+            if declaration and not _PX_KEPT.match(declaration[1]):
+                if any(abs(float(px)) > 1 for px in re.findall(r"(?<![\w.])(-?[\d.]+)px", declaration[2])):
+                    found.append(f"{path.name}:{number}: {line.strip()}")
+            if re.match(r"\s*@(media|container)", line) and "px" in line:
+                found.append(f"{path.name}:{number}: {line.strip()}")
+    assert not found, "use rem / tokens instead of px:\n" + "\n".join(found)
+
+
+def test_css_font_sizes_use_the_type_scale():
+    allowed = re.compile(r"^(inherit|var\(--(font-size-(xs|md|lg|xl|2xl)|label|rr-sm|rr-md)\)|clamp\(var\(--font-size-\w+\), [\d.]+vw, var\(--font-size-\w+\)\))$")
+    found = []
+    for path in sorted((WEB / "src").rglob("*.css")):
+        if path.name == "tokens.css":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            declaration = re.match(r"\s*font-size:\s*(.+);", line)
+            if declaration and not allowed.match(declaration[1]):
+                found.append(f"{path.name}:{number}: {line.strip()}")
+    assert not found, "font sizes come from --font-size-xs/md/lg/xl/2xl:\n" + "\n".join(found)

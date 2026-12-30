@@ -238,10 +238,14 @@ def test_fetcher_pins() -> None:
         try:
             old_w, old_i = fetch_icons.WEAPON_SHA, fetch_icons.IMAGE_SHA
             try:
-                fetch_icons.WEAPON_SHA = {"ak47": old_w["ak47"]}
-                fetch_icons.IMAGE_SHA = {"headshot": old_i["headshot"], "bomb": old_i["bomb"]}
+                # present() compares the manifest's recorded sha256 with the
+                # pin, so the patched pins must be the fixture's own hashes
+                sha_w = hashlib.sha256(icons.sanitize_svg(SVG_WEAPON).encode("utf-8")).hexdigest()
+                sha_b = hashlib.sha256(icons.sanitize_svg(SVG_BADGE).encode("utf-8")).hexdigest()
+                fetch_icons.WEAPON_SHA = {"ak47": sha_w}
+                fetch_icons.IMAGE_SHA = {"headshot": sha_b, "bomb": sha_b}
                 assert fetch_icons.present(dest), "present() is true when every pinned key is there"
-                fetch_icons.WEAPON_SHA = dict(old_w)  # more pins than the fixture has
+                fetch_icons.WEAPON_SHA = {"ak47": "0" * 64}  # a pin the fixture cannot match
                 assert not fetch_icons.present(dest), "present() is false while pins are missing"
             finally:
                 fetch_icons.WEAPON_SHA, fetch_icons.IMAGE_SHA = old_w, old_i

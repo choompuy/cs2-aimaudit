@@ -4,13 +4,10 @@ better" advice, the adaptive delta window, the KAST mapping, the per-death
 unused-utility pool, the one-base trade funnel and the formatters / name
 dictionaries / pluralization behind A13-A16."""
 
-import numpy as np
-import pandas as pd
 import pytest
 
 import core.aggregate as agg
 import core.dashagg as dsg
-import store
 from fakes import S1
 from tests.test_dashboard import _lib, _mk_stats
 from tests.test_dashv2 import _duel, _view_of
@@ -362,28 +359,6 @@ def test_no_double_percent_in_templates():
             assert "nan" not in out, (lang, key, out)
 
 
-def test_every_page_key_exists_in_both_languages():
-    """No raw keys on any page: every t("key") the views spell exists in
- EN and RU - the radar card's raw 'dc_profile_radar' title is exactly what
- this catches."""
-    import re
-    from pathlib import Path
-
-    import i18n
-
-    src = "\n".join(
-        p.read_text(encoding="utf-8")
-        for p in (Path(__file__).parent.parent / "views").glob("*.py")
-    )
-    for f in ("shell.py", "app.py"):
-        src += (Path(__file__).parent.parent / f).read_text(encoding="utf-8")
-    used = set(re.findall(r'(?<![A-Za-z_0-9])t\("([a-z_0-9]+)"\)', src))
-    missing_en = used - set(i18n.STR["en"])
-    missing_ru = used - set(i18n.STR["ru"])
-    assert not missing_en, f"raw keys on a page (missing in en): {sorted(missing_en)}"
-    assert not missing_ru, f"raw keys on a page (missing in ru): {sorted(missing_ru)}"
-
-
 # ---------------------------------------------------- A21: the arrow's sign
 def test_progress_arrow_matches_delta():
     """The Progress table's arrow shows the DIRECTION of the change and the
@@ -397,45 +372,3 @@ def test_progress_arrow_matches_delta():
     assert arrow(13.0) == "▲" and f.fmt_signed(13.0) == "+13.00"
     assert arrow(-13.0) == "▼" and f.fmt_signed(-13.0) == "-13.00"
     assert arrow(+0.4) == "▲" and f.fmt_signed(0.4, 1, "°") == "+0.4°"
-
-
-# ------------------------------------------------- the chart helpers smoke
-def test_chart_helpers_shape():
-    """The C1 helpers build figures: a forest with dimmed small-n rows, a
- 100% share bar with counts, the tick-binned histogram, the labelled
- heatmap and the compact funnel."""
-    from ui import charts
-
-    fig = charts.forest_plot(
-        [
-            {"label": "me", "wr": 60.0, "n": 40, "wins": 24},
-            {"label": "opp", "wr": 30.0, "n": 4, "wins": 1},
-        ],
-        base=55.0,
-    )
-    assert len(fig.data) == 1 and fig.layout.height == 40 * 2 + 70
-    bar = charts.share_bar(
-        [
-            {"name": "W", "values": [60.0], "n": [60], "color": "#123456"},
-            {"name": "L", "values": [40.0], "n": [40], "color": "#654321"},
-        ],
-        rows=["row"],
-    )
-    assert len(bar.data) == 2 and bar.layout.barmode == "stack"
-    hist = charts.mini_hist([1.0, 2.0, 2.5, 3.0], median=2.2, p25=1.5, p75=2.8)
-    assert len(hist.data) == 1
-    hm = charts.labeled_heatmap(
-        [[60.0, np.nan], [40.0, 50.0]], x=["a", "b"], y=["c", "d"],
-        text=[["10", ""], ["3", "5"]], dim=[[False, False], [True, False]],
-    )
-    assert len(hm.data) == 1
-    fn = charts.funnel_compact([("a", 68), ("b", 32), ("c", 10)])
-    assert len(fn.data) == 1
-    fig2 = charts.forest_plot(
-        [
-            {"label": "big", "wr": 60.0, "n": 40, "wins": 24},
-            {"label": "small", "wr": 30.0, "n": 4, "wins": 1},
-        ]
-    )
-    opacity = list(fig2.data[0].marker.opacity)
-    assert opacity[0] == 1.0 and opacity[1] < 1.0

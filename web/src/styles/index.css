@@ -1,0 +1,20 @@
+/* Global styles entry point. Keep imports in cascade order. */
+@import './tokens.css';
+@import './base.css';
+@import './shell.css';
+@import './controls.css';
+@import './sections.css';
+@import './dashboard.css';
+@import './matches.css';
+@import './analysis.css';
+@import './responsive.css';
+@import './dashboard-extras.css';
+@import './statistics.css';
+@import './ui-controls.css';
+@import './ui-surfaces.css';
+@import './score-breakdown.css';
+@import './maps.css';
+@import './layout.css';
+@import './overview.css';
+@import './module-pages.css';
+@import './details.css';

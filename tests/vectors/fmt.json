@@ -1,0 +1,63 @@
+[
+  {
+    "fn": "fmt_ratio",
+    "value": 2.5714285714,
+    "expected": "2.57"
+  },
+  {
+    "fn": "fmt_ratio",
+    "value": 0.3333333333,
+    "expected": "0.33"
+  },
+  {
+    "fn": "fmt_ratio",
+    "value": null,
+    "expected": "—"
+  },
+  {
+    "fn": "fmt_pct",
+    "value": 47.297297,
+    "expected": "47%"
+  },
+  {
+    "fn": "fmt_pct",
+    "value": 47.297297,
+    "nd": 1,
+    "expected": "47.3%"
+  },
+  {
+    "fn": "fmt_pct",
+    "value": null,
+    "expected": "—%"
+  },
+  {
+    "fn": "fmt_deg",
+    "value": 2.6417,
+    "expected": "2.6°"
+  },
+  {
+    "fn": "fmt_deg",
+    "value": null,
+    "expected": "—°"
+  },
+  {
+    "fn": "fmt_s",
+    "value": 0.45123,
+    "expected": "0.45 s"
+  },
+  {
+    "fn": "fmt_s",
+    "value": null,
+    "expected": "— s"
+  },
+  {
+    "fn": "fmt_money",
+    "value": 139.999,
+    "expected": "$140"
+  },
+  {
+    "fn": "fmt_money",
+    "value": null,
+    "expected": "$—"
+  }
+]

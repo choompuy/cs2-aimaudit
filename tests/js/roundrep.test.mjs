@@ -1,4 +1,4 @@
-// Headless behaviour check of ui/roundrep.js (jsdom + a real canvas).
+// Headless behaviour check of web/src/replay/roundrep.js (jsdom + a real canvas).
 // Run through `pytest`, which builds the payload
 // with the real round_payload and passes its path as the first argument.
 //   RR_SHOT_DIR=/some/dir  -> also writes PNG screenshots of the canvas
@@ -29,9 +29,7 @@ window.Element.prototype.getBoundingClientRect = function () {
   return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
 };
 
-// the component is common.js + roundrep.js in one module, like ui/component.py builds it
-const asset = (name) => fs.readFileSync(path.join(here, "..", "..", "ui", name), "utf8");
-const mod = await import("data:text/javascript;base64," + Buffer.from(asset("common.js") + asset("roundrep.js")).toString("base64"));
+const mod = await import(new URL("../../web/src/replay/roundrep.js", import.meta.url).href);
 const triggers = [];
 const root = document.getElementById("root");
 const mount = (data) => mod.default({ data, parentElement: root, setTriggerValue: (k, v) => triggers.push([k, v]) });
@@ -96,10 +94,10 @@ ok("player cards: kills / deaths of the match, live; a dead player's HP is the s
 
 // nothing in a card appears or disappears: every slot is in every card,
 // empty or not
-const SLOTS = [".rr-pw", ".rr-pa", ".rr-php", ".rr-putil", ".rr-pbm", ".rr-pind", ".rr-pm", ".rr-psp", ".rr-pkd", ".rr-pbar i"];
+const SLOTS = [".rr-pw", ".rr-pa", ".rr-php", ".rr-putil", ".rr-pbm", ".rr-pm", ".rr-pkd", ".rr-pbar i"];
 for (const r of $$(".rr-prow")) {
   for (const c of SLOTS) assert.ok(r.querySelector(c), "slot " + c);
-  assert.strictEqual(r.querySelectorAll(".rr-pl1, .rr-pl2, .rr-pl3").length, 3);
+  assert.strictEqual(r.querySelectorAll(".rr-pl1, .rr-pl2").length, 2);
 }
 assert.strictEqual($$(".rr-pg").length, 2);   // one group per team
 ok("fixed slots: every card has all of them");
@@ -112,28 +110,23 @@ const screen = async (wrapW, boxW, vh) => {
   window.dispatchEvent(new window.Event("resize"));
   await new Promise((r) => setTimeout(r, 80));
 };
-const where = (name) => (card(name).querySelector(".rr-pm").closest(".rr-pl3") ? "pl3" : card(name).querySelector(".rr-pm").closest(".rr-pl2") ? "pl2" : "?");
-await screen(1100, 1180, 1000);   // wide and tall: all three lines
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
-assert.ok(!$(".rr").classList.contains("narrow"));
-await screen(1100, 1180, 800);    // a shorter screen: two lines, the money moves up behind the K/D
-assert.strictEqual($(".rr-left").dataset.dens, "cmp");
-assert.strictEqual(where("zeta"), "pl2");
-await screen(1100, 1180, 600);    // a short one: the name line only
-assert.strictEqual($(".rr-left").dataset.dens, "mini");
-await screen(700, 700, 800);      // a smaller player: compact, the panels stay beside the map
+const where = (name) => (card(name).querySelector(".rr-pm").closest(".rr-pl2") ? "pl2" : "?");
+// one card style at every size: name / K/D + money; the height never drops a line
+for (const [wrapW, boxW, vh] of [[1100, 1180, 1000], [1100, 1180, 800], [1100, 1180, 600]]) {
+  await screen(wrapW, boxW, vh);
+  assert.strictEqual($(".rr-left").dataset.dens, undefined);
+  assert.strictEqual(where("zeta"), "pl2");
+}
+await screen(700, 700, 800);      // a smaller player: compact controls, the panels stay beside the map
 assert.ok($(".rr").classList.contains("cmp") && !$(".rr").classList.contains("narrow"));
-await screen(500, 500, 800);      // a phone: the panels stack under the map, a card is whole
+await screen(500, 500, 800);      // a phone: the panels stack under the map
 assert.ok($(".rr").classList.contains("narrow"));
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
+assert.strictEqual(where("zeta"), "pl2");
 await screen(1100, 1180, 1000);
-assert.strictEqual($(".rr-left").dataset.dens, "full");
-assert.strictEqual(where("zeta"), "pl3");
+assert.strictEqual(where("zeta"), "pl2");
 assert.deepStrictEqual(kdOf("zeta"), [7, 12]);   // a relayout keeps the live numbers
 await screen(760, 1180, 768);
-ok("density follows the screen: full / cmp / mini by height, compact under 1100px, stacked panels under 600px");
+ok("one card style at every size; compact controls under 1100px, stacked panels under 600px");
 
 // the round clock over the map: the time left, then the bomb, the defuse under it
 {
@@ -223,11 +216,11 @@ assert.strictEqual(eyes.length, rows.length);
 click(eyes[0]); click(eyes[1]);
 assert.strictEqual($$(".rr-prow.off").length, 2);
 save("hidden");
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, 0);
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, rows.length);
-click($(".rr-lh .rr-eye"));
+click($(".rr-lh .rr-eye:not(.rr-col)"));
 assert.strictEqual($$(".rr-prow.off").length, 0);
 ok("eye hides a player; the top eye shows / hides everyone");
 
@@ -258,7 +251,7 @@ if (payload.duels.length) {
   ok("a duel locks the playhead to its segment, the panel names both duelists, exit releases");
 }
 
-// rounds bar + round buttons are the one Streamlit event
+// rounds bar + round buttons are the one event sent to the host
 const cur = payload.round;
 const ri = payload.rounds.findIndex((r) => r[0] === cur);
 if (payload.rounds.length > 1) {
@@ -334,7 +327,7 @@ ok("players table: weapon, armor, hp, money, grenades, bomb carrier; economy of 
   ok("panel headers collapse the overlays; the transport toggles bring them back");
 }
 
-// the speed menu inside a shadow root (how Streamlit hosts a component): a press on a menu
+// the speed menu inside a shadow root (how a host may embed the player): a press on a menu
 // item must not be taken for an outside press, and a click on the button after a hover keeps it open
 {
   const shost = document.createElement("div");
@@ -418,11 +411,6 @@ key("[");
 assert.strictEqual(root.__rr.speed, 0.1);
 ok("arrows step one sample, Shift one second, [ ] change the speed");
 
-// the speed value does not flicker: it snaps to 5 u/s (no label, just digits + unit)
-for (const sp of $$(".rr-psp")) {
-  const txt = (sp.querySelector(".rr-pspv") || sp).textContent.trim();
-  if (txt) assert.ok(/^\d+ /.test(txt) && Number(txt.split(" ")[0]) % 5 === 0, "speed snaps to 5: " + txt);
-}
 // the moving threshold lives only inside the duel panel's shot chart now
 click($$(".rr-card")[0]);
 assert.ok($$(".rr-legdash").length > 0, "the threshold line legend in the duel panel");
@@ -442,7 +430,7 @@ if (payload.duels.length && payload.duels[0].tel) {
   assert.ok($(".rr-duelp").classList.contains("hid"));
 }
 
-// playback never reruns Streamlit
+// playback never calls the host
 triggers.length = 0;
 click($$(".rr-sbtn")[0]);  // play
 await new Promise((r) => setTimeout(r, 120));
@@ -450,7 +438,7 @@ assert.strictEqual(root.__rr.st.playing, true);
 assert.ok(root.__rr.st.t >= payload.at);
 click($$(".rr-sbtn")[0]);  // pause
 assert.strictEqual(triggers.length, 0);
-ok("playback runs in the browser (no Streamlit trigger)");
+ok("playback runs in the browser (no host trigger)");
 
 // ---------- the icons (payload.icons rides along from the fixture set) ----
 if (Object.keys(payload.icons || {}).length) {
@@ -519,14 +507,14 @@ if (Object.keys(payload.icons || {}).length) {
     ok("the round clock starts at the end of the freeze");
   }
 
-  // the no-icon fallback: same payload without icons -> plain text everywhere
+  // without the icon set the slots stay empty - no text fallback either
   cleanup();
   cleanup = mount({ ...payload, icons: {}, wlab: {} });
   await new Promise((r) => setTimeout(r, 120));
   seekFrac(0.95);
   assert.strictEqual($$(".rr-ico").length, 0);
-  assert.ok($$(".rr-pw").some((n) => n.textContent.trim() === "ak47"));
-  ok("without the icon set everything falls back to text (no .rr-ico at all)");
+  assert.ok($$(".rr-pw").every((n) => !n.textContent.trim()));
+  ok("without the icon set the slots stay empty (no .rr-ico, no text)");
 }
 
 cleanup();

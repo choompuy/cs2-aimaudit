@@ -7,7 +7,7 @@ its provenance is documented in docs/ASSETS.md instead.
 
 ## Lucide
 
-The two "eye" icons in the 2D replay player list (`ui/roundrep.js`) are the
+The two "eye" icons in the 2D replay player list (`web/src/replay/roundrep.js`) are the
 `eye` and `eye-off` icons from Lucide (https://lucide.dev), taken verbatim
 from https://github.com/lucide-icons/lucide.
 
@@ -33,6 +33,10 @@ the full notice lives at
 https://github.com/lucide-icons/lucide/blob/main/LICENSE.
 
 ## Tools referenced but not distributed
+
+Map icons and loading screens are downloaded from
+https://github.com/MurkyYT/cs2-map-icons into the local data folder.
+The artwork belongs to Valve Corporation and is not included in this repository.
 
 These are invoked by name on the user's machine and never shipped:
 

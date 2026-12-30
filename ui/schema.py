@@ -1,6 +1,6 @@
 """Table schema: ui/tables.toml is the single source of truth for the grids.
 
-No Streamlit at import time; labels follow the app language. validate() checks every
+No web framework at import time; labels follow the app language. validate() checks every
 rule the file must hold (tests/test_tables.py)."""
 
 from __future__ import annotations
@@ -8,10 +8,10 @@ from __future__ import annotations
 import tomllib
 from functools import lru_cache
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 import i18n
-from ui.table import _TONES, Col, data_table
+from ui.table import _TONES, Col, table_payload
 
 _DIR = Path(__file__).resolve().parent
 
@@ -44,16 +44,9 @@ def _load() -> dict:
         return tomllib.load(fh)
 
 
-def translator():
-    """The app's t(): the language lives in the registry key `lang`."""
-    lang = None
-    try:
-        import state
-
-        lang = state.LANG.get()
-    except Exception:  # noqa: BLE001 - bare mode (validate/unit tests): en
-        lang = None
-    return i18n.make_t(lang or next(iter(i18n.LANGS)))
+def translator(lang: str | None = None):
+    """t() of a language (default: the primary one, en)."""
+    return i18n.make_t(lang if lang in i18n.STR else next(iter(i18n.LANGS)))
 
 
 def _norm(v, none_word):
@@ -90,6 +83,15 @@ def build_cols(table_id: str, *, all_columns: bool = False, t=None) -> list[Col]
     cols = []
     for col_id in shown:
         m = _merged(spec, table_id, col_id)
+        grade = _grade(m.get("grade"))
+        if col_id == "rating":
+            # Rating thresholds are user-editable in data/benchmarks.json.
+            # The table renderer's grade order is [bad, ok, good], while
+            # benchmark bands are stored [excellent, good, weak].
+            from store.benchmarks import read_benchmarks
+
+            bands = read_benchmarks()["metrics"]["rating"]["bands"]
+            grade = (float(bands[2]), float(bands[1]), float(bands[0]))
         cols.append(
             Col(
                 key=col_id,
@@ -103,7 +105,7 @@ def build_cols(table_id: str, *, all_columns: bool = False, t=None) -> list[Col]
                 sort=_norm(m.get("sort_by"), "none"),
                 tones=m.get("tones"),
                 sticky=bool(m.get("sticky", False)),
-                grade=_grade(m.get("grade")),
+                grade=grade,
                 title_by=_norm(m.get("title_by"), "none"),
                 named=bool(m.get("named", False)),
                 marks=bool(m.get("marks", False)),
@@ -119,66 +121,40 @@ def columns(table_id: str) -> list[str]:
     return list(_load()["table"][table_id]["columns"])
 
 
-def table(
+def payload(
     table_id: str,
     rows: dict,
     *,
-    key: str,
-    selected=None,
-    on_click=None,
-    all_columns: bool = False,
     t=None,
-    empty: str = "",
+    selected=None,
     icons: dict | None = None,
-    checkable: "Sequence[bool] | None" = None,
-    row_keys: "Sequence[str] | None" = None,
-    checked=None,
-    on_check=None,
-    hover: str = "",
-    hover_plots: "Sequence[str]" = (),
+    row_keys: Sequence[str] | None = None,
     scale_rows: dict | None = None,
-    sync: str = "",
     tint: bool = False,
-    confirm=None,
-) -> None:
-    """data_table() with cols, stripe and height from tables.toml. ``icons``: {key:
-    [data-uri, w, h]} of the icon columns; the rest see ui.table.data_table."""
+    empty: str = "",
+) -> dict:
+    """table_payload() with every column of tables.toml (``bs`` marks the Basic
+    subset, the client toggles "All columns" without a refetch) and the stripe rule."""
     spec = _load()["table"].get(table_id)
     if spec is None:
         raise KeyError(f"unknown table {table_id!r}")
-    if (
-        selected is not None
-        or on_click is not None
-        or checkable is not None
-        or on_check is not None
-    ) and not spec.get("selectable", False):
-        raise ValueError(f"[table.{table_id}] does not take selected/on_click")
     stripe = None
     sp = spec.get("stripe")
     if sp:
         mp = sp.get("map", {})
         dflt = sp.get("default")
         stripe = [mp.get(str(v), dflt) for v in rows[sp["field"]]]
-    data_table(
+    return table_payload(
         rows,
-        build_cols(table_id, all_columns=all_columns, t=t),
-        key=key,
+        build_cols(table_id, all_columns=True, t=t),
         selected=selected,
         stripe=stripe,
-        on_click=on_click,
-        max_height=spec.get("max_height", 620),
         empty=empty,
         icons=icons,
-        checkable=checkable,
         row_keys=row_keys,
-        checked=checked,
-        on_check=on_check,
-        hover=hover,
-        hover_plots=hover_plots,
         scale_rows=scale_rows,
-        sync=sync,
+        basic=set(spec["basic"]) if "basic" in spec else None,
         tint=tint,
-        confirm=confirm,
     )
 
 
@@ -268,75 +244,70 @@ def _metric_tone_errs(mid: str, m: dict, kind: str, errs: list[str]) -> None:
                 errs.append(f"{where}: tones[{val!r}] unknown tone {tone!r}")
 
 
-def _validate_metric(mid: str, m: dict, errs: list[str], en: set) -> None:
-    """Rules a single [metric.*] entry must hold (appends to errs)."""
+def _metric_head_errs(mid: str, m: dict, en: set, errs: list[str]) -> str:
+    """Attrs, label / help keys and kind; returns the kind the rest is checked against."""
     where = f"[metric.{mid}]"
-    for attr in m:
-        if attr not in _ATTRS:
-            errs.append(f"{where}: unknown attr {attr!r}")
-
-    def i18n_ok(k):
-        return k in en
-
+    errs += [f"{where}: unknown attr {attr!r}" for attr in m if attr not in _ATTRS]
     label = m.get("label", f"col_{mid}")
-    if not i18n_ok(label):
+    if label not in en:
         errs.append(f"{where}: label key {label!r} missing in en")
-    if m.get("help") and not i18n_ok(m["help"]):
+    if m.get("help") and m["help"] not in en:
         errs.append(f"{where}: help key {m['help']!r} missing in en")
     kind = m.get("kind", "num")
     if kind not in _KINDS:
         errs.append(f"{where}: kind must be one of {_KINDS}")
-        kind = "num"
-    _metric_display_errs(mid, m, kind, errs)
-    _metric_tone_errs(mid, m, kind, errs)
+        return "num"
+    return kind
+
+
+def _metric_flag_errs(mid: str, m: dict, kind: str, errs: list[str]) -> None:
+    """sticky / named / marks / title_by: types and the kinds they belong to."""
+    where = f"[metric.{mid}]"
     if not isinstance(m.get("sticky", False), bool):
         errs.append(f"{where}: sticky must be a boolean")
-    if not isinstance(m.get("named", False), bool):
-        errs.append(f"{where}: named must be a boolean")
-    elif m.get("named") and kind != "icon":
-        errs.append(f"{where}: named is for kind=icon only")
-    if not isinstance(m.get("marks", False), bool):
-        errs.append(f"{where}: marks must be a boolean")
-    elif m.get("marks") and kind != "badge":
-        errs.append(f"{where}: marks is for kind=badge only")
+    for flag, only in (("named", "icon"), ("marks", "badge")):
+        if not isinstance(m.get(flag, False), bool):
+            errs.append(f"{where}: {flag} must be a boolean")
+        elif m.get(flag) and kind != only:
+            errs.append(f"{where}: {flag} is for kind={only} only")
     if kind == "icon":
         # an icon cell needs its text fallback in every table that shows it
-        tb = _norm(m.get("title_by"), "none")
-        if tb is None:
+        if _norm(m.get("title_by"), "none") is None:
             errs.append(f"{where}: kind=icon needs title_by (the tooltip column)")
     elif m.get("title_by") is not None and _norm(m.get("title_by"), "none") is not None:
         errs.append(f"{where}: title_by is ignored for kind={kind}")
 
 
+def _validate_metric(mid: str, m: dict, errs: list[str], en: set) -> None:
+    """Rules a single [metric.*] entry must hold (appends to errs)."""
+    kind = _metric_head_errs(mid, m, en, errs)
+    _metric_display_errs(mid, m, kind, errs)
+    _metric_tone_errs(mid, m, kind, errs)
+    _metric_flag_errs(mid, m, kind, errs)
+
+
+def _duplicates(where: str, what: str, items: list) -> list[str]:
+    return [f"{where}: duplicate {what}"] if len(set(items)) != len(items) else []
+
+
 def _table_colset_errs(where: str, tbl: dict, metrics: dict) -> list[str]:
     """columns/basic/extra/override: membership and no duplicates."""
-    errs: list[str] = []
     cols = tbl.get("columns", [])
-    if not cols:
-        errs.append(f"{where}: no columns")
-    if len(set(cols)) != len(cols):
-        errs.append(f"{where}: duplicate columns")
-    for c in cols:
-        if c not in metrics:
-            errs.append(f"{where}: column {c!r} has no [metric.{c}]")
+    errs: list[str] = [] if cols else [f"{where}: no columns"]
+    errs += _duplicates(where, "columns", cols)
+    errs += [f"{where}: column {c!r} has no [metric.{c}]" for c in cols if c not in metrics]
     basic = tbl.get("basic")
     if basic is not None:
-        if len(set(basic)) != len(basic):
-            errs.append(f"{where}: duplicate basic columns")
-        for c in basic:
-            if c not in cols:
-                errs.append(f"{where}: basic column {c!r} not in columns")
+        errs += _duplicates(where, "basic columns", basic)
+        errs += [f"{where}: basic column {c!r} not in columns" for c in basic if c not in cols]
     extra = tbl.get("extra", [])
-    if len(set(extra)) != len(extra):
-        errs.append(f"{where}: duplicate extra columns")
+    errs += _duplicates(where, "extra columns", extra)
     if set(extra) & set(cols):
         errs.append(f"{where}: extra columns must not be displayed")
     for c, o in tbl.get("override", {}).items():
         if c not in cols:
             errs.append(f"{where}.override: {c!r} not a column of this table")
-        for attr in o:
-            if attr not in _ATTRS:
-                errs.append(f"{where}.override.{c}: unknown attr {attr!r}")
+        errs += [f"{where}.override.{c}: unknown attr {attr!r}" for attr in o if attr not in _ATTRS]
     return errs
 
 

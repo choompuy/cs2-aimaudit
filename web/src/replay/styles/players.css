@@ -1,0 +1,455 @@
+/* ---------- side panels (players / duels): overlays on the map ---------- */
+.rr-left,
+.rr-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: var(--space-sm);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  z-index: 6;
+}
+.rr-left {
+  left: 0;
+  width: clamp(16.875rem, 28%, 20rem);
+}
+.rr-right {
+  right: 0;
+  width: clamp(14.375rem, 22%, 18.75rem);
+}
+/* Under 600px - a phone (the JS puts .narrow on .rr) - the panels no longer float
+   over the map - they would cover all of it - but stack under it, inside the same
+   frame: the players in a column per team side by side, the duels in a grid. */
+.rr.narrow .rr-left,
+.rr.narrow .rr-right {
+  position: static;
+  width: auto;
+  overflow: visible;
+  padding: var(--space-xs) var(--space-md) var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}
+.rr.narrow .rr-left {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  column-gap: var(--space-md);
+  align-items: start;
+}
+.rr.narrow .rr-left > .rr-lh {
+  grid-column: 1 / -1;
+}
+.rr.narrow .rr-right {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-xs);
+  align-items: stretch;
+}
+.rr.narrow .rr-right > .rr-rh,
+.rr.narrow .rr-right > .rr-noduels {
+  grid-column: 1 / -1;
+}
+.rr.narrow .rr-tab {
+  display: none !important;
+}
+/* the stacked panels live inside the map frame: it scrolls instead of clipping them */
+.rr.narrow .rr-wrap {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+/* the expand buttons at the top edges to bring back hidden panels */
+.rr-tab {
+  position: absolute;
+  top: var(--space-sm);
+  z-index: 8;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--rr-md);
+  cursor: pointer;
+  display: none;
+}
+.rr-tab-l {
+  left: var(--space-sm);
+}
+.rr-tab-r {
+  right: var(--space-sm);
+}
+.rr-tab:hover {
+  color: var(--rr-ink);
+  background: var(--rr-on);
+}
+.rr-grid.nolf .rr-tab-l,
+.rr-grid.nord .rr-tab-r {
+  display: block;
+}
+.rr-lh,
+.rr-rh {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  background: transparent;
+  font-size: var(--rr-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+.rr-lt {
+  flex: 1 1 auto;
+  text-align: right;
+}
+.rr-rh .rr-lt {
+  text-align: left;
+}
+.rr-col-left {
+  margin-left: 0;
+  margin-right: auto;
+}
+.rr-col-right {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+/* players: one group per team, sorted by nickname inside it */
+.rr-pg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.rr-th {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  height: 1.5rem;
+  padding-block: var(--space-xs) var(--space-2);
+  font-size: var(--rr-md);
+  line-height: 1.1rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--text-secondary);
+}
+.rr-th.ct {
+  color: var(--rr-ct);
+}
+.rr-th.t {
+  color: var(--rr-t);
+}
+.rr-th-m {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  color: var(--rr-pos);
+}
+/* players: a compact spectator-style card per player, no photo.
+   NOTHING IN A CARD CHANGES SIZE while the replay plays: every line has a
+   fixed height and every element is a slot of a fixed width that exists
+   whether it holds an icon or not (an icon appearing or going away moves
+   nothing, a number changing its digits moves nothing). The heights are
+   mirrored by pickDensity() in roundrep.js: 1.2 + 1.05 + .95rem of rows,
+   .16rem of padding, .12rem between cards.
+     cmp   [eye] name ............ weapon armor HP
+                 K/D money ........ grenades, then the bomb (T) or the kit (CT)
+   A hover gets the white outline of the duel cards (and rings the player on
+   the map); a dead player's card is
+   dimmed and the HP becomes the skull. */
+.rr-prow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-sm) var(--space-2) var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.rr-prow.ct {
+  --rr-team: var(--rr-ct);
+}
+.rr-prow.t {
+  --rr-team: var(--rr-t);
+}
+/* the frame of a hover lies over everything of the card (an outline goes under
+   the HP fill and the wash) */
+.rr-prow:hover::after,
+.rr-prow.hov::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 1px solid color-mix(in srgb, var(--rr-ink) 45%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.rr-pbar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* the HP: a deep muted tone of the team up to hp% (no edge at its end: it would
+   cut through the numbers) */
+.rr-pbar i {
+  display: block;
+  box-sizing: border-box;
+  height: 100%;
+  width: 0;
+  background: color-mix(in oklab, var(--rr-team, var(--text-secondary)) 36%, var(--surface-2));
+}
+/* the HP slides to its new value (the class comes after the first frame) */
+.rr-left.slide .rr-pbar i {
+  transition: width 0.35s ease-out;
+}
+.rr-prow > :not(.rr-pbar):not(.rr-pfl) {
+  position: relative;
+}
+/* blinded: a light wash over the whole card that runs out with the blindness,
+   the seconds left in the place of the eye (--k: 1 -> 0, set by the JS) */
+.rr-pfl {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rr-prow.blind > .rr-pfl {
+  display: block;
+}
+.rr-pfl i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--k, 0));
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+.rr-prow.blind .rr-pa {
+  color: var(--rr-ink);
+}
+.rr-prow.blind .rr-pname,
+.rr-prow.blind .rr-php:not(.low),
+.rr-prow.blind .rr-pkd b {
+  color: var(--text-primary);
+}
+.rr-pfc {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.rr-pfc b {
+  font-size: var(--rr-md);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.rr-prow.blind > .rr-eye {
+  opacity: 0;
+}
+.rr-prow.blind:hover > .rr-eye,
+.rr-prow.blind > .rr-eye:focus-visible {
+  opacity: 1;
+}
+.rr-prow.blind:hover .rr-pfc {
+  visibility: hidden;
+}
+.rr-eye {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.rr-prow > .rr-eye {
+  height: 1.5rem;
+  opacity: 0.65;
+}
+.rr-prow:hover > .rr-eye,
+.rr-prow.off > .rr-eye,
+.rr-prow > .rr-eye:focus-visible {
+  opacity: 1;
+}
+.rr-eye:hover {
+  color: var(--rr-ink);
+  background: var(--rr-on);
+}
+.rr-eye:focus-visible {
+  outline: 1px solid var(--rr-ink);
+  outline-offset: 1px;
+}
+.rr-pl {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.rr-pl1,
+.rr-pl2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow: hidden;
+}
+.rr-pl1 {
+  height: 1.2rem;
+}
+.rr-pl2 {
+  height: 1.05rem;
+}
+.rr-pl-l {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.rr-pl-r {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  flex: none;
+}
+.rr-pn {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.rr-pname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+/* the slots: a fixed box each, the icon sits at the right end of it (the icon
+   shrinks into the box when it is wider than it) */
+.rr-pw,
+.rr-pa,
+.rr-php,
+.rr-putil,
+.rr-pbm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+}
+.rr-pw {
+  width: 4.2rem;
+  height: 1.2rem;
+  color: var(--rr-ink);
+}
+.rr-pa {
+  width: 1.1rem;
+  height: 1.2rem;
+}
+.rr-php {
+  width: 2.2rem;
+  height: 1.2rem;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--rr-ink);
+}
+.rr-pw .rr-ico,
+.rr-pa .rr-ico,
+.rr-php .rr-ico,
+.rr-putil .rr-ico,
+.rr-pbm .rr-ico {
+  max-width: 100%;
+}
+.rr-php.low {
+  color: var(--rr-neg);
+}
+.rr-php.dead,
+.rr-php.dead .rr-ico {
+  color: var(--text-secondary);
+  --icol: var(--text-secondary);
+}
+.rr-pkd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: none;
+  font-size: var(--rr-sm);
+  font-variant-numeric: tabular-nums;
+}
+.rr-pk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rr-pk b {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
+  font-weight: var(--font-weight-semibold);
+}
+.rr-putil {
+  width: 4.4rem;
+  height: 1.05rem;
+  gap: var(--space-2);
+  opacity: 0.5;
+}
+.rr-pbm {
+  width: 1.25rem;
+  height: 1.05rem;
+}
+.rr-pm {
+  font-size: var(--rr-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rr-pm {
+  display: inline-block;
+  width: 7.5ch;
+  color: var(--rr-pos);
+  font-weight: var(--font-weight-semibold);
+}
+.rr-pl2 .rr-pm {
+  width: auto;
+  min-width: 5.5ch;
+}
+.rr-prow.dead {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.rr-prow.dead .rr-pn,
+.rr-prow.dead .rr-pw,
+.rr-prow.dead .rr-pkd,
+.rr-prow.dead .rr-pm {
+  opacity: 0.45;
+}
+.rr-prow.off .rr-pname {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.rr-prow.off .rr-pl {
+  opacity: 0.35;
+}
+.rr-prow.off .rr-pbar {
+  opacity: 0.4;
+}

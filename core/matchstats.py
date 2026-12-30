@@ -42,7 +42,7 @@ than the opponent, and needs half of the duel's shots ambiguous (core.duels)."""
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import numpy as np
 import pandas as pd
@@ -82,7 +82,9 @@ def resolve_me(demo, entry: dict, accounts: dict) -> str | None:
     me = entry.get("me_sid")
     if me and me in players:
         return me
-    sid64 = str(accounts.get("steam_id64") or "").strip()
+    from sources.accounts import active_steam_id64
+
+    sid64 = str(accounts.get("steam_id64") or "").strip() or active_steam_id64()
     if sid64 and sid64 in players:
         return sid64
     return None
@@ -99,7 +101,7 @@ def played_at_of(entry: dict) -> datetime | None:
             pass
     try:
         return datetime.fromtimestamp(
-            os.path.getmtime(store.demo_path(entry)), tz=timezone.utc
+            os.path.getmtime(store.demo_path(entry)), tz=UTC
         )
     except OSError:
         return None
@@ -144,55 +146,77 @@ def _still_counts(shots: pd.DataFrame) -> tuple[int, int]:
     return int(known.sum()), int((known & (sp <= _CS_SPEED)).sum())
 
 
+_SIDES = ("CT", "T")
+
+
+def _fill_kills_deaths(blocks, demo, me_sid, de) -> None:
+    sides = _sides_of(demo, de)
+    mine, died = de["attacker_steamid"] == me_sid, de["user_steamid"] == me_sid
+    for s in _SIDES:
+        blocks[s]["kills"] = int((mine & (sides["k"] == s)).sum())
+        blocks[s]["deaths"] = int((died & (sides["v"] == s)).sum())
+
+
+def _fill_openings(blocks, me_sid, op, osides) -> None:
+    for s in _SIDES:
+        won = (op["attacker_steamid"] == me_sid) & (osides["k"] == s)
+        lost = (op["user_steamid"] == me_sid) & (osides["v"] == s)
+        blocks[s]["open_wins"] = int(won.sum())
+        blocks[s]["open_attempts"] = int((won | lost).sum())
+
+
+def _fill_shots(blocks, me_sid, shots) -> None:
+    my = shots[shots["sid"] == me_sid]
+    for s in _SIDES:
+        part = my[my["side"] == s]
+        blocks[s]["shots"] = int(len(part))
+        if not len(part):
+            continue
+        blocks[s]["hits"] = int(part["hit"].sum())
+        if "first_shot" in part.columns:
+            fsh = part[part["first_shot"]]
+            blocks[s]["first_shots"] = int(len(fsh))
+            blocks[s]["first_hits"] = int(fsh["hit"].sum())
+        blocks[s]["speed_shots"], blocks[s]["still_shots"] = _still_counts(part)
+
+
+def _fill_adr(blocks, me_sid, hurts) -> None:
+    my = hurts[hurts["attacker_steamid"] == me_sid]
+    dmg = pd.to_numeric(my["dmg_health"], errors="coerce")
+    side = my["side"]
+    for s in _SIDES:
+        n = blocks[s]["rounds"]
+        if n:
+            blocks[s]["adr"] = round(float(dmg[side == s].sum()) / n, 1)
+
+
+def _fill_hs_kills(blocks, duels_me) -> None:
+    for s in _SIDES:
+        kills = duels_me[(duels_me["my_side"] == s) & (duels_me["result"] == "kill")]
+        blocks[s]["hs_kills"] = int(kills["headshot"].sum()) if len(kills) else 0
+
+
 def _side_blocks(demo, me_sid, de, op, osides, shots, hurts, duels_me) -> dict:
     """The CT and T blocks: every metric of the summary, restricted to the rounds I
  played on that side. Opening duels follow impact's rule: the round's first enemy
  kill (an attempt when I was the killer or the victim, a win when the killer)."""
-    blocks = {"CT": _empty_block(), "T": _empty_block()}
-    for s in ("CT", "T"):
+    blocks = {s: _empty_block() for s in _SIDES}
+    for s in _SIDES:
         blocks[s]["rounds"] = sum(
             1
             for r in demo.sides
             if isinstance(r, int) and r >= 1 and demo.side_at(r, me_sid) == s
         )
     if len(de):
-        sides = _sides_of(demo, de)
-        mine, died = de["attacker_steamid"] == me_sid, de["user_steamid"] == me_sid
-        for s in ("CT", "T"):
-            blocks[s]["kills"] = int((mine & (sides["k"] == s)).sum())
-            blocks[s]["deaths"] = int((died & (sides["v"] == s)).sum())
+        _fill_kills_deaths(blocks, demo, me_sid, de)
     if len(op):
-        for s in ("CT", "T"):
-            won = (op["attacker_steamid"] == me_sid) & (osides["k"] == s)
-            lost = (op["user_steamid"] == me_sid) & (osides["v"] == s)
-            blocks[s]["open_wins"] = int(won.sum())
-            blocks[s]["open_attempts"] = int((won | lost).sum())
+        _fill_openings(blocks, me_sid, op, osides)
     if len(shots) and "side" in shots.columns:
-        my = shots[shots["sid"] == me_sid]
-        for s in ("CT", "T"):
-            part = my[my["side"] == s]
-            blocks[s]["shots"] = int(len(part))
-            if len(part):
-                blocks[s]["hits"] = int(part["hit"].sum())
-                if "first_shot" in part.columns:
-                    fsh = part[part["first_shot"]]
-                    blocks[s]["first_shots"] = int(len(fsh))
-                    blocks[s]["first_hits"] = int(fsh["hit"].sum())
-                blocks[s]["speed_shots"], blocks[s]["still_shots"] = _still_counts(part)
+        _fill_shots(blocks, me_sid, shots)
     if len(hurts) and {"side", "dmg_health"} <= set(hurts.columns):
-        my = hurts[hurts["attacker_steamid"] == me_sid]
-        dmg = pd.to_numeric(my["dmg_health"], errors="coerce")
-        side = my["side"]
-        for s in ("CT", "T"):
-            n = blocks[s]["rounds"]
-            if n:
-                blocks[s]["adr"] = round(float(dmg[side == s].sum()) / n, 1)
+        _fill_adr(blocks, me_sid, hurts)
     if len(duels_me) and "my_side" in duels_me.columns:
-        for s in ("CT", "T"):
-            kills = duels_me[
-                (duels_me["my_side"] == s) & (duels_me["result"] == "kill")
-            ]
-            blocks[s]["hs_kills"] = int(kills["headshot"].sum()) if len(kills) else 0
+        _fill_hs_kills(blocks, duels_me)
     return blocks
 
 
@@ -232,59 +256,65 @@ def _bullet_blocks(my_shots: pd.DataFrame) -> dict[str, dict]:
     return out
 
 
+def _new_weapon_cell() -> dict:
+    return {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
+
+
+def _shot_cells(out: dict, my: pd.DataFrame, bullets: dict) -> None:
+    g = my.groupby("weapon").agg(
+        shots=("tick", "size"), hits=("hit", "sum"),
+        med_d=("dist", "median"), med_s=("speed", "median"),
+    )
+    if "first_shot" in my.columns:
+        fsh = my[my["first_shot"]]
+        g["first_shots"] = my.groupby("weapon")["first_shot"].sum()
+        # a weapon with no first shot that hit has no group: that is 0, not NaN
+        g["first_hits"] = fsh.groupby("weapon")["hit"].sum().reindex(g.index, fill_value=0) if len(fsh) else 0
+    if "speed" in my.columns:
+        g["mov"] = my.groupby("weapon")["speed"].agg(
+            lambda x: float((pd.to_numeric(x, errors="coerce") > _THR).mean() * 100)
+        )
+    if "risky" in my.columns:
+        g["rsk"] = my.groupby("weapon")["risky"].mean() * 100
+    for w in g.index:
+        cell = out.setdefault(str(w), _new_weapon_cell())
+        cell["shots"] = int(g.at[w, "shots"])
+        cell["hits"] = int(g.at[w, "hits"])
+        cell["first_shots"] = int(g.at[w, "first_shots"]) if "first_shots" in g.columns else 0
+        cell["first_hits"] = int(g.at[w, "first_hits"]) if "first_hits" in g.columns else 0
+        for k in ("med_d", "med_s", "mov", "rsk"):
+            if k in g.columns and pd.notna(g.at[w, k]):
+                cell[k] = round(float(g.at[w, k]), 1)
+        if str(w) in bullets:
+            cell.update(bullets[str(w)])
+
+
+def _duel_cells(out: dict, duels_me: pd.DataFrame) -> None:
+    d = duels_me.assign(_k=duels_me["result"] == "kill")
+    g = d.groupby("weapon").agg(
+        kills=("_k", "sum"), duels=("_k", "size"), hs_kills=("headshot", "sum")
+    )
+    if "my_err" in d.columns:
+        g["err_med"] = d.groupby("weapon")["my_err"].median()
+    for w in g.index:
+        cell = out.setdefault(str(w), _new_weapon_cell())
+        cell["kills"] = int(g.at[w, "kills"])
+        cell["deaths"] = int(g.at[w, "duels"]) - cell["kills"]
+        cell["hs_kills"] = int(g.at[w, "hs_kills"])
+        if "err_med" in g.columns and pd.notna(g.at[w, "err_med"]):
+            cell["err_med"] = round(float(g.at[w, "err_med"]), 1)
+
+
 def _weapon_blocks(my_shots: pd.DataFrame, duels_me) -> dict:
     """One block per weapon I used: shots / hits / first shots / first hits (the shot
  rows) and kills / deaths / HS kills (the duels), plus the v4 aim / discipline
  numbers (median aim error, moving / risky share, median distance and speed, the
  bullet ladder and the spray lengths). Vectorized groupbys."""
-    bullets = _bullet_blocks(my_shots)
     out: dict[str, dict] = {}
-    my = my_shots
-    if len(my) and "weapon" in my.columns:
-        g = my.groupby("weapon").agg(
-            shots=("tick", "size"), hits=("hit", "sum"),
-            med_d=("dist", "median"), med_s=("speed", "median"),
-        )
-        if "first_shot" in my.columns:
-            fsh = my[my["first_shot"]]
-            g["first_shots"] = my.groupby("weapon")["first_shot"].sum()
-            g["first_hits"] = fsh.groupby("weapon")["hit"].sum() if len(fsh) else 0
-        if "speed" in my.columns:
-            g["mov"] = my.groupby("weapon")["speed"].agg(
-                lambda x: float((pd.to_numeric(x, errors="coerce") > _THR).mean() * 100)
-            )
-        if "risky" in my.columns:
-            g["rsk"] = my.groupby("weapon")["risky"].mean() * 100
-        for w in g.index:
-            cell = out.setdefault(
-                str(w), {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
-            )
-            cell["shots"] = int(g.at[w, "shots"])
-            cell["hits"] = int(g.at[w, "hits"])
-            cell["first_shots"] = int(g.at[w, "first_shots"]) if "first_shots" in g.columns else 0
-            cell["first_hits"] = int(g.at[w, "first_hits"]) if "first_hits" in g.columns else 0
-            for k, src in (("med_d", "med_d"), ("med_s", "med_s"), ("mov", "mov"),
-                           ("rsk", "rsk")):
-                if src in g.columns and pd.notna(g.at[w, src]):
-                    cell[k] = round(float(g.at[w, src]), 1)
-            if str(w) in bullets:
-                cell.update(bullets[str(w)])
+    if len(my_shots) and "weapon" in my_shots.columns:
+        _shot_cells(out, my_shots, _bullet_blocks(my_shots))
     if len(duels_me) and "weapon" in duels_me.columns:
-        d = duels_me.assign(_k=duels_me["result"] == "kill")
-        g = d.groupby("weapon").agg(
-            kills=("_k", "sum"), duels=("_k", "size"), hs_kills=("headshot", "sum")
-        )
-        if "my_err" in d.columns:
-            g["err_med"] = d.groupby("weapon")["my_err"].median()
-        for w in g.index:
-            cell = out.setdefault(
-                str(w), {"shots": 0, "hits": 0, "first_shots": 0, "first_hits": 0}
-            )
-            cell["kills"] = int(g.at[w, "kills"])
-            cell["deaths"] = int(g.at[w, "duels"]) - cell["kills"]
-            cell["hs_kills"] = int(g.at[w, "hs_kills"])
-            if "err_med" in g.columns and pd.notna(g.at[w, "err_med"]):
-                cell["err_med"] = round(float(g.at[w, "err_med"]), 1)
+        _duel_cells(out, duels_me)
     return out
 
 
@@ -332,30 +362,47 @@ class _DuelExtras:
         self.tickrate = demo.tickrate
         self.teams = dict(getattr(demo, "teams", {}) or {})
         self.my_team = self.teams.get(me_sid)
-        self.my_shot: dict[int, dict] = {}
+        self.my_shot = self._index_my_shots(shots, me_sid)
+        self.kills_of = self._index_kills(de)
+        self.plant_at = self._index_plants(demo)
+        # the snapshot everyone is on.
+        self.rows = dict(getattr(demo, "rows", {}) or {})
+        # the living teammates per tick
+        self.mates_at = self._index_mates(demo, me_sid)
+
+    def _index_my_shots(self, shots: pd.DataFrame, me_sid: str) -> dict[int, dict]:
+        out: dict[int, dict] = {}
         if len(shots) and "sid" in shots.columns:
             for r in shots[shots["sid"] == me_sid].itertuples(index=False):
-                self.my_shot[int(r.tick)] = {
+                out[int(r.tick)] = {
                     "hit": bool(r.hit),
                     "fl": self._tri(getattr(r, "flashed", None)),
                     "sl": self._tri(getattr(r, "slowed", None)),
                     "rk": self._tri(getattr(r, "risky", None)),
                 }
-        self.kills_of: dict[tuple[int, str], list[tuple[int, str]]] = {}
+        return out
+
+    @staticmethod
+    def _index_kills(de: pd.DataFrame) -> dict[tuple[int, str], list[tuple[int, str]]]:
+        out: dict[tuple[int, str], list[tuple[int, str]]] = {}
         if len(de):
             for r in de.itertuples():
-                self.kills_of.setdefault(
-                    (int(r.round_idx) + 1, str(r.attacker_steamid)), []
-                ).append((int(r.tick), str(r.user_steamid)))
-        self.plant_at: dict[int, int] = {}
+                out.setdefault((int(r.round_idx) + 1, str(r.attacker_steamid)), []).append(
+                    (int(r.tick), str(r.user_steamid))
+                )
+        return out
+
+    @staticmethod
+    def _index_plants(demo) -> dict[int, int]:
+        out: dict[int, int] = {}
         for rnd, info in (getattr(demo, "round_info", None) or {}).items():
             for tick, kind, _sid in (info or {}).get("bomb") or ():
                 if kind == "plant":
-                    self.plant_at[int(rnd)] = int(tick)
-        # the snapshot everyone is on.
-        self.rows = dict(getattr(demo, "rows", {}) or {})
-        # the living teammates per tick
-        self.mates_at: dict[int, list[str]] = {}
+                    out[int(rnd)] = int(tick)
+        return out
+
+    def _index_mates(self, demo, me_sid: str) -> dict[int, list[str]]:
+        out: dict[int, list[str]] = {}
         if len(demo.ticks) and {"tick", "steamid", "is_alive"} <= set(demo.ticks.columns):
             td = demo.ticks[["tick", "steamid", "is_alive"]]
             for r in td.itertuples(index=False):
@@ -364,7 +411,8 @@ class _DuelExtras:
                     continue
                 if pd.isna(r.is_alive) or not bool(r.is_alive):
                     continue
-                self.mates_at.setdefault(int(r.tick), []).append(sid)
+                out.setdefault(int(r.tick), []).append(sid)
+        return out
 
     @staticmethod
     def _tri(v) -> bool | None:
@@ -466,10 +514,38 @@ def _settle_times(demo, shots: pd.DataFrame, me_sid: str) -> list[float]:
     return out
 
 
+def _duel_row(src: pd.DataFrame, i: int, opening_keys: set[tuple[int, int]]) -> dict:
+    row = {}
+    for short, col in _DUEL_FIELDS:
+        if col not in src.columns:
+            continue
+        v = src.at[i, col]
+        if v is None or (isinstance(v, float) and pd.isna(v)):
+            continue
+        row[short] = v.item() if hasattr(v, "item") else v
+    for short, col in _DUEL_BOOLS:
+        if col not in src.columns:
+            continue
+        v = src.at[i, col]
+        if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
+            continue  # tri-state: absent beats a false "no"
+        row[short] = bool(v) if not hasattr(v, "item") else bool(v.item())
+    if "first" in src.columns and src.at[i, "first"] in (
+        "me", "opponent", "simultaneous", "none"
+    ):
+        first = src.at[i, "first"]
+        row["first"] = "opp" if first == "opponent" else first
+    try:
+        row["op"] = (int(src.at[i, "round"]), int(src.at[i, "tick"])) in opening_keys
+    except (TypeError, ValueError):
+        row["op"] = False
+    return row
+
+
 def _duel_rows(
     duels_me: pd.DataFrame,
     opening_keys: set[tuple[int, int]],
-    extras: "_DuelExtras | None" = None,
+    extras: _DuelExtras | None = None,
     me_sid: str = "",
 ) -> list[dict]:
     """One compact JSON row per duel (kills and deaths; gun duels only - build_duels
@@ -481,34 +557,146 @@ def _duel_rows(
     src = duels_me.reset_index(drop=True)
     out = []
     for i in range(len(src)):
-        row = {}
-        for short, col in _DUEL_FIELDS:
-            if col not in src.columns:
-                continue
-            v = src.at[i, col]
-            if v is None or (isinstance(v, float) and pd.isna(v)):
-                continue
-            row[short] = v.item() if hasattr(v, "item") else v
-        for short, col in _DUEL_BOOLS:
-            if col not in src.columns:
-                continue
-            v = src.at[i, col]
-            if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
-                continue  # tri-state: absent beats a false "no"
-            row[short] = bool(v) if not hasattr(v, "item") else bool(v.item())
-        if "first" in src.columns and src.at[i, "first"] in (
-            "me", "opponent", "simultaneous", "none"
-        ):
-            first = src.at[i, "first"]
-            row["first"] = "opp" if first == "opponent" else first
-        try:
-            row["op"] = (int(src.at[i, "round"]), int(src.at[i, "tick"])) in opening_keys
-        except (TypeError, ValueError):
-            row["op"] = False
+        row = _duel_row(src, i, opening_keys)
         if extras is not None:
             extras.fill(src, i, row, me_sid)
         out.append(row)
     return out
+
+
+def _reader(frame: pd.DataFrame):
+    """cell(col, cast): the first row's value, None when absent / unparsable / NaN."""
+
+    def cell(col, cast=float):
+        if not len(frame) or col not in frame.columns:
+            return None
+        v = frame[col].iloc[0]
+        try:
+            v = cast(v)
+        except (TypeError, ValueError):
+            return None
+        return None if pd.isna(v) else v
+
+    return cell
+
+
+def _score(demo, me_sid: str, winners: dict) -> tuple[int | None, list[int] | None, str | None]:
+    """(rounds, [mine, theirs], win/loss/tie) from who won each round."""
+    mine = sum(1 for r, w in winners.items() if w == demo.side_at(r, me_sid))
+    theirs = len(winners) - mine
+    rounds = len(demo.round_windows) or None
+    if not winners:
+        return rounds, None, None
+    result = "win" if mine > theirs else "loss" if mine < theirs else "tie"
+    return rounds, [mine, theirs], result
+
+
+def _adr_of(hurts: pd.DataFrame, me_sid: str, rounds: int | None) -> float | None:
+    if not (rounds and len(hurts) and "dmg_health" in hurts.columns):
+        return None
+    dmg = pd.to_numeric(
+        hurts.loc[hurts["attacker_steamid"] == me_sid, "dmg_health"], errors="coerce"
+    ).sum()
+    return round(float(dmg) / rounds, 1)
+
+
+def _hitgroup_blocks(demo, me_sid: str, hurts: pd.DataFrame) -> tuple[dict, float | None]:
+    """({group: [hits, damage]}, head share of hits in %)."""
+    hg_me = hitgroup_counts(demo, me_sid, hurts)
+    if not len(hg_me):
+        return {}, None
+    hg_dmg = hitgroup_damage(demo, me_sid, hurts)
+    groups = {
+        str(k): [int(hg_me.get(k, 0)), int(round(float(hg_dmg.get(k, 0.0))))]
+        for k in hg_me.index
+    }
+    return groups, round(100.0 * float(hg_me.get("head", 0)) / int(hg_me.sum()), 1)
+
+
+def _stop_counts(my_shots: pd.DataFrame) -> dict:
+    stops = {}
+    if len(my_shots) and "stop" in my_shots.columns:
+        stops = {k: int(v) for k, v in my_shots.groupby("stop").size().to_dict().items()}
+    stops["counter"] = (
+        int(my_shots[(my_shots["stop"] == "stopped")]["counter_strafe"].sum())
+        if len(my_shots) and "counter_strafe" in my_shots.columns
+        else 0
+    )
+    return stops
+
+
+def _utility_row(demo, me_sid: str) -> dict:
+    if not utility_known(demo):
+        return {}
+    u = utility_table(demo)
+    if not (len(u) and me_sid in set(u["sid"])):
+        return {}
+    out = {}
+    for k, v in u[u["sid"] == me_sid].iloc[0].to_dict().items():
+        if k == "sid":
+            continue
+        if isinstance(v, (list, tuple)):  # v5: the per-death value list
+            out[k] = [float(x) for x in v]
+        elif pd.isna(v):
+            out[k] = None
+        else:
+            out[k] = v
+    return out
+
+
+def _openings(demo) -> tuple:
+    """Enemy kills, the first of every round, its sides and the (round, tick) keys."""
+    de = _enemy_kill_rows(demo)
+    if not len(de):
+        return de, de, de, set()
+    op = de.groupby("round_idx", sort=True).head(1)
+    keys = {(int(r) + 1, int(t)) for r, t in zip(op["round_idx"], op["tick"], strict=True)}
+    return de, op, _sides_of(demo, op), keys
+
+
+def _shots_of(shots: pd.DataFrame, sid: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The player's shots and, of those, the first ones of a burst."""
+    mine = shots[shots["sid"] == sid] if len(shots) else shots.iloc[:0]
+    has_first = len(mine) and "first_shot" in mine.columns
+    return mine, mine[mine["first_shot"]] if has_first else mine.iloc[:0]
+
+
+def _count(cell, key: str) -> int:
+    value = cell(key, int)
+    return value if value is not None else 0
+
+
+def _shot_totals(shots: pd.DataFrame, first: pd.DataFrame, duels: pd.DataFrame, impact_cell) -> dict:
+    """The raw counts the cross-match percentages are summed from."""
+    kills = duels[duels["result"] == "kill"] if len(duels) else duels.iloc[:0]
+    return {
+        "shots": int(len(shots)),
+        "hits": int(shots["hit"].sum()) if len(shots) else 0,
+        "hs_kills": int(kills["headshot"].sum()) if len(kills) else 0,
+        "open_attempts": _count(impact_cell, "open_attempts"),
+        "open_wins": _count(impact_cell, "open_wins"),
+        "first_shots": int(len(first)),
+        "first_hits": int(first["hit"].sum()) if len(first) else 0,
+    }
+
+
+def _movement_blocks(demo, me_sid: str, shots: pd.DataFrame, hurts: pd.DataFrame) -> dict:
+    """Speed, hitgroup, counter-strafe and flashed / slowed counts."""
+    speed_shots, still_shots = _still_counts(shots)
+    hitgroups, hs_hits = _hitgroup_blocks(demo, me_sid, hurts)
+    fl_known, fl_n = _flag_counts(shots, "flashed")
+    sl_known, sl_n = _flag_counts(shots, "slowed")
+    return {
+        "speed_shots": speed_shots,
+        "still_shots": still_shots,
+        "hs_hits": hs_hits,
+        "hitgroups": hitgroups,
+        "stops": _stop_counts(shots),
+        "fl_known": fl_known,
+        "fl_shots": fl_n,
+        "sl_known": sl_known,
+        "sl_shots": sl_n,
+    }
 
 
 def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
@@ -519,161 +707,54 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     summary = player_summary(
         demo, duels, shots, _THR, _SAFE, _STRICT, hurts=hurts, facts=False
     )
-    row = summary[summary["sid"] == me_sid]
     impact = impact_stats(demo)
-    irow = impact[impact["sid"] == me_sid]
+    cell = _reader(summary[summary["sid"] == me_sid])
+    impact_cell = _reader(impact[impact["sid"] == me_sid])
     duels_me = duels_for(duels, me_sid)
-    de = _enemy_kill_rows(demo)
-    op = de.groupby("round_idx", sort=True).head(1) if len(de) else de
-    osides = _sides_of(demo, op) if len(op) else op
-    opening_keys = {
-        (int(r) + 1, int(t)) for r, t in zip(op["round_idx"], op["tick"], strict=True)
-    } if len(op) else set()
-
-    def _cell(col, cast=float):
-        if not len(row) or col not in row.columns:
-            return None
-        v = row[col].iloc[0]
-        try:
-            v = cast(v)
-        except (TypeError, ValueError):
-            return None
-        return None if pd.isna(v) else v
+    de, op, osides, opening_keys = _openings(demo)
 
     winners = round_winners(demo)
-    mine = theirs = 0
-    for r, w in winners.items():
-        if w == demo.side_at(r, me_sid):
-            mine += 1
-        else:
-            theirs += 1
-    rounds = len(demo.round_windows) or None
-    score = [mine, theirs] if winners else None
-    result = None
-    if winners:
-        result = "win" if mine > theirs else "loss" if mine < theirs else "tie"
+    rounds, score, result = _score(demo, me_sid, winners)
 
-    adr = None
-    if rounds and len(hurts) and "dmg_health" in hurts.columns:
-        dmg = pd.to_numeric(
-            hurts.loc[hurts["attacker_steamid"] == me_sid, "dmg_health"],
-            errors="coerce",
-        ).sum()
-        adr = round(float(dmg) / rounds, 1)
-
-    def _impact(col, cast=float):
-        if not len(irow) or col not in irow.columns:
-            return None
-        v = irow[col].iloc[0]
-        try:
-            v = cast(v)
-        except (TypeError, ValueError):
-            return None
-        return None if pd.isna(v) else v
-
-    my_shots = shots[shots["sid"] == me_sid] if len(shots) else shots.iloc[:0]
-    fsh = (
-        my_shots[my_shots["first_shot"]]
-        if len(my_shots) and "first_shot" in my_shots.columns
-        else my_shots.iloc[:0]
-    )
-    my_kills = (
-        duels_me[duels_me["result"] == "kill"] if len(duels_me) else duels_me.iloc[:0]
-    )
-    imp_attempts, imp_wins = _impact("open_attempts", int), _impact("open_wins", int)
+    my_shots, fsh = _shots_of(shots, me_sid)
     facts = round_facts(demo, me_sid, winners)
     side_facts = facts.pop("sides")
     sides = _side_blocks(demo, me_sid, de, op, osides, my_shots, hurts, duels_me)
     for s, b in sides.items():
-        for k, v in side_facts[s].items():
-            if k != "rounds":
-                b[k] = v
-    speed_shots, still_shots = _still_counts(my_shots)
+        b.update({k: v for k, v in side_facts[s].items() if k != "rounds"})
     extras = _DuelExtras(demo, me_sid, de, shots)
-    hg_me = hitgroup_counts(demo, me_sid, hurts)
-    hg_dmg = hitgroup_damage(demo, me_sid, hurts)
-    hitgroups = {
-        str(k): [int(hg_me.get(k, 0)), int(round(float(hg_dmg.get(k, 0.0))))]
-        for k in hg_me.index
-    } if len(hg_me) else {}
-    hs_hits = (
-        round(100.0 * float(hg_me.get("head", 0)) / int(hg_me.sum()), 1)
-        if len(hg_me)
-        else None
-    )
-    stops = {
-        k: int(v)
-        for k, v in (
-            my_shots.groupby("stop").size().to_dict()
-            if len(my_shots) and "stop" in my_shots.columns
-            else {}
-        ).items()
-    }
-    stops["counter"] = (
-        int(my_shots[(my_shots["stop"] == "stopped")]["counter_strafe"].sum())
-        if len(my_shots) and "counter_strafe" in my_shots.columns
-        else 0
-    )
-    fl_known, fl_n = _flag_counts(my_shots, "flashed")
-    sl_known, sl_n = _flag_counts(my_shots, "slowed")
     flick = [
         round(float(x), 1)
         for x in (fsh["flick_move"].dropna() if len(fsh) else [])
     ]
-    util_row = {}
-    if utility_known(demo):
-        u = utility_table(demo)
-        if len(u) and me_sid in set(u["sid"]):
-            for k, v in u[u["sid"] == me_sid].iloc[0].to_dict().items():
-                if k == "sid":
-                    continue
-                if isinstance(v, (list, tuple)):  # v5: the per-death value list
-                    util_row[k] = [float(x) for x in v]
-                elif pd.isna(v):
-                    util_row[k] = None
-                else:
-                    util_row[k] = v
     return {
         "version": STATS_VERSION,
+        "roster": {str(sid): str((demo.names or {}).get(sid) or sid) for sid in demo.players["sid"]},
         "map": demo.header.get("map_name") or None,
         "tickrate": float(demo.tickrate) if demo.tickrate else None,
         "rounds": rounds,
         "score": score,
         "result": result,
-        "kills": _cell("kills", int),
-        "deaths": _cell("deaths", int),
-        "kd": _cell("kd_ratio"),
-        "adr": adr,
-        "hs_pct": _cell("hs_kills"),
-        "accuracy": _cell("accuracy"),
-        "open_win_pct": _impact("open_rate"),
+        "kills": cell("kills", int),
+        "deaths": cell("deaths", int),
+        "kd": cell("kd_ratio"),
+        "adr": _adr_of(hurts, me_sid, rounds),
+        "hs_pct": cell("hs_kills"),
+        "accuracy": cell("accuracy"),
+        "open_win_pct": impact_cell("open_rate"),
         "me_sid": me_sid,
         "me_name": (demo.names or {}).get(me_sid) or None,
         "played_at": played_at.isoformat() if played_at else None,
-        "shots": int(len(my_shots)),
-        "hits": int(my_shots["hit"].sum()) if len(my_shots) else 0,
-        "hs_kills": int(my_kills["headshot"].sum()) if len(my_kills) else 0,
-        "open_attempts": imp_attempts if imp_attempts is not None else 0,
-        "open_wins": imp_wins if imp_wins is not None else 0,
-        "first_shots": int(len(fsh)),
-        "first_hits": int(fsh["hit"].sum()) if len(fsh) else 0,
-        "first_shot": _cell("first_shot"),
-        "aim_err": _cell("aim_err"),
-        "duration": _cell("duration"),
-        "trade_kills": _impact("trade_kills", int),
-        "traded_deaths": _impact("traded_deaths", int),
-        "speed_shots": speed_shots,
-        "still_shots": still_shots,
-        "hs_hits": hs_hits,
-        "hitgroups": hitgroups,
-        "stops": stops,
-        "fl_known": fl_known,
-        "fl_shots": fl_n,
-        "sl_known": sl_known,
-        "sl_shots": sl_n,
+        **_shot_totals(my_shots, fsh, duels_me, impact_cell),
+        "first_shot": cell("first_shot"),
+        "aim_err": cell("aim_err"),
+        "duration": cell("duration"),
+        "trade_kills": impact_cell("trade_kills", int),
+        "traded_deaths": impact_cell("traded_deaths", int),
+        **_movement_blocks(demo, me_sid, my_shots, hurts),
         "flick": flick,
         "settle": _settle_times(demo, shots, me_sid),
-        "util": util_row or None,
+        "util": _utility_row(demo, me_sid) or None,
         **{k: v for k, v in facts.items() if k != "rounds"},
         "sides": sides,
         "weapons": _weapon_blocks(my_shots, duels_me),
@@ -690,25 +771,32 @@ def _flag_counts(shots: pd.DataFrame, col: str) -> tuple[int, int]:
     return int(known.sum()), int(v.fillna(False).sum())
 
 
-def read_cached(path: str) -> dict | None:
+def read_cached(path: str, player: str = "") -> dict | None:
     """The cached summary of a demo file (None when missing, stale or of another
  schema version - the caller recomputes on demand)."""
-    stats = store.read_matchstats(path, PARSE_VERSION)
+    stats = store.read_matchstats(path, PARSE_VERSION, player)
     if not stats or stats.get("version") != STATS_VERSION:
         return None
     return stats
 
 
-def write_cached(path: str, stats: dict) -> bool:
+def write_cached(path: str, stats: dict, player: str = "") -> bool:
     """Cache a demo's summary; older code versions are dropped."""
-    return store.write_matchstats(path, PARSE_VERSION, stats)
+    return store.write_matchstats(path, PARSE_VERSION, stats, player)
 
 
 def ensure(demo, entry: dict, me_sid: str) -> None:
-    """Compute and cache the summary unless it is there for this very player."""
+    """Compute and cache the summary unless it is there for this very player. The user's
+    own summary is the main one; any other player's is kept beside it, so looking at
+    somebody else never replaces the user's numbers."""
     path = store.demo_path(entry)
-    if (read_cached(path) or {}).get("me_sid") != me_sid:
-        write_cached(path, compute(demo, me_sid, played_at=played_at_of(entry)))
+    if (read_cached(path) or {}).get("me_sid") == me_sid:
+        return
+    mine = resolve_me(demo, entry, store.read_accounts())
+    beside = me_sid if mine and mine != me_sid else ""
+    if beside and read_cached(path, beside):
+        return
+    write_cached(path, compute(demo, me_sid, played_at=played_at_of(entry)), beside)
 
 
 def drop_cached(path: str) -> bool:
@@ -717,10 +805,18 @@ def drop_cached(path: str) -> bool:
     return store.drop_matchstats(path, PARSE_VERSION)
 
 
-def cached_stats(entry: dict) -> dict | None:
+def cached_stats(entry: dict, player: str = "") -> dict | None:
     """The stats_of callable of core.build_rows: the cached summary of a
- library entry, with the date and score parsed back from JSON."""
-    stats = read_cached(store.demo_path(entry))
+    library entry, with the date and score parsed back from JSON. A linked demo whose
+    file was deleted still reads the summary computed while it was there."""
+    if entry.get("status") == "missing":
+        stats = store.read_gone_matchstats(entry, PARSE_VERSION)
+        if stats and stats.get("version") != STATS_VERSION:
+            stats = None
+    else:
+        stats = read_cached(store.demo_path(entry))
+        if player and (stats or {}).get("me_sid") != player:
+            stats = read_cached(store.demo_path(entry), player) or stats
     if not stats:
         return None
     iso = stats.get("played_at")
@@ -732,15 +828,17 @@ def cached_stats(entry: dict) -> dict | None:
     return stats
 
 
-def cache_mtime(path: str) -> float:
-    """When the cached summary of a demo file was last written (0 when there is none) -
- the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
+def cache_mtime(path: str, player: str = "") -> float:
+    """When the cached summaries of a demo file were last written (0 when there is none) -
+    the Dashboard's cache key part, so a recomputed match invalidates its aggregates."""
     key = store.parse_key(path)
     if not key:
         return 0.0
-    try:
-        return os.path.getmtime(
-            os.path.join(store.matchstats_dir(), f"{key}-{PARSE_VERSION}.json")
-        )
-    except OSError:
-        return 0.0
+    newest = 0.0
+    for name in (f"{key}-{PARSE_VERSION}.json", f"{key}-{PARSE_VERSION}.{player}.json" if player else ""):
+        if name:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(store.matchstats_dir(), name)))
+            except OSError:
+                pass
+    return newest

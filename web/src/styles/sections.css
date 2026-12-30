@@ -1,0 +1,63 @@
+/* ------------------------------------------------------------------ sections */
+.content-section,
+.insight-section {
+  margin-top: var(--space-32);
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.section-heading h2 {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.section-heading span,
+.table-toolbar span {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.state-panel,
+.empty-state {
+  padding: var(--space-lg);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.state-panel {
+  margin-bottom: var(--space-lg);
+}
+.state-error {
+  border-color: color-mix(in srgb, var(--negative) 50%, transparent);
+  color: var(--negative);
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.table-toolbar strong {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.table-muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.table-hint {
+  margin-top: var(--space-md);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.success-text {
+  color: var(--positive);
+  font-size: var(--font-size-xs);
+}
+.error-text {
+  color: var(--negative);
+  font-size: var(--font-size-xs);
+}

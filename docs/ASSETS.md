@@ -1,45 +1,70 @@
-# Assets: where the art comes from and why it is not in this repository
+# Assets: sources and local synchronization
 
-CS2-AimAudit draws on three kinds of third-party art. None of the Valve
+Run `python tools/sync_assets.py` to refresh map icons, screenshots, calibrated
+radars and rank artwork. `python tools/sync_assets.py --if-missing` skips complete
+local sets and is used by `start.bat`. The individual fetchers remain available
+for targeted updates and retain their existing environment opt-outs.
+
+Map resources are pinned in `tools/map_asset_source.py`; rank artwork is pinned
+to a commit and checked against SHA-256 hashes in `tools/fetch_ranks.py`.
+To update maps, change `COMMIT` and rerun the sync without `--if-missing`.
+Rank updates also require updating the hashes. Map images and their calibration
+are downloaded from the same commit. Downloads remain in `data/` and are not
+committed. Source artwork belongs to Valve. See the attribution below.
+
+CS2-AimAudit draws on several kinds of third-party art. None of the Valve
 artwork is committed here - it lives on the user's machine in the data
 folder, downloaded by a script that pins exactly what it takes. The repo
 ships only the code: the fetchers, the loaders and the tests.
 
 | Art | Used by | Written by | Provenance |
 | --- | --- | --- | --- |
-| Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art, published as PNG in the open [awpy-data](https://github.com/pnxenopoulos/awpy-data) release |
-| Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (flat white silhouettes, kill-feed style), published in the open [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project; or decompiled by the user from their own CS2 install |
-| The two eye icons | the 2D replay player list | committed in `ui/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
+| Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art and calibration published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
+| Map icons and loading screens | map cards, match headers and map columns | `tools/fetch_map_artwork.py` | Valve's game artwork published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
+| Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (the Panorama icons, flat silhouettes in the kill-feed style), mirrored in the open [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) project; or decompiled by the user from their own CS2 install |
+| Competitive rank icons | match scoreboard | `tools/fetch_ranks.py` | Valve's CS2 skill group artwork from [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) |
+| The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
 Counter-Strike, Counter-Strike 2 and all related artwork are trademarks
-and/or copyrighted works of Valve Corporation. The mirror in
-cs2-react-hud distributes the art under its own terms; this repository
+and/or copyrighted works of Valve Corporation. The counter-strike-icons
+mirror republishes the Panorama images; this repository
 claims no rights to it and only points a downloader at it, exactly like
-the radar flow does. The HUD project's *code* is MIT - that license does
-not cover Valve's artwork, and this repository does not rely on it.
+the radar flow does.
 
 ## The flow, one rule for both fetchers
 
 `start.bat` runs the fetchers with `--if-missing` on every start:
 
 * everything is already there -> does nothing, instantly;
-* the matching `AIMAUDIT_NO_RADARS` / `AIMAUDIT_NO_ICONS` is set -> the
+* the matching `AIMAUDIT_NO_RADARS` / `AIMAUDIT_NO_ICONS` /
+  `AIMAUDIT_NO_MAP_ARTWORK` is set -> the
   download is opted out for good;
 * no internet / the host is blocked -> a note, exit code 0, and a
   `.fetch_failed` marker (in the same folder) makes the next automatic
   attempt wait a day. The launcher never blocks on this.
 
-The app itself never touches the network. A missing, empty or broken
+The match scoreboard requests public Steam avatars when displayed. Steam IDs
+are sent to Steam to retrieve the images. Offline or unavailable profiles use
+initials instead. Artwork downloaders run separately. A missing, empty or broken
 asset folder is a normal state: the Map page falls back to a plain grid
 in game units, and every weapon / status slot falls back to the localized
 text name, exactly what the app showed before the icons existed.
 
+## Map artwork
+
+`tools/fetch_map_artwork.py` downloads map icons and loading screens from
+cs2-map-icons into `data/map-artwork`, converting them to WebP locally.
+The launcher skips the download when the manifest and files are present.
+Run the script without `--if-missing` to refresh the assets. Set
+`AIMAUDIT_MAP_ARTWORK_DIR` to use a different folder. CS2 is not required.
+
 ## Radar images
 
 See the README section "Radar images for the Map page". In short:
-`python tools\fetch_radars.py` (or the launcher) downloads the PNGs from
-a pinned awpy-data release into `data\radars` and writes
-`map_data.json`. `AIMAUDIT_RADAR_DIR` points somewhere else.
+`python tools\fetch_radars.py` (or the launcher) downloads the PNGs and
+calibration from cs2-map-icons into `data\radars` and writes
+`map_data.json`. A source marker triggers a one-time migration from the
+previous radar source. `AIMAUDIT_RADAR_DIR` points somewhere else.
 
 ## Weapon / status icons
 
@@ -48,17 +73,23 @@ data\icons\<key>.svg        one silhouette per icon
 data\icons\manifest.json    {"<key>": {"file", "w", "h", "sha256", "source"}}
 ```
 
-The icons are the flat white silhouettes the CS2 kill feed itself shows.
-Two families, one folder:
+The icons are the flat silhouettes the CS2 kill feed itself shows.
+Two families, one folder, all mirrored under
+`cs2/panorama/images/` in counter-strike-icons:
 
-* **weapons** - the file names in the HUD repo equal the demo weapon
-  names (`ak47`, `awp`, `knife_karambit`, ...); the app additionally maps
-  a few aliases (`usp` -> `usp_silencer`, `p2000` -> `hkp2000`, ...) in
-  `ui/icons.py`.
-* **status icons** - the HUD repo names them differently than the app
-  (`icon_skull_default`, `icon_defuse_default`, ...); `IMAGE_FILE` in
-  `tools/fetch_icons.py` holds the mapping. The `c4` key exists in both
-  families; the badge set wins.
+* **weapons** - `icons/equipment/<name>.svg`; the file names equal the
+  demo weapon names (`ak47`, `awp`, `knife_karambit`, ...), the app
+  additionally maps a few aliases (`usp` -> `usp_silencer`,
+  `p2000` -> `hkp2000`, ...) in `ui/icons.py`.
+* **status icons** - `hud/deathnotice/*.svg` (the kill-feed modifiers:
+  `penetrate` -> `wallbang`, `blind_kill` -> `flashed_kill`, ...),
+  `hud/teamcounter/*.svg` (the armor / helmet badges) and
+  `icons/ui` / `icons/equipment` for the rest (`hourglass`, `defuser`,
+  `kill`, ...); `ICON_PATH` / `IMAGE_FILE` in
+  `tools/icon_sources.py` hold the mapping. The `c4` key is a weapon
+  icon (`equipment/c4.svg`) that also marks the bomb carrier; the
+  planted bomb (`bomb`) reuses it tinted red, the explosion
+  (`bomb_explode`) shows `equipment/planted_c4.svg`.
 
 ### Security: sanitize, pin, verify
 
@@ -70,12 +101,10 @@ survive) and DOCTYPEs are stripped, and a missing `xmlns` / `viewBox` is
 added. The sanitizer is idempotent - a clean file passes through
 byte-for-byte.
 
-The **SHA-256 pins in `tools/fetch_icons.py` are hashes of the sanitized
-content**, not of the raw download. Two upstream files would differ after
-sanitizing anyway (`flashbang.svg` has no `xmlns`; `suicide.svg` carries
-a DOCTYPE with an external DTD), and pinning the sanitized bytes keeps
-the loader's re-sanitization stable: what was downloaded is exactly what
-the loader later verifies.
+The **SHA-256 pins in `tools/icon_sources.py` are hashes of the sanitized
+content**, not of the raw download, so re-sanitizing a fetched file never
+changes it: what was downloaded is exactly what the loader later
+verifies.
 
 The mirror flow re-checks every file: a download whose sanitized content
 does not hash to its pin is **skipped, not saved**. The loader
@@ -103,7 +132,7 @@ pinned mirror commit:
    must be on `PATH` or at `AIMAUDIT_S2V`;
 3. the `.vsvg_c` paths inside `pak01_dir.vpk` are **discovered** through
    `--vpk_list --vpk_extensions vsvg_c`, never assumed - the file names
-   inside the VPK are not guaranteed to match the HUD repo's;
+   inside the VPK are not guaranteed to match the mirror's;
 4. each icon is decompiled with `--vpk_filepath <path> --vpk_decompile
    --output <dir>` (output files, not stdout - the CLI's stdout mixes
    resource types), sanitized, and written with `"source": "game"` in

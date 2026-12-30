@@ -8,7 +8,7 @@ live. Five areas, all re-exported here so `store.X` keeps working:
 - store.caches - parsed / matchstats caches, storage report and clear
 - store.importdata - accounts.json / matches.json (match import)
 
-Nothing here touches the network; plain Python only (no Streamlit, no
+Nothing here touches the network; plain Python only (no web framework, no
 demo parsing) so it can be tested on its own. See store/paths.py for
 the folder map and the AIMAUDIT_DATA_DIR / read-only-fallback rules.
 """

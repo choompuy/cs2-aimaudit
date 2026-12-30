@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import pickle
 
 from store.jsonio import read_json, write_json
@@ -15,17 +16,18 @@ from store.paths import (
     data_dir_is_fallback,
     demo_key,
     demos_dir,
-    icons_dir,
+    icons_dir, map_artwork_dir,
     log_note,
     matchstats_dir,
     parsed_dir,
     radars_dir,
     unpacked_dir,
 )
+import contextlib
 
 __all__ = [
-    "clear_cache", "clear_icons", "drop_matchstats", "parse_key", "prune_parsed",
-    "read_matchstats", "read_parsed", "storage_report", "write_matchstats",
+    "clear_cache", "clear_icons", "clear_map_artwork", "drop_matchstats", "parse_key", "prune_parsed",
+    "read_gone_matchstats", "read_matchstats", "read_parsed", "storage_report", "write_matchstats",
     "write_parsed",
 ]
 
@@ -69,10 +71,8 @@ def read_parsed(path: str, code_ver: str):
         log_note("cache", f"dropped unreadable parsed cache: {type(e).__name__}")
         _unlink_freed(f)
         return None
-    try:
+    with contextlib.suppress(OSError):
         os.utime(f)  # most recently used survives the pruning
-    except OSError:
-        pass
     return obj
 
 
@@ -123,16 +123,31 @@ def prune_parsed(max_bytes: int) -> int:
     return freed
 
 
-def _matchstats_file(path: str, code_ver: str) -> str | None:
+def _matchstats_file(path: str, code_ver: str, player: str = "") -> str | None:
     key = parse_key(path)
     if not key:
         return None
-    return os.path.join(matchstats_dir(), f"{key}-{code_ver}.json")
+    # the user's own numbers have no suffix; another picked player gets a file of their own
+    suffix = f".{player}" if player.isdigit() else ""
+    return os.path.join(matchstats_dir(), f"{key}-{code_ver}{suffix}.json")
 
 
-def read_matchstats(path: str, code_ver: str) -> dict | None:
+def read_gone_matchstats(entry: dict, code_ver: str) -> dict | None:
+    """The cached summary of a LINKED demo whose file was deleted (e.g. in CS2): the
+    key a linked file had is rebuilt from the size and time the library remembers."""
+    path, size, mtime_ns = entry.get("path"), entry.get("size"), entry.get("mtime_ns")
+    if not path or size is None or mtime_ns is None:
+        return None
+    key = f"{link_id(os.path.realpath(os.path.abspath(path)))[:8]}-{size:x}{mtime_ns:x}"
+    return _read_stats_file(os.path.join(matchstats_dir(), f"{key}-{code_ver}.json"))
+
+
+def read_matchstats(path: str, code_ver: str, player: str = "") -> dict | None:
     """The cached match summary (JSON), or None (missing, stale, broken)."""
-    f = _matchstats_file(path, code_ver)
+    return _read_stats_file(_matchstats_file(path, code_ver, player))
+
+
+def _read_stats_file(f: str | None) -> dict | None:
     if not f or not os.path.isfile(f):
         return None
     d = read_json(f)
@@ -142,16 +157,17 @@ def read_matchstats(path: str, code_ver: str) -> dict | None:
     return d or None
 
 
-def write_matchstats(path: str, code_ver: str, d: dict) -> bool:
+def write_matchstats(path: str, code_ver: str, d: dict, player: str = "") -> bool:
     """Cache the match summary (atomic); older code versions are dropped."""
-    f = _matchstats_file(path, code_ver)
+    f = _matchstats_file(path, code_ver, player)
     if not f or not write_json(f, d):
         return False
     key = os.path.basename(f).split("-")[0]
     try:
         for other in os.listdir(matchstats_dir()):
             full = os.path.join(matchstats_dir(), other)
-            if other.startswith(f"{key}-") and full != f:
+            current = os.path.basename(_matchstats_file(path, code_ver))[: -len("json")]
+            if other.startswith(f"{key}-") and not other.startswith(current):
                 _unlink_freed(full)
     except OSError:
         pass
@@ -171,10 +187,8 @@ def dir_size(path: str) -> int:
     total = 0
     for root, _dirs, names in os.walk(path):
         for n in names:
-            try:
+            with contextlib.suppress(OSError):
                 total += os.path.getsize(os.path.join(root, n))
-            except OSError:
-                pass
     return total
 
 
@@ -192,6 +206,7 @@ def storage_report() -> dict:
         "unpacked": dir_size(unpacked_dir()),
         "radars": dir_size(radars_dir()),
         "icons": dir_size(icons_dir()),
+        "map_artwork": dir_size(map_artwork_dir()),
     }
 
 
@@ -215,6 +230,22 @@ def clear_icons() -> int:
     try:
         for n in os.listdir(icons_dir()):
             freed += _unlink_freed(os.path.join(icons_dir(), n))
+    except OSError:
+        pass
+    return freed
+
+
+_ARTWORK_FILE = re.compile(r"(manifest\.json|[a-z0-9_]+-(icon|scene-\d)\.webp|\.fetch_failed|.*\.part)$")
+
+
+def clear_map_artwork() -> int:
+    """Delete the downloaded map icons and loading screens; returns the bytes freed.
+    Only the downloader's own files: the folder can be pointed anywhere."""
+    freed = 0
+    try:
+        for n in os.listdir(map_artwork_dir()):
+            if _ARTWORK_FILE.match(n):
+                freed += _unlink_freed(os.path.join(map_artwork_dir(), n))
     except OSError:
         pass
     return freed

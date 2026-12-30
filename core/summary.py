@@ -233,7 +233,7 @@ def player_summary(
     safe: float = SAFE_DIST,
     strict: float = STRICT_DIST,
     hurts: pd.DataFrame | None = None,
-    f: "Filters | None" = None,
+    f: Filters | None = None,
     facts: bool = True,
 ) -> pd.DataFrame:
     """One row per player. Round-structure numbers follow the round range and side of `f`,

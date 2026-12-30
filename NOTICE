@@ -7,7 +7,7 @@ are collected in THIRD_PARTY_LICENSES.md:
   * The "eye" icons in the 2D replay player list come from Lucide
     (https://lucide.dev), ISC License.
 
-This repository does NOT contain Valve's artwork. The radar images and the
+This repository does NOT contain Valve's artwork. The radar images, rank icons and the
 weapon / status icons are Valve's art; they are downloaded onto the user's
 machine by tools/fetch_radars.py and tools/fetch_icons.py and stay out of
 version control. See docs/ASSETS.md for the provenance and the pinned

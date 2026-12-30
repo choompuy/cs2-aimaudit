@@ -21,12 +21,13 @@ import os
 import re
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, UTC
+import contextlib
 
 __all__ = [
     "LOG_MAX_LINES", "accounts_path", "data_dir", "data_dir_is_fallback", "demo_key",
     "demos_dir", "human_size", "icons_dir", "log_note", "logs_dir",
-    "matches_cache_path", "matchstats_dir", "parsed_dir", "radars_dir", "state_path",
+    "map_artwork_dir", "matches_cache_path", "matchstats_dir", "parsed_dir", "radars_dir", "state_path",
     "tools_dir", "unpacked_dir", "user_desktop", "user_env",
 ]
 
@@ -104,10 +105,8 @@ def data_dir_is_fallback() -> bool:
 
 def _sub(*parts: str) -> str:
     p = os.path.join(data_dir(), *parts)
-    try:
+    with contextlib.suppress(OSError):
         os.makedirs(p, exist_ok=True)
-    except OSError:
-        pass
     return p
 
 
@@ -132,6 +131,10 @@ def radars_dir() -> str:
     return _sub("radars")
 
 
+def map_artwork_dir() -> str:
+    return os.environ.get("AIMAUDIT_MAP_ARTWORK_DIR") or _sub("map-artwork")
+
+
 def icons_dir() -> str:
     """Weapon / status icons + manifest.json (tools/fetch_icons.py)."""
     return _sub("icons")
@@ -150,7 +153,7 @@ def log_note(tag: str, msg: str) -> None:
     """Append one `<utc iso time> <tag>: <msg>` line to data/logs/notes.log."""
     f = os.path.join(logs_dir(), "notes.log")
     try:
-        line = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {tag}: {msg}\n"
+        line = f"{datetime.now(UTC).isoformat(timespec='seconds')} {tag}: {msg}\n"
         try:
             with open(f, encoding="utf-8") as fh:
                 old = fh.readlines()
@@ -239,7 +242,7 @@ def human_size(n: float) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(
+    return datetime.now(UTC).isoformat(
         timespec="microseconds"
     )  # sortable, no ties
 

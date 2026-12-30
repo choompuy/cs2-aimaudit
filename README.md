@@ -4,7 +4,7 @@
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
-![UI](https://img.shields.io/badge/UI-Streamlit-FF4B4B)
+![UI](https://img.shields.io/badge/UI-React%20%2B%20FastAPI-61DAFB)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20local-green)
 
 English · [Русский](README_RU.md)
@@ -17,7 +17,7 @@ CS2-AimAudit turns a Counter-Strike 2 match demo (`.dem`) into a coach-style aft
 - **Dashboard** — the saved player (SteamID64 + display name, picked on the first open, changed in the header) across every analyzed match: summary tiles in three rows - overall (Rating 1.0, win rate, K/D, ADR, KAST), aim (HS, accuracy, first-shot accuracy, pre-aim error, duel time, counter-strafe) and impact (opening duels, kills per round, multi-kill rounds, clutches, traded deaths, rounds won) - with per-match sparklines and deltas against the previous window of the same size, automatic insights with their sample sizes and a what-to-train line, the per-match trend with a rolling mean, breakdowns (map / side / weapon / distance / duel type), a duel-metric distribution with the median and p25–p75, the form (last results, streaks) with personal bests, 1v1-1v5 clutches, 2K-ace rounds, the best/worst card and the recent matches (K/D/A, rating, KAST, pre-aim; a row click opens the match); the breakdowns and the recent matches use the app's own sortable table, with the rates graded by their norms. The CSV export sits in the header. It reads the cached per-match summaries only; a match without one is recomputed on a background thread. The filters (side, maps, period, source) are shareable in the link.
 - **Matches** — every match of every source in one dense table: map, date, score (coloured by result, with the W/L/D letter), pool (Matchmaking Competitive / Premier / FACEIT / Manual upload), your Rating 1.0, kills / deaths, ADR, KAST, accuracy and the action. Click a row to open the match when the demo is in the library — or to download / import it when it is not (a finished download is analyzed right away). Tick the checkbox of several rows and press **Download selected ({n})** to fetch and analyze them all in one go; the newest of them opens at the end. Filters (period, map, pool, result) in one row, **Refresh** and **Add match** (pick demo files) next to it.
 - **Match view** — the open match's header (back to the list, the map and the score, the result, the mode / source / date) with the tabs Overview · Shooting · Duels · Utility · Map · 2D replay, the player picker next to them and the analysis filters underneath: only those that apply to the tab (Shooting picks its weapons in its own table and has none, Utility only Rounds and Side, the 2D replay none).
-- **Settings** — the analysis sliders, accounts (SteamID64, the replays folder, the share-code import, the Steam helper), Library and storage (sizes, delete a demo, clear the cache), privacy, the app version and the link to report a problem.
+- **Settings** — the analysis sliders, accounts (SteamID64 and the replays folder), the Steam helper, Library and storage (sizes, delete a demo, clear the cache), privacy, the app version and the link to report a problem.
 - **Overview** — every player in one table, the scoreboard first (Rating 1.0, kills / deaths, ADR, KAST), then the aim: accuracy, HS%, shots on the move, "risky shots", shoots-first rate, aim error, duel duration, and the best / most-died-to weapon as kill-feed silhouettes (the localized name in the tooltip and as the text fallback). K/D (as kills / deaths and as a ratio), Rating, KAST, ADR, assists, 2K+ rounds, clutches, opening duels and trades follow the **Side** and **Rounds** filters. Tick a row's checkbox to analyze that player; the **All columns** toggle adds the detail metrics (incl. assists, K/D ratio, 2K+ rounds, clutches won / played, first-shot accuracy and opening-duel winrate).
 - **Shooting** — the top three things to work on, metric tiles with a fill bar coloured against a rough norm (the tick on the bar), where your hits land, speed at every shot (stopped vs on the move), the speed-vs-distance risk chart and per-weapon stats.
 - **Duels** — every duel with distance, who fired first, aim error at the first shot, and flags: no-scope, through smoke, wallbang, blinded. Aim error and speed are coloured by the same norms, so a badly played duel stands out. Where a duel happened is on the **Map** (the tooltip names the zone; wheel zooms, drag pans, double click resets).
@@ -40,7 +40,8 @@ Double-click `start.bat`. It prints what it is doing and pauses on any error:
 1. checks for Python 3.13 (it also finds it through the `py` launcher),
 2. creates `.venv` and installs the packages (the first run takes 1–3 min),
 3. downloads the radar images for the Map page and the weapon / status icons, once (about 3 MB together, see [below](#radar-images-for-the-map-page) and [Weapon and status icons](#weapon-and-status-icons)),
-4. starts the app and opens a browser tab.
+4. builds the web client (needs Node.js 24 LTS),
+5. starts the local server and opens a browser tab.
 
 Or manually, in a terminal in the project folder:
 
@@ -52,10 +53,12 @@ python -m venv .venv
 pip install -r requirements.txt
 python tools\fetch_radars.py
 python tools\fetch_icons.py
-streamlit run app.py
+npm ci --prefix web
+npm run build --prefix web
+python -m server --open
 ```
 
-Requires Windows and Python 3.13 (the exact version CI tests, matching the pinned dependencies in `requirements.txt`) and a CS2 match demo (`.dem`).
+Requires Windows, Python 3.13 (the exact version CI tests, matching the pinned dependencies in `requirements.txt`), Node.js 24 LTS to build the interface, and a CS2 match demo (`.dem`). The app runs entirely on `127.0.0.1`; the desktop build needs neither Python nor Node.js.
 
 ### Where to get a demo
 
@@ -72,7 +75,7 @@ The **Matches** page lists your recent **Steam / Valve Matchmaking** games and y
 Valve only exposes recent matches through the running Steam client, so the app uses [boiler-writter](https://github.com/akiver/boiler-writter) — a small MIT-licensed console tool. Press **Install Steam helper**: a pinned release is downloaded from GitHub, checked against a SHA-256 hash pinned in the code, and unpacked into `data\tools`. Your Steam password is never asked, stored or sent; for a couple of seconds your Steam status may show CS2 running — that is how the match list is fetched. The Game Coordinator returns roughly your last 8 matches, each with a direct demo link (`replay*.valve.net`, valid for about a month).
 
 - Demos you downloaded yourself in CS2 (Watch → Your Matches) are found in the `replays` folder and offered with an *Import and open* action.
-- For an older match, paste its **share code** (`CSGO-…`) in *Settings → Accounts* and press **Add by code**.
+- You can also import any demo file (`.dem` and supported compressed formats) directly from the **Matches** page.
 - Set your **SteamID64** in *Settings → Accounts* to get win/loss and your own numbers (the helper usually detects the logged-in account on its own).
 
 The table is ordered by date (newest first). The filters above it narrow it by period, map, pool (Competitive / Premier / FACEIT / Manual upload) and result; opening a match — or finishing a download — computes its summary on the way in, for free. A demo without a known "you" (no SteamID64 set, nobody picked yet) asks once when you open it: the **Remember in Settings** checkbox saves the picked SteamID globally (every future match, also the ones you download, knows who you are at once), without it the pick applies to that demo only. The **⋮** menu next to the player row in the match view says "this is not me": pick another player there and the summary and the whole analysis recompute — with the same remember choice. A per-match pick always beats the global SteamID. **Delete all demos** clears the whole library in one confirmed click, single demos are deleted in *Settings → Library and storage*.
@@ -90,7 +93,7 @@ There is one way into a match: the **Matches** list. **Add match** opens the fil
 - **Add match** adds the demo **by its path**: nothing is copied, the file stays where it is, no duplicate. If it is moved, renamed or its drive is not connected, the app says so and offers **Locate the file…** or **Remove from list**. Removing a linked demo only removes the list entry and its cache, never your file.
 - Compressed demos (`.bz2`, `.gz`, `.zst`, `.zip`) are unpacked into the cache automatically.
 
-**Everything the app stores lives in one folder next to `start.bat`, and `start.bat` keeps Python, pip and Streamlit from writing anywhere else:**
+**Everything the app stores lives in one folder next to `start.bat`, and `start.bat` keeps Python, pip and npm from writing anywhere else:**
 
 ```
 data/
@@ -100,9 +103,10 @@ data/
     matchstats/ per-match summaries (K/D, HS%, ...) for the Matches table
     unpacked/   demos unpacked from .bz2 / .gz / .zst / .zip
     pip/        pip's download cache
+    npm/        npm's download cache (building the web client)
     pycache/    compiled .pyc files
     tmp/        the temp folder (TEMP / TMP point here)
-  home/         Streamlit's own ~/.streamlit (USERPROFILE points here)
+  home/         the user profile folder for the tools (USERPROFILE points here)
   radars/       radar images (downloaded by start.bat)
   icons/        weapon / status icons (downloaded by start.bat)
   tools/        the Steam helper (boiler-writter, installed from the Matches tab)
@@ -118,7 +122,7 @@ Open *Library and storage* in the app to see the folder, the sizes, remove or de
 
 ## Radar images for the Map page
 
-The Map page draws points on the real radar. The radar images are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (about 3 MB from the public [awpy-data](https://github.com/pnxenopoulos/awpy-data) release into `data\radars` next to `start.bat`). After that nothing is downloaded again. Without internet the app still works: points are drawn on a plain grid in game units, and `start.bat` tries again the next day.
+The Map page draws points on the real radar. The radar images are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (from [CS2 Map Icons](https://github.com/MurkyYT/cs2-map-icons) into `data\radars` next to `start.bat`). After that nothing is downloaded again. Without internet the app still works: points are drawn on a plain grid in game units, and `start.bat` tries again the next day.
 
 - Skip the download for good: set the environment variable `AIMAUDIT_NO_RADARS=1` (for example `setx AIMAUDIT_NO_RADARS 1`).
 - Download or update by hand: `python tools\fetch_radars.py`.
@@ -126,7 +130,7 @@ The Map page draws points on the real radar. The radar images are Valve's artwor
 
 ## Weapon and status icons
 
-The tables and the 2D replay show weapons and events the way the CS2 kill feed does: flat white silhouettes, tinted by the UI. The icons are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (about 1 MB from the public [cs2-react-hud](https://github.com/lexogrine/cs2-react-hud) project into `data\icons` next to `start.bat`, verified against SHA-256 hashes pinned in the code). After that nothing is downloaded again. Without the icons the app still works: every slot shows the localized weapon / event name as text, and `start.bat` tries again the next day. See [docs/ASSETS.md](docs/ASSETS.md) for the provenance and the security model (the SVGs are sanitized and hash-verified before use).
+The tables and the 2D replay show weapons and events the way the CS2 kill feed does: flat white silhouettes, tinted by the UI. The icons are Valve's artwork and are not part of this repository, so **`start.bat` downloads them for you the first time** (about 1 MB from the public [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) project into `data\icons` next to `start.bat`, verified against SHA-256 hashes pinned in the code). After that nothing is downloaded again. Without the icons the app still works: every slot shows the localized weapon / event name as text, and `start.bat` tries again the next day. See [docs/ASSETS.md](docs/ASSETS.md) for the provenance and the security model (the SVGs are sanitized and hash-verified before use).
 
 - Skip the download for good: set the environment variable `AIMAUDIT_NO_ICONS=1` (for example `setx AIMAUDIT_NO_ICONS 1`).
 - Download or update by hand: `python tools\fetch_icons.py`.
@@ -140,7 +144,7 @@ All parsing and analysis happen inside the app on your machine, and the app itse
 - the one-time radar and icon downloads of `start.bat` / `tools\fetch_radars.py` / `tools\fetch_icons.py` (switch them off with `AIMAUDIT_NO_RADARS=1` / `AIMAUDIT_NO_ICONS=1`);
 - the **Matches** tab, and only on a button press: `replay*.valve.net` (Valve demo files) and `github.com` (only while installing the Steam helper, after a SHA-256 check). Set `AIMAUDIT_OFFLINE=1` to disable all of it.
 
-No telemetry is collected and your demos are not uploaded anywhere; the match import needs no accounts, keys or passwords. The bundled `.streamlit/config.toml` also disables Streamlit's own anonymous usage statistics (`gatherUsageStats = false`) — if you copy or replace that file, keep the setting.
+No telemetry is collected and your demos are not uploaded anywhere; the match import needs no accounts, keys or passwords.
 
 ## Reading the numbers
 
@@ -165,14 +169,20 @@ The in-app **Guide** tab explains the risk model and the limitations: sensitivit
 pip install -r requirements-dev.txt
 npm ci --prefix tests/js         # once, needs Node; without it the JS tests are skipped
 pytest                           # no .dem file and no network needed
-pytest --full                    # what CI runs: every page and locale
+npm ci --prefix web
+npm run typecheck --prefix web
+npm test --prefix web
+npm run format --prefix web       # format the frontend
+npm run format:check --prefix web # verify formatting
+npm run dev --prefix web         # Vite with /api proxied to python -m server (port 8765)
 ```
 
 - `core/` — parsing and all metrics (demoparser2), no UI code.
 - `sources/` — match import from Steam: the provider, the HTTP
   transport, the protobuf reader and the inbox (also no UI code).
-- `app.py` — Streamlit entry point (dispatcher); the pages live in `views/`,
-  the shell in `shell.py`, the filter panel in `filters_ui.py`.
+- `server/` — the local FastAPI service: API routes, caches, background jobs
+  and the JSON read models the client draws.
+- `web/` — the React + TypeScript client (Vite, Recharts, the 2D replay canvas).
 - `ui/tables.toml` — the table schema: formats, sorting, grading and bars
   for every grid, described as data.
 - `i18n.py` + `i18n/en.toml` / `i18n/ru.toml` — UI strings, one flat file
@@ -190,3 +200,6 @@ CS2-AimAudit is an independent open-source project. It is not affiliated with, e
 ## License
 
 [MIT](LICENSE)
+## Desktop app
+
+The Windows desktop build (one `.exe` in a WebView2 window) and its prerequisite are documented in [desktop/README.md](desktop/README.md). Build it with `tools/build_desktop.ps1` or run the manual **Windows desktop build** GitHub Actions workflow.

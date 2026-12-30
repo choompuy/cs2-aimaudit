@@ -1,7 +1,7 @@
 """Weapon and status icons (flat silhouettes, CS2 kill-feed style).
 
 The art is Valve's and lives in the data folder (tools/fetch_icons.py, docs/ASSETS.md);
-without it every call answers "no icon" and the UI shows text. No Streamlit at import
+without it every call answers "no icon" and the UI shows text. No web framework at import
 time.
 
 An icon is never inlined as raw SVG: sanitized on save and on load, handed out as a data
@@ -311,28 +311,26 @@ def weapon_key(name) -> str | None:
     return "knife" if w.startswith("knife") and icon("knife") else None
 
 
-def _translator():
-    from ui.schema import translator  # lazy: no Streamlit at import time
-
-    return translator()
+def _translator(t=None):
+    return t or i18n.make_t(next(iter(i18n.LANGS)))
 
 
-def weapon_label(name) -> str:
+def weapon_label(name, t=None) -> str:
     """The display name for tooltips / fallback text: t("weapon_<key>") when
     it exists, else the normalized name as the demo spells it."""
     w = weapon_id(name)
     if not w:
         return "N/A"
-    return _translator()(f"weapon_{w}") if f"weapon_{w}" in i18n.STR["en"] else w
+    return _translator(t)(f"weapon_{w}") if f"weapon_{w}" in i18n.STR["en"] else w
 
 
-def weapon_labels() -> dict[str, str]:
+def weapon_labels(t=None) -> dict[str, str]:
     """{weapon key: display name} of every weapon the locale names."""
-    t = _translator()
+    t = _translator(t)
     return {k.removeprefix("weapon_"): t(k) for k in i18n.STR["en"] if k.startswith("weapon_")}
 
 
-def weapon_cells(names) -> tuple[list[str], list[str], dict[str, list]]:
+def weapon_cells(names, t=None) -> tuple[list[str], list[str], dict[str, list]]:
     """(values, labels, icons) of a weapon column: icon keys (else names), display names
     (tooltip and text fallback) and the payload of the icons used."""
     vals: list[str] = []
@@ -341,7 +339,7 @@ def weapon_cells(names) -> tuple[list[str], list[str], dict[str, list]]:
     for n in names:
         k = weapon_key(n)
         vals.append(k or weapon_id(n))
-        labels.append(weapon_label(n))
+        labels.append(weapon_label(n, t))
         if k:
             keys.append(k)
     return vals, labels, payload(keys)

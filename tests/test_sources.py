@@ -1,6 +1,6 @@
 """
 Unit tests for the sources/ package (match import): the HTTP transport,
-the Steam provider, protobuf parsing, share codes, downloads and privacy.
+the Steam provider, protobuf parsing, downloads and privacy.
 No real network and no real Steam: urllib and the helper process are faked,
 every check runs against fixtures built in-memory.
 """
@@ -298,7 +298,7 @@ def test_store_files():
         rec = sm.MatchRecord(
             provider="steam",
             match_id="m1",
-            played_at=sm.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc),
+            played_at=sm.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC),
             score=(13, 5),
             result="win",
         )
@@ -549,15 +549,14 @@ def test_steam_records():
         r1, r2, r3, r4, r5, r6 = recs
         assert r1.result == "win" and r1.score == (13, 5), "group0 wins with match_result=1"
         assert r2.result == "loss" and r2.score == (7, 13), "match_result=2 -> my loss"
-        assert r2.mode == "Premier", "premier detected by the first roundstats flag"
+        assert r2.mode is None, "the ladder is read from the demo, not guessed from the list"
         assert r3.result == "tie" and r3.score == (12, 12), "draw -> tie"
-        assert r4.mode == "Wingman", "wingman mode for <= 4 players"
-        assert r1.mode == "Competitive", "competitive default"
+        assert r4.mode is None
+        assert r1.mode is None
         assert r5.demo == sm.DemoState.EXPIRED, "old match -> expired"
         assert r1.demo == sm.DemoState.READY, "fresh match with url -> ready"
         assert r1.map_name == "de_mirage", "map carried"
         assert r6.map_name == "de_inferno", "map from the reservation game_type"
-        assert r1.extra.get("share_code", "").startswith("CSGO-"), "share code in extra"
         assert len(runner.calls) == 1 and runner.calls[0][0][1].endswith("matches.info"), "runner got [exe, out]"
 
         # my account unknown -> result/score None but the list still shows
@@ -595,59 +594,6 @@ def test_steam_helper_errors():
             prov4.list_matches(5)
         e = exc_info.value
         assert e.key == "src_err_helper_comm", "timeout -> friendly error"
-
-
-def test_steam_sharecode():
-    from sources import steam as ssteam
-
-    # reference: ValvePython/csgo sharecode.py, verbatim semantics
-    dictionary = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789"
-
-    def _vp_decode(code):
-        import re as _re
-
-        if not _re.match(r"^(CSGO)?(-?[%s]{5}){5}$" % dictionary, code):
-            raise ValueError("Invalid share code")
-        c = _re.sub("CSGO-|-", "", code)[::-1]
-        a = 0
-        for ch in c:
-            a = a * len(dictionary) + dictionary.index(ch)
-        r = 0
-        for n in range(0, 144, 8):
-            r = (r << 8) + ((a >> n) & 0xFF)
-        return {"matchid": r & (2**64 - 1), "outcomeid": (r >> 64) & (2**64 - 1), "token": (r >> 128) & 0xFFFF}
-
-    rng = iter(__import__("random").Random(20261114).getrandbits(64) for _ in iter(int, 1))
-    ok_roundtrip = True
-    ok_reference = True
-    for i in range(200):
-        mid, oid, tv = next(rng), next(rng), next(rng) & 0xFFFF
-        code = ssteam.encode_share_code(mid, oid, tv)
-        back = ssteam.decode_share_code(code)
-        if back != (mid, oid, tv):
-            ok_roundtrip = False
-            break
-        if _vp_decode(code) != {"matchid": mid, "outcomeid": oid, "token": tv}:
-            ok_reference = False
-            break
-    assert ok_roundtrip, "share code round-trip (200 random)"
-    assert ok_reference, "share code matches the ValvePython reference"
-
-    for bad in ("", "CSGO-aaaaa-aaaaa-aaaaa-aaaaa-aaaa", "CSGO-bMGEk-GdDzw-bTO2R-hbGti-bdOe", "XXXX-bMGEk-GdDzw-bTO2R-hbGti-bdOeO"):
-        with pytest.raises(sm.ShareCodeError):
-            ssteam.decode_share_code(bad)
-
-    # match_by_share_code feeds the decoded ids to the helper
-    with _DataDir():
-        _fake_install_helper()
-        accounts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        data = _enc_matchlist([_enc_match(987654321, 1730000000, accounts, match_result=1, team_scores=(13, 9))])
-        code = ssteam.encode_share_code(987654321, 101, 27020)
-        prov, runner, _ = _steam_provider(file_bytes=data)
-        rec = prov.match_by_share_code(code)
-        assert rec.match_id == "987654321", "share code match decoded"
-        args = runner.calls[0][0][2:]
-        assert args == ["987654321", "101", "27020"], "helper got matchId outcomeId tokenId"
 
 
 def test_steam_helper_install():
@@ -788,65 +734,3 @@ def test_inbox():
         empty = os.path.join(store.data_dir(), "empty-replays")
         os.makedirs(empty, exist_ok=True)
         assert inbox.replays_records(replays_dir=empty) == [], "empty folder -> no records"
-
-
-def test_no_sockets_in_app():
-    """Opening the app on the Matches page must not open a network socket.
-
-    Streamlit's AppTest builds an asyncio self-pipe: on Linux that is a
-    native AF_UNIX pair (allowed below), but on Windows socketpair() is
-    emulated in pure Python over the loopback - ONE call constructs three
-    AF_INET sockets (listener + client + the accepted one), all bound to
-    127.0.0.1. That is the test harness talking to itself, not the app
-    talking to the network, so socketpair() runs with the recorder off;
-    every other internet socket still fails the test.
-    """
-    calls = []
-    quiet = [False]
-
-    class _NoInet(socket.socket):
-        def __init__(self, *a, **kw):
-            family = a[0] if a else kw.get("family")
-            if family not in (socket.AF_INET, socket.AF_INET6):
-                super().__init__(*a, **kw)
-                return
-            if not quiet[0]:
-                import traceback
-
-                where = " <- ".join(
-                    f"{f.filename.rsplit('/', 1)[-1]}:{f.name}"
-                    for f in traceback.extract_stack()[-4:-1]
-                )
-                calls.append(("socket", family, where))
-            super().__init__(*a, **kw)
-
-    def _quiet_socketpair(*a, **kw):
-        # Windows' socketpair fallback (Lib/socket.py): loopback-only by
-        # construction (bind to 127.0.0.1 / ::1, port 0, peers verified),
-        # so the sockets it builds never reach any network
-        quiet[0] = True
-        try:
-            return orig_socketpair(*a, **kw)
-        finally:
-            quiet[0] = False
-
-    orig_socket = socket.socket
-    orig_socketpair = socket.socketpair
-    orig_urlopen = urllib.request.urlopen
-    socket.socket = _NoInet
-    socket.socketpair = _quiet_socketpair
-    urllib.request.urlopen = lambda *a, **kw: calls.append(("urlopen", None))
-    try:
-        from streamlit.testing.v1 import AppTest
-
-        with _DataDir():
-            at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
-            at.session_state["page"] = "matches"
-            at.run()
-            clean = not at.exception
-        assert clean, "the Matches page renders without exceptions"
-        assert not calls, "no network sockets while the app runs"
-    finally:
-        socket.socket = orig_socket
-        socket.socketpair = orig_socketpair
-        urllib.request.urlopen = orig_urlopen

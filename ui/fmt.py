@@ -86,12 +86,6 @@ def fmt_signed(v, nd: int = 2, unit: str = "") -> str:
     return f"{x:+.{nd}f}{unit}"
 
 
-def fmt_val(v, nd: int = 2, unit: str = "") -> str:
-    """A generic value with decimals and a unit (the views' escape hatch -
- prefer the named helpers above)."""
-    return _num(v, nd) + unit
-
-
 # --------------------------------------------------------------- the names
 # version of its raw name.
 _WEAPON_NAMES = {
@@ -204,18 +198,6 @@ def n_wins(n: int, lang: str) -> str:
     if lang == "ru":
         return f"{n} {plural(n, 'победа', 'победы', 'побед')}"
     return f"{n} {plural_en(n, 'win', 'wins')}"
-
-
-def n_duels(n: int, lang: str) -> str:
-    if lang == "ru":
-        return f"{n} {plural(n, 'дуэль', 'дуэли', 'дуэлей')}"
-    return f"{n} {plural_en(n, 'duel', 'duels')}"
-
-
-def n_ties(n: int, lang: str) -> str:
-    if lang == "ru":
-        return f"{n} {plural(n, 'ничья', 'ничьи', 'ничьих')}"
-    return f"{n} {plural_en(n, 'tie', 'ties')}"
 
 
 # ------------------------------------------------------------ player names

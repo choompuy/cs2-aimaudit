@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import math
 import os
 import re
 
+import numpy as np
 import pandas as pd
 from demoparser2 import DemoParser
 
 import store
 from core.ids import fix_ids
+from core.duel_detail import DUEL_WINDOW_S, sight_ticks
 from core.model import NA, SIDE_PROPS, TEAMS, Demo, _round_col, _safe_int
 from core.nades import blind_rows, held_at_death, nade_throws, util_damage
 from core.phases import (
@@ -39,6 +42,38 @@ def load_state() -> dict:
 def save_state(d: dict) -> None:
     """Atomically save the state file; silent when the data folder is read-only."""
     store.write_json(store.state_path(), d)
+
+
+def _parse_ranks(parser, flookup, name_to_sid) -> dict:
+    """Last reported matchmaking rank per player, when the demo includes it."""
+    try:
+        rows = parser.parse_event("rank_update")
+    except Exception:  # noqa: BLE001 - optional event on older demos
+        return {}
+    if not isinstance(rows, pd.DataFrame) or rows.empty or "user_steamid" not in rows:
+        return {}
+    rows = rows.copy()
+    rows["sid"] = fix_ids(
+        rows["user_steamid"], flookup,
+        rows["user_name"] if "user_name" in rows else None, name_to_sid,
+    )
+    ranks = {}
+    for row in rows.sort_values("tick" if "tick" in rows else "sid").to_dict("records"):
+        sid = row["sid"]
+        if sid in (NA, None):
+            continue
+        try:
+            kind = int(row["rank_type_id"])
+            old, new = int(row["rank_old"]), int(row["rank_new"])
+            change = float(row.get("rank_change") or 0)
+            wins = int(row.get("num_wins") or 0)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if kind not in (11, 12) or new <= 0 or not math.isfinite(change):
+            continue
+        ranks[str(sid)] = {"type": kind, "old": old, "new": new, "change": change,
+                           "wins": wins}
+    return ranks
 
 
 def _parse_round_sides(
@@ -131,6 +166,7 @@ def load_demo(path: str, progress=None) -> Demo:
     util_hurts = util_damage(nade_hurts, round_windows)
     blinds = blind_rows(blinds_raw, round_windows)
     held = held_at_death(p, deaths, flookup, name_to_sid, round_windows)
+    sight = _parse_sight(p, deaths, flookup, name_to_sid, tickrate)
     return Demo(
         path,
         header,
@@ -150,7 +186,43 @@ def load_demo(path: str, progress=None) -> Demo:
         util_hurts=util_hurts,
         blinds=blinds,
         held=held,
+        ranks=_parse_ranks(p, flookup, name_to_sid),
+        sight=sight,
     )
+
+
+def _parse_sight(p, deaths, flookup, name_to_sid, tickrate: int) -> dict:
+    """When the two sides of each kill had each other in view before it:
+    (death tick, observer, target) -> ticks. Empty when the demo lacks the property."""
+    if not len(deaths) or not {"tick", "attacker_steamid", "user_steamid"} <= set(deaths.columns):
+        return {}
+    pairs: dict[int, list[tuple[str, str]]] = {}
+    for tick, attacker, victim in zip(deaths["tick"], deaths["attacker_steamid"], deaths["user_steamid"], strict=True):
+        pairs.setdefault(int(tick), []).append((str(attacker), str(victim)))
+    wanted = sight_ticks(pairs, tickrate)
+    if not wanted:
+        return {}
+    try:
+        state = p.parse_ticks(["approximate_spotted_by"], ticks=wanted)
+    except Exception:  # noqa: BLE001 - old parser / prop unavailable
+        return {}
+    if state is None or not len(state) or "approximate_spotted_by" not in state.columns:
+        return {}
+    ids = fix_ids(state["steamid"], flookup, state["name"] if "name" in state.columns else None, name_to_sid)
+    spotters: dict[tuple[int, str], set[str]] = {}
+    for tick, sid, by in zip(state["tick"], ids, state["approximate_spotted_by"], strict=True):
+        if isinstance(by, (list, tuple, set, np.ndarray)) and len(by):
+            spotters[(int(tick), str(sid))] = {str(int(x)) for x in by}
+    window = int(DUEL_WINDOW_S * tickrate)
+    sight: dict[tuple[int, str, str], list[int]] = {}
+    for death, duels in pairs.items():
+        ticks = [t for t in wanted if death - window <= t <= death]
+        for attacker, victim in duels:
+            for observer, target in ((attacker, victim), (victim, attacker)):
+                seen = [t for t in ticks if observer in spotters.get((t, target), ())]
+                if seen:
+                    sight[(death, observer, target)] = seen
+    return sight
 
 
 def _parse_version() -> str:
@@ -177,7 +249,7 @@ def _parse_version() -> str:
 PARSE_VERSION = _parse_version()
 
 
-def load_demo_cached(path: str, progress=None) -> tuple["Demo", bool]:
+def load_demo_cached(path: str, progress=None) -> tuple[Demo, bool]:
     """load_demo through the disk cache: (demo, from_cache). Only library demos are cached;
     any problem with the cache means parsing again."""
     cached = store.read_parsed(path, PARSE_VERSION)

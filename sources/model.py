@@ -50,7 +50,7 @@ class MatchRecord:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "MatchRecord":
+    def from_dict(cls, d: dict) -> MatchRecord:
         played = d.get("played_at")
         if isinstance(played, str):
             try:
@@ -119,10 +119,6 @@ class OfflineError(ProviderError):
 
 class DownloadCancelled(ProviderError):
     key = "src_err_cancelled"
-
-
-class ShareCodeError(ProviderError):
-    key = "src_err_sharecode"
 
 
 class HelperError(ProviderError):

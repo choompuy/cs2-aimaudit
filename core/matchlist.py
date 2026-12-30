@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from sources.model import DEMO_KEEP_DAYS, DemoState, MatchRecord
 
@@ -17,8 +17,8 @@ __all__ = ["KINDS", "MatchRow", "build_rows", "kind_of", "manual_demo_ready"]
 # the Source column's two values today (a provider id or your own file)
 SOURCE_FILE = "file"
 
-# official modes by name, FACEIT by provider, everything else your own upload
-KINDS = ("competitive", "premier", "faceit", "manual")
+# official modes by name, FACEIT by provider, otherwise Other until a demo identifies the mode
+KINDS = ("competitive", "premier", "wingman", "faceit", "other", "manual")
 
 
 def kind_of(provider: str | None, mode: str | None) -> str:
@@ -28,8 +28,12 @@ def kind_of(provider: str | None, mode: str | None) -> str:
         return "faceit"
     if "premier" in m:
         return "premier"
+    if "wingman" in m:
+        return "wingman"
     if "competitive" in m:
         return "competitive"
+    if provider == "steam":
+        return "other"
     if provider:
         return "competitive"
     return "manual"
@@ -53,6 +57,7 @@ class MatchRow:
     demo_state: str  # a DemoState value; DOWNLOADED once the demo is in
     missing: bool  # a linked demo whose file is gone (locate it again)
     stats: dict | None  # the cached per-match summary, when computed
+    page_url: str | None = None  # the match's page on the provider's site
 
     @property
     def source(self) -> str:
@@ -81,7 +86,7 @@ def _entry_time(entry: dict) -> datetime | None:
     mtime when known (the entry records it), else when it was added."""
     mt = entry.get("mtime_ns")
     if isinstance(mt, int) and mt > 0:
-        return datetime.fromtimestamp(mt / 1e9, tz=timezone.utc)
+        return datetime.fromtimestamp(mt / 1e9, tz=UTC)
     return _iso(entry.get("added"))
 
 
@@ -112,10 +117,11 @@ def _stats_of(stats_of, entry: dict | None):
 
 def _aged(rec: MatchRecord) -> str:
     """The record's demo state today: a list kept from an earlier refresh says "ready"
-    for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS)."""
-    if rec.demo == DemoState.READY and rec.played_at is not None:
-        w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=timezone.utc)
-        if datetime.now(timezone.utc) - w > timedelta(days=DEMO_KEEP_DAYS):
+    for a game whose demo Valve has deleted since (DEMO_KEEP_DAYS). FACEIT keeps
+    its demos on its own CDN, so the Valve retention window does not apply."""
+    if rec.demo == DemoState.READY and rec.provider == "steam" and rec.played_at is not None:
+        w = rec.played_at if rec.played_at.tzinfo else rec.played_at.replace(tzinfo=UTC)
+        if datetime.now(UTC) - w > timedelta(days=DEMO_KEEP_DAYS):
             return DemoState.EXPIRED
     return rec.demo
 
@@ -140,10 +146,14 @@ def _record_row(rec: MatchRecord, entry: dict | None, stats) -> MatchRow:
         score=rec.score or _score(st.get("score")) or _score(em.get("score")),
         result=rec.result or st.get("result") or em.get("result"),
         demo_state=(
-            DemoState.DOWNLOADED if entry is not None else _aged(rec)
+            # deleted in CS2 and still on Valve's servers: offer the download again
+            DemoState.DOWNLOADED
+            if entry is not None and not (entry.get("status") == "missing" and _aged(rec) == DemoState.READY)
+            else _aged(rec)
         ),
         missing=bool(entry is not None and entry.get("status") == "missing"),
         stats=stats,
+        page_url=rec.page_url or em.get("page_url"),
     )
 
 
@@ -168,6 +178,7 @@ def _library_row(e: dict, stats) -> MatchRow:
         demo_state=DemoState.DOWNLOADED,
         missing=bool(e.get("status") == "missing"),
         stats=stats,
+        page_url=m.get("page_url"),
     )
 
 
@@ -203,7 +214,7 @@ def build_rows(
         rows.append(_library_row(e, _stats_of(stats_of, e)))
 
     rows.sort(
-        key=lambda r: r.played_at or datetime.min.replace(tzinfo=timezone.utc),
+        key=lambda r: r.played_at or datetime.min.replace(tzinfo=UTC),
         reverse=True,
     )
     return rows
