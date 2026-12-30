@@ -442,6 +442,10 @@
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }
+.scope-prev {
+  margin-left: var(--space-xs);
+  color: var(--text-muted);
+}
 .trend-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11.875rem, 1fr));

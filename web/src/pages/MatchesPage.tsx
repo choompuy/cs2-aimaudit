@@ -1,5 +1,5 @@
 import { Button, FileButton } from '../components/Controls'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
@@ -7,14 +7,15 @@ import { api, type LibraryMatch, type LibraryResponse } from '../lib/api'
 import { DataTable, simplePayload } from '../components/DataTable'
 import type { Translate } from '../lib/i18n'
 import { PageHeader } from '../components/PageHeader'
-import { JobProgress, type JobData } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
 import { prettyMap } from '../lib/cells'
 import { useMapArtwork } from '../lib/mapArtwork'
 import { MapCell } from '../components/MapCell'
 import { RankDisplay } from '../components/PlayerIdentity'
 import { FaceitBadge } from '../components/FaceitBadge'
-import { ChoiceSwitch, DateRangeFields, FilterSelect, StateCheckList } from '../components/FilterFields'
+import { ChoiceList, DateRangeFields, FilterSelect, StateCheckList } from '../components/FilterFields'
+import { isJobActive, useJobs } from '../lib/jobs'
+import { useAccounts } from '../lib/accounts'
 
 type ImportStatus = {
   helper_installed: boolean
@@ -25,60 +26,74 @@ type ImportStatus = {
 
 const formatCount = (v: unknown) => (typeof v === 'number' ? String(Math.round(v)) : '—')
 
+/** persisted filter values: arrays now, a legacy single string still parses */
+function asList(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === 'string')
+  return typeof raw === 'string' && raw ? [raw] : []
+}
+
+const MATCHES_CAP = 120
 const MATCH_KINDS = ['competitive', 'premier', 'wingman', 'faceit', 'other'] as const
+// same set the file picker accepts
+const DEMO_FILE_RE = /\.(?:dem(?:\.(?:bz2|gz|zst))?|bz2|gz|zst|zip)$/i
 
-type RowActionMutation = UseMutationResult<
-  { job_id: string },
-  Error,
-  { action: 'download' | 'local'; matchId: string; provider?: string | null }
->
+type RowActionMutation = UseMutationResult<{ job_id: string }, Error, { action: 'download' | 'local'; matchId: string; provider?: string | null }>
 
-// the library's mutations, the running job and what a finished job refreshes
+// the library's mutations; submitted jobs show up in the global JobTray
 function useMatchActions() {
   const client = useQueryClient()
-  const [jobId, setJobId] = useState<string | null>(null)
+  const trackJob = () => client.invalidateQueries({ queryKey: ['jobs'] })
   const refreshAll = () => {
     client.invalidateQueries({ queryKey: ['library'] })
     client.invalidateQueries({ queryKey: ['dashboard'] })
   }
   const refresh = useMutation({
     mutationFn: () => api<{ job_id: string }>('/api/import/refresh', { method: 'POST' }),
-    onSuccess: (result) => setJobId(result.job_id),
+    onSuccess: trackJob,
   })
   const faceitRefresh = useMutation({
     mutationFn: () => api<{ job_id: string }>('/api/import/faceit/refresh', { method: 'POST' }),
-    onSuccess: (result) => setJobId(result.job_id),
+    onSuccess: trackJob,
   })
   const rowAction = useMutation({
     mutationFn: ({ action, matchId, provider }: { action: 'download' | 'local'; matchId: string; provider?: string | null }) =>
-      api<{ job_id: string }>(
-        `/api/import/${provider === 'faceit' ? 'faceit/download' : `${action}`}/${encodeURIComponent(matchId)}`,
-        { method: 'POST' },
-      ),
-    onSuccess: (result) => setJobId(result.job_id),
+      api<{ job_id: string }>(`/api/import/${provider === 'faceit' ? 'faceit/download' : `${action}`}/${encodeURIComponent(matchId)}`, {
+        method: 'POST',
+      }),
+    onSuccess: trackJob,
   })
   const upload = useMutation({
-    mutationFn: (file: File) =>
-      api('/api/settings/library/upload?filename=' + encodeURIComponent(file.name), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: file,
-      }),
-    onSuccess: refreshAll,
+    // one POST per file, sequentially: each demo can be hundreds of MB and
+    // parallel streams would saturate the same local server anyway
+    mutationFn: async (files: File[]) => {
+      const failures: string[] = []
+      let imported = 0
+      for (const file of files) {
+        try {
+          await api('/api/settings/library/upload?filename=' + encodeURIComponent(file.name), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: file,
+          })
+          imported += 1
+        } catch (error) {
+          failures.push(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (failures.length) {
+        throw new Error(
+          `${imported}/${files.length} imported. Failed: ${failures.slice(0, 5).join('; ')}${failures.length > 5 ? ` …+${failures.length - 5}` : ''}`,
+        )
+      }
+      return { imported }
+    },
+    onSettled: refreshAll,
   })
   const remove = useMutation({
     mutationFn: (demoId: string) => api(`/api/library/${encodeURIComponent(demoId)}`, { method: 'DELETE' }),
     onSuccess: refreshAll,
   })
-  const finishJob = useCallback(
-    (_job: JobData) => {
-      client.invalidateQueries({ queryKey: ['library'] })
-      client.invalidateQueries({ queryKey: ['dashboard'] })
-      client.invalidateQueries({ queryKey: ['import-status'] })
-    },
-    [client],
-  )
-  return { jobId, refresh, faceitRefresh, rowAction, upload, remove, finishJob }
+  return { refresh, faceitRefresh, rowAction, upload, remove }
 }
 
 function MatchesHeaderActions({
@@ -95,31 +110,47 @@ function MatchesHeaderActions({
   faceitTitle?: string
   refresh: UseMutationResult<{ job_id: string }, Error, void>
   faceitRefresh: UseMutationResult<{ job_id: string }, Error, void>
-  upload: UseMutationResult<unknown, Error, File>
+  upload: UseMutationResult<unknown, Error, File[]>
   t: Translate
 }) {
+  // a refresh job keeps running after the POST returns; keep the button busy
+  // until the job itself reaches a final state
+  const jobs = useJobs().data?.jobs ?? []
+  const steamBusy = jobs.some((job) => job.kind === 'refresh_matches' && isJobActive(job))
+  const faceitBusy = jobs.some((job) => job.kind === 'refresh_faceit' && isJobActive(job))
+  const steamLabel = refresh.isPending
+    ? t('refreshing', 'Starting…')
+    : steamBusy
+      ? t('job_running', 'Running')
+      : t('refresh_steam_matches', 'Refresh Steam matches')
+  const faceitLabel = faceitRefresh.isPending
+    ? t('refreshing', 'Starting…')
+    : faceitBusy
+      ? t('job_running', 'Running')
+      : faceitReady
+        ? t('refresh_faceit_matches', 'Refresh FACEIT matches')
+        : t('faceit_not_connected_btn', 'FACEIT is not connected')
   return (
     <div className="matches-actions">
       <Button
-        disabled={!faceitReady || faceitRefresh.isPending}
+        className="action-stable"
+        disabled={!faceitReady || faceitRefresh.isPending || faceitBusy}
         title={faceitTitle}
         onClick={() => faceitRefresh.mutate()}
       >
-        {faceitRefresh.isPending
-          ? t('refreshing', 'Starting…')
-          : faceitReady
-            ? t('refresh_faceit_matches', 'Refresh FACEIT matches')
-            : t('faceit_not_connected_btn', 'FACEIT is not connected')}
+        {faceitLabel}
       </Button>
-      <Button disabled={!helperReady || refresh.isPending} onClick={() => refresh.mutate()}>
-        {refresh.isPending ? t('refreshing', 'Starting…') : t('refresh_steam_matches', 'Refresh Steam matches')}
+      <Button className="action-stable" disabled={!helperReady || refresh.isPending || steamBusy} onClick={() => refresh.mutate()}>
+        {steamLabel}
       </Button>
       <FileButton
+        className="action-stable"
         accept=".dem,.dem.bz2,.dem.gz,.dem.zst,.bz2,.gz,.zst,.zip"
+        multiple
         disabled={upload.isPending}
         onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) upload.mutate(file)
+          const files = Array.from(event.target.files ?? [])
+          if (files.length) upload.mutate(files)
           event.currentTarget.value = ''
         }}
       >
@@ -216,8 +247,7 @@ function RowAction({
         {t('import', 'Import')}
       </Button>
     )
-  else if (match.demo_state === 'expired')
-    action = <span className="table-muted">{t('demo_expired', 'Download expired')}</span>
+  else if (match.demo_state === 'expired') action = <span className="table-muted">{t('demo_expired', 'Download expired')}</span>
   return (
     <>
       {action}
@@ -228,19 +258,19 @@ function RowAction({
 
 export function MatchesPage() {
   const { t, language } = useTranslations()
+  const accounts = useAccounts()
+  const account = accounts.data?.active ?? ''
   const library = useQuery({
-    queryKey: ['library'],
-    queryFn: () => api<LibraryResponse>('/api/library'),
+    queryKey: ['library', account],
+    queryFn: () => api<LibraryResponse>(`/api/library?account=${encodeURIComponent(account)}`),
     refetchInterval: (query) => (query.state.data?.ranks_pending ? 3000 : false),
   })
   const importStatus = useQuery({ queryKey: ['import-status'], queryFn: () => api<ImportStatus>('/api/import/status') })
-  const { jobId, refresh, faceitRefresh, rowAction, upload, remove, finishJob } = useMatchActions()
+  const { refresh, faceitRefresh, rowAction, upload, remove } = useMatchActions()
   const helperReady = importStatus.data?.helper_installed ?? false
   const faceitReady = importStatus.data?.faceit?.configured ?? false
   const faceitTitle =
-    importStatus.data && !faceitReady
-      ? t('faceit_not_configured', 'FACEIT is not connected — add an API key in Settings.')
-      : undefined
+    importStatus.data && !faceitReady ? t('faceit_not_configured', 'FACEIT is not connected — add an API key in Settings.') : undefined
   const navigate = useNavigate()
   const byKey = useMemo(() => new Map((library.data?.matches ?? []).map((match) => [match.key, match])), [library.data])
   const { artOf } = useMapArtwork(
@@ -248,9 +278,16 @@ export function MatchesPage() {
     true,
   )
   const [mapSelList, setMapSelList] = usePersistentState<string[]>('matches.filters.maps', [])
-  const [result, setResult] = usePersistentState<string>('matches.filters.result', '')
-  const [mode, setMode] = usePersistentState<string>('matches.filters.mode', '')
-  const [downloadedOnly, setDownloadedOnly] = usePersistentState<boolean>('matches.filters.downloaded', false)
+  // '' | 'yes' | 'no'; a legacy boolean `true` from the old checkbox reads as 'yes'
+  const [downloadedSelRaw, setDownloadedSel] = usePersistentState<string>('matches.filters.downloaded', '')
+  const downloadedSel = downloadedSelRaw === 'yes' || (downloadedSelRaw as unknown) === true ? 'yes' : downloadedSelRaw === 'no' ? 'no' : ''
+  // result/mode are multi-selects now; a legacy single string reads as a one-item set
+  const [resultRaw, setResultList] = usePersistentState<unknown>('matches.filters.result', [])
+  const [modeRaw, setModeList] = usePersistentState<unknown>('matches.filters.mode', '')
+  const resultSel = useMemo(() => new Set(asList(resultRaw)), [resultRaw])
+  const modeSel = useMemo(() => new Set(asList(modeRaw)), [modeRaw])
+  const setResultSel = useCallback((next: ReadonlySet<string>) => setResultList([...next]), [setResultList])
+  const setModeSel = useCallback((next: ReadonlySet<string>) => setModeList([...next]), [setModeList])
   const [dateFrom, setDateFrom] = usePersistentState<string>('matches.filters.date_from', '')
   const [dateTo, setDateTo] = usePersistentState<string>('matches.filters.date_to', '')
   const mapSel = useMemo(() => new Set(mapSelList), [mapSelList])
@@ -269,19 +306,48 @@ export function MatchesPage() {
     () =>
       (library.data?.matches ?? []).filter((match) => {
         if (mapSel.size && !(match.map && mapSel.has(match.map))) return false
-        if (result && match.result !== result) return false
-        if (mode && match.kind !== mode) return false
-        if (downloadedOnly && match.demo_state !== 'downloaded') return false
+        if (resultSel.size && !(match.result && resultSel.has(match.result))) return false
+        if (modeSel.size && !(match.kind && modeSel.has(match.kind))) return false
+        if (downloadedSel === 'yes' && match.demo_state !== 'downloaded') return false
+        if (downloadedSel === 'no' && match.demo_state === 'downloaded') return false
         const day = match.played_at?.slice(0, 10) ?? ''
         if (dateFrom && (!day || day < dateFrom)) return false
         if (dateTo && (!day || day > dateTo)) return false
         return true
       }),
-    [library.data, mapSel, result, mode, downloadedOnly, dateFrom, dateTo],
+    [library.data, mapSel, resultSel, modeSel, downloadedSel, dateFrom, dateTo],
   )
+  // the table stays usable at any history size: past the cap the filters narrow it
+  const shownMatches = useMemo(() => visibleMatches.slice(0, MATCHES_CAP), [visibleMatches])
+  const truncated = visibleMatches.length > MATCHES_CAP
+
+  // drag & drop anywhere on the page imports demo files through the same upload path
+  const [dragging, setDragging] = useState(false)
+  const dragHasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
+  const submitDropped = (event: DragEvent) => {
+    const demos = Array.from(event.dataTransfer.files).filter((file) => DEMO_FILE_RE.test(file.name))
+    if (demos.length && !upload.isPending) upload.mutate(demos)
+  }
+  const onDragEnter = (event: DragEvent) => {
+    if (!dragHasFiles(event)) return
+    event.preventDefault()
+    setDragging(true)
+  }
+  const onDragOver = (event: DragEvent) => {
+    if (dragHasFiles(event)) event.preventDefault()
+  }
+  const onDragLeave = (event: DragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+  }
+  const onDrop = (event: DragEvent) => {
+    if (!dragHasFiles(event)) return
+    event.preventDefault()
+    setDragging(false)
+    submitDropped(event)
+  }
 
   return (
-    <>
+    <div className="matches-page" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <PageHeader
         title={t('nav_matches', 'Matches')}
         description={t('steam_matches_history', 'Steam match history and local demo library')}
@@ -298,7 +364,6 @@ export function MatchesPage() {
         }
       />
       <ImportNotes helperReady={helperReady} status={importStatus.data} t={t} />
-      {jobId && <JobProgress jobId={jobId} onFinished={finishJob} />}
       {refresh.error && <div className="state-panel state-error">{refresh.error.message}</div>}
       {rowAction.error && <div className="state-panel state-error">{rowAction.error.message}</div>}
       {upload.error && <div className="state-panel state-error">{upload.error.message}</div>}
@@ -311,13 +376,13 @@ export function MatchesPage() {
             mapOptions={mapOptions}
             mapSel={mapSel}
             setMapSel={setMapSel}
-            result={result}
-            setResult={setResult}
+            resultSel={resultSel}
+            setResultSel={setResultSel}
             modeOptions={modeOptions}
-            mode={mode}
-            setMode={setMode}
-            downloadedOnly={downloadedOnly}
-            setDownloadedOnly={setDownloadedOnly}
+            modeSel={modeSel}
+            setModeSel={setModeSel}
+            downloadedSel={downloadedSel}
+            setDownloadedSel={setDownloadedSel}
             dateFrom={dateFrom}
             dateTo={dateTo}
             setDateRange={(from, to) => {
@@ -329,14 +394,18 @@ export function MatchesPage() {
           <section className="matches-list">
             <div className="table-toolbar">
               <strong>{t('match_count', 'Matches: {n}').replace('{n}', String(visibleMatches.length))}</strong>
-              <span>
-                {t('local_cache', 'Local cache')} · {library.data.signature}
-                {library.data.ranks_pending && ` · ${t('loading_match_ranks', 'Loading ranks…')}`}
-              </span>
+              <span>{library.data.ranks_pending && t('loading_match_ranks', 'Loading ranks…')}</span>
             </div>
+            {truncated && (
+              <p className="matches-note">
+                {t('matches_truncated', 'Showing the first {shown} of {total} matches — narrow the list with the date and other filters.')
+                  .replace('{shown}', String(MATCHES_CAP))
+                  .replace('{total}', String(visibleMatches.length))}
+              </p>
+            )}
             <DataTable
               settingsKey="matches-list"
-              payload={matchesPayload(visibleMatches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
+              payload={matchesPayload(shownMatches, t, language, library.data.benchmarks?.metrics?.rating?.bands)}
               renderCell={(column, row, text) =>
                 column.k === 'map' ? (
                   <MapCell icon={artOf(byKey.get(row.k)?.map)?.icon} name={text} />
@@ -367,7 +436,12 @@ export function MatchesPage() {
           </section>
         </>
       )}
-    </>
+      {dragging && (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-overlay-card">{t('drop_demos', 'Drop demo files to import')}</div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -376,13 +450,13 @@ function LibraryFilters({
   mapOptions,
   mapSel,
   setMapSel,
-  result,
-  setResult,
+  resultSel,
+  setResultSel,
   modeOptions,
-  mode,
-  setMode,
-  downloadedOnly,
-  setDownloadedOnly,
+  modeSel,
+  setModeSel,
+  downloadedSel,
+  setDownloadedSel,
   dateFrom,
   dateTo,
   setDateRange,
@@ -391,50 +465,34 @@ function LibraryFilters({
   mapOptions: { value: string; label: string }[]
   mapSel: ReadonlySet<string>
   setMapSel: (next: ReadonlySet<string>) => void
-  result: string
-  setResult: (value: string) => void
+  resultSel: ReadonlySet<string>
+  setResultSel: (next: ReadonlySet<string>) => void
   modeOptions: readonly string[]
-  mode: string
-  setMode: (value: string) => void
-  downloadedOnly: boolean
-  setDownloadedOnly: (value: boolean) => void
+  modeSel: ReadonlySet<string>
+  setModeSel: (next: ReadonlySet<string>) => void
+  downloadedSel: string
+  setDownloadedSel: (value: string) => void
   dateFrom: string
   dateTo: string
   setDateRange: (from: string, to: string) => void
   t: Translate
 }) {
   const datesActive = Boolean(dateFrom || dateTo)
-  const active = mapSel.size + (result ? 1 : 0) + (mode ? 1 : 0) + (downloadedOnly ? 1 : 0) + (datesActive ? 1 : 0)
+  const active = mapSel.size + resultSel.size + modeSel.size + (downloadedSel ? 1 : 0) + (datesActive ? 1 : 0)
+  const resultOptions = [
+    { value: 'win', label: t('result_win', 'Win') },
+    { value: 'loss', label: t('result_loss', 'Loss') },
+    { value: 'tie', label: t('result_tie', 'Tie') },
+  ]
+  const modeOpts = modeOptions.map((kind) => ({ value: kind, label: t(`kind_${kind}`, kind) }))
+  const downloadedOptions = [
+    { value: '', label: t('all', 'All') },
+    { value: 'yes', label: t('flt_downloaded', 'Downloaded') },
+    { value: 'no', label: t('flt_not_downloaded', 'Not downloaded') },
+  ]
+  const picked = (options: { value: string; label: string }[], value: string) => options.find((option) => option.value === value)?.label ?? ''
   return (
     <div className="filter-bar matches-filter-bar">
-      {mapOptions.length > 0 && (
-        <FilterSelect label={t('flt_map', 'Map')} count={mapSel.size}>
-          <StateCheckList options={mapOptions} selected={mapSel} onChange={setMapSel} />
-        </FilterSelect>
-      )}
-      <ChoiceSwitch
-        label={t('mflt_result', 'Result')}
-        value={result}
-        onChange={setResult}
-        options={[
-          { value: '', label: t('all', 'All') },
-          { value: 'win', label: t('result_win', 'Win') },
-          { value: 'loss', label: t('result_loss', 'Loss') },
-          { value: 'tie', label: t('result_tie', 'Tie') },
-        ]}
-      />
-      {modeOptions.length > 1 && (
-        <ChoiceSwitch
-          label={t('match_mode', 'Mode')}
-          value={mode}
-          onChange={setMode}
-          options={[{ value: '', label: t('all', 'All') }, ...modeOptions.map((kind) => ({ value: kind, label: t(`kind_${kind}`, kind) }))]}
-        />
-      )}
-      <label className="filter-check">
-        <input type="checkbox" checked={downloadedOnly} onChange={(event) => setDownloadedOnly(event.target.checked)} />
-        <span>{t('flt_downloaded', 'Downloaded')}</span>
-      </label>
       <details className="filter-popover">
         <summary className={datesActive ? 'selected' : undefined}>
           <span className="filter-summary-text">
@@ -446,14 +504,30 @@ function LibraryFilters({
           <DateRangeFields from={dateFrom} to={dateTo} onChange={setDateRange} t={t} />
         </div>
       </details>
+      {mapOptions.length > 0 && (
+        <FilterSelect label={t('flt_map', 'Map')} count={mapSel.size}>
+          <StateCheckList options={mapOptions} selected={mapSel} onChange={setMapSel} />
+        </FilterSelect>
+      )}
+      <FilterSelect label={t('mflt_result', 'Result')} count={resultSel.size}>
+        <StateCheckList options={resultOptions} selected={resultSel} onChange={setResultSel} />
+      </FilterSelect>
+      {modeOptions.length > 1 && (
+        <FilterSelect label={t('match_mode', 'Mode')} count={modeSel.size}>
+          <StateCheckList options={modeOpts} selected={modeSel} onChange={setModeSel} />
+        </FilterSelect>
+      )}
+      <FilterSelect label={`${t('flt_demo', 'Demo')}${downloadedSel ? ` · ${picked(downloadedOptions, downloadedSel)}` : ''}`}>
+        <ChoiceList name="matches-downloaded" options={downloadedOptions} value={downloadedSel} onChange={setDownloadedSel} />
+      </FilterSelect>
       <Button
         className="filter-reset"
         disabled={!active}
         onClick={() => {
           setMapSel(new Set())
-          setResult('')
-          setMode('')
-          setDownloadedOnly(false)
+          setResultSel(new Set())
+          setModeSel(new Set())
+          setDownloadedSel('')
           setDateRange('', '')
         }}
       >

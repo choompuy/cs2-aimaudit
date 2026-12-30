@@ -8,36 +8,9 @@
   padding-top: var(--space-md);
   padding-bottom: var(--space-md);
 }
-
-/* jobs */
-.job-status {
-  display: grid;
-  gap: var(--space-md);
-  margin: 0 0 var(--space-lg);
-  padding: var(--space-lg);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-.job-line {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-md);
-}
-.job-line strong {
-  color: var(--text-primary);
-  text-transform: capitalize;
-  font-variant-numeric: tabular-nums;
-}
-.job-status.failed,
-.job-status.error {
-  border-color: color-mix(in srgb, var(--negative) 50%, transparent);
-}
-.job-status.failed p {
-  color: var(--negative);
-}
-.job-status button {
-  justify-self: end;
-  min-height: 1.625rem;
+.matches-note {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
 
@@ -1216,4 +1189,28 @@
   .map-totals {
     margin-left: 0;
   }
+}
+
+.matches-page {
+  position: relative;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg-app) 72%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay-card {
+  padding: var(--space-32) var(--space-xl);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 1.05rem;
 }

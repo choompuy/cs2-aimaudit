@@ -90,7 +90,6 @@ button {
 .focus-card,
 .state-panel,
 .empty-state,
-.job-status,
 .settings-section {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);

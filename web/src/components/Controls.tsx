@@ -25,9 +25,13 @@ export function Select({ className, scale = 'md', ...props }: ComponentPropsWith
   return <select {...props} className={classes('ui-select', `ui-select--${scale}`, className)} />
 }
 
-export function FileButton({ children, ...props }: Omit<ComponentPropsWithRef<'input'>, 'type' | 'children'> & { children: ReactNode }) {
+export function FileButton({
+  children,
+  className,
+  ...props
+}: Omit<ComponentPropsWithRef<'input'>, 'type' | 'children'> & { children: ReactNode; className?: string }) {
   return (
-    <label className="upload-control ui-button ui-button--primary ui-button--md">
+    <label className={classes('upload-control ui-button ui-button--primary ui-button--md', className)}>
       {children}
       <Input {...props} type="file" />
     </label>

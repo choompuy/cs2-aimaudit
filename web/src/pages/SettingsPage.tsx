@@ -2,12 +2,13 @@ import { Button, Input, Select } from '../components/Controls'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useAppStore } from '../store/app'
 import { PageHeader } from '../components/PageHeader'
-import { JobProgress } from '../components/JobProgress'
 import { useTranslations } from '../lib/i18n'
+import { isJobActive, useJobs } from '../lib/jobs'
 
 type SettingsData = {
-  accounts: { steam_id64: string; replays_dir: string; faceit_api_key?: string }
+  accounts: { steam_id64: string; replays_dir: string; faceit_api_key?: string; faceit_limit?: number }
   local_accounts: { steam_id64: string; name: string }[]
   active_steam_id64: string
   downloads: Record<string, Target>
@@ -48,6 +49,7 @@ export function SettingsPage() {
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}
       {query.data && (
         <>
+          <LanguageSection />
           <AccountSection data={query.data} />
           <AnalysisDefaultsSection data={query.data} />
           <StorageSection data={query.data} />
@@ -59,6 +61,28 @@ export function SettingsPage() {
   )
 }
 
+function LanguageSection() {
+  const language = useAppStore((state) => state.language)
+  const setLanguage = useAppStore((state) => state.setLanguage)
+  const { t } = useTranslations()
+  return (
+    <section className="settings-section">
+      <div className="section-heading">
+        <h2>{t('language', 'Language')}</h2>
+      </div>
+      <div className="settings-form">
+        <label>
+          {t('language', 'Language')}
+          <Select value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ru')}>
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </Select>
+        </label>
+      </div>
+    </section>
+  )
+}
+
 // the profile, where its demos go and the replays folder
 function AccountSection({ data }: { data: SettingsData }) {
   const client = useQueryClient()
@@ -67,11 +91,13 @@ function AccountSection({ data }: { data: SettingsData }) {
   const [steamId, setSteamId] = useState('')
   const [replaysDir, setReplaysDir] = useState('')
   const [faceitKey, setFaceitKey] = useState('')
+  const [faceitLimit, setFaceitLimit] = useState(30)
   useEffect(() => {
     setSteamId(data.accounts.steam_id64)
     setReplaysDir(data.accounts.replays_dir)
     setFaceitKey(data.accounts.faceit_api_key ?? '')
-  }, [data.accounts.steam_id64, data.accounts.replays_dir, data.accounts.faceit_api_key])
+    setFaceitLimit(data.accounts.faceit_limit ?? 30)
+  }, [data.accounts.steam_id64, data.accounts.replays_dir, data.accounts.faceit_api_key, data.accounts.faceit_limit])
 
   const [downloads, setDownloads] = useState<Record<string, Target>>({})
   useEffect(() => {
@@ -91,6 +117,7 @@ function AccountSection({ data }: { data: SettingsData }) {
           replays_dir: replaysDir.trim(),
           downloads,
           faceit_api_key: faceitKey.trim(),
+          faceit_limit: faceitLimit,
         }),
       }),
     onSuccess: () => {
@@ -158,12 +185,23 @@ function AccountSection({ data }: { data: SettingsData }) {
             autoComplete="off"
           />
         </label>
+        <label>
+          {t('faceit_history_limit', 'FACEIT history limit')}
+          <Select value={String(faceitLimit)} onChange={(event) => setFaceitLimit(Number(event.target.value))}>
+            <option value="30">30</option>
+            <option value="60">60</option>
+            <option value="90">90</option>
+          </Select>
+        </label>
         <p className="settings-note">
           {t('faceit_api_key_hint', 'Get a key at')}{' '}
           <a href="https://developers.faceit.com" target="_blank" rel="noreferrer">
             developers.faceit.com
           </a>{' '}
-          {t('faceit_api_key_hint_2', '— sign in with your FACEIT account, open your app and copy the API key. Stored in accounts.json on this machine only.')}
+          {t(
+            'faceit_api_key_hint_2',
+            '— sign in with your FACEIT account, open your app and copy the API key. Stored in accounts.json on this machine only.',
+          )}
         </p>
         <div className="settings-actions">
           <Button
@@ -295,11 +333,15 @@ function SteamIntegrationSection() {
   const client = useQueryClient()
   const { t } = useTranslations()
   const importStatus = useImportStatus()
-  const [helperJob, setHelperJob] = useState<string | null>(null)
   const installHelper = useMutation({
     mutationFn: () => api<{ job_id: string }>('/api/import/helper/install', { method: 'POST' }),
-    onSuccess: (result) => setHelperJob(result.job_id),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['jobs'] }),
   })
+  // the install keeps running after the POST returns; keep the button busy
+  // until the job itself reaches a final state
+  const jobs = useJobs().data?.jobs ?? []
+  const helperBusy = jobs.some((job) => job.kind === 'install_helper' && isJobActive(job))
+  const busy = installHelper.isPending || helperBusy
   return (
     <section className="settings-section">
       <div className="section-heading">
@@ -318,20 +360,15 @@ function SteamIntegrationSection() {
       </p>
       {importStatus.error && <p className="error-text">{importStatus.error.message}</p>}
       {importStatus.data && !importStatus.data.helper_installed && (
-        <Button variant="primary" className="primary-action" disabled={installHelper.isPending} onClick={() => installHelper.mutate()}>
-          {installHelper.isPending ? t('refreshing', 'Starting…') : t('install_steam_helper', 'Install Steam helper')}
+        <Button variant="primary" className="primary-action" disabled={busy} onClick={() => installHelper.mutate()}>
+          {installHelper.isPending
+            ? t('refreshing', 'Starting…')
+            : helperBusy
+              ? t('job_running', 'Running')
+              : t('install_steam_helper', 'Install Steam helper')}
         </Button>
       )}
       {installHelper.error && <p className="error-text">{installHelper.error.message}</p>}
-      {helperJob && (
-        <JobProgress
-          jobId={helperJob}
-          onFinished={(job) => {
-            client.invalidateQueries({ queryKey: ['import-status'] })
-            if (job.status === 'succeeded') setHelperJob(null)
-          }}
-        />
-      )}
       {importStatus.data?.replays_dirs.map((path) => (
         <div className="storage-path" key={path}>
           {path}

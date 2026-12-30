@@ -35,7 +35,7 @@ export function PremierScore({ value }: { value: number }) {
   )
 }
 
-function Avatar({ steamId, name }: { steamId: string; name: string }) {
+export function PlayerAvatar({ steamId, name }: { steamId: string; name: string }) {
   const [src, setSrc] = useState<string>()
   useEffect(() => {
     const controller = new AbortController()
@@ -65,7 +65,7 @@ function Avatar({ steamId, name }: { steamId: string; name: string }) {
 export function PlayerIdentity({ steamId, name }: { steamId: string; name: string }) {
   return (
     <div className="player-identity">
-      <Avatar steamId={steamId} name={name} />
+      <PlayerAvatar steamId={steamId} name={name} />
       <span className="player-identity-name" title={name}>
         {name}
       </span>

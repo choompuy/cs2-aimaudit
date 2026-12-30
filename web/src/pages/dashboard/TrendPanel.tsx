@@ -13,7 +13,7 @@ import { useAppStore } from '../../store/app'
 
 type Mode = 'premier' | 'competitive' | 'faceit'
 type RankRow = {
-  demo_id: string
+  demo_id: string | null
   map: string
   date: string
   kind: Mode
@@ -24,6 +24,7 @@ type RankRow = {
   inferred: boolean
   result: string
   score: [number, number] | null
+  page_url?: string | null
 }
 type RankResponse = {
   rows: RankRow[]
@@ -145,7 +146,9 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
             margin={{ top: 14, right: 14, bottom: 8, left: 0 }}
             onClick={(state) => {
               const row = points[Number(state?.activeTooltipIndex)]
-              if (row) navigate(`/match/${encodeURIComponent(row.demo_id)}/overview`)
+              if (!row) return
+              if (row.demo_id) navigate(`/match/${encodeURIComponent(row.demo_id)}/overview`)
+              else if (row.page_url) window.open(row.page_url.replace('{lang}', language), '_blank', 'noopener')
             }}
           >
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
@@ -173,9 +176,14 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
                   <foreignObject x={Number(x) - 84} y={Number(y) - 12} width={80} height={24}>
                     <div className="rank-axis-label">
                       {faceitIcon ? (
-                        <img className="competitive-rank" src={faceitIcon} alt={`FACEIT ${value}`} />
+                        <img
+                          className="competitive-rank"
+                          src={faceitIcon}
+                          alt=""
+                          title={value === 0 ? t('faceit_unranked', 'Unranked') : `FACEIT ${value}`}
+                        />
                       ) : faceit ? (
-                        value
+                        '—'
                       ) : (
                         <RankDisplay rank={rankAt(competitive ? 12 : 11, value)} rankImages={images} />
                       )}
@@ -193,14 +201,24 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
                 return (
                   <div className="rank-chart-tooltip">
                     <MatchSummary
-                      point={{ ...row, map: prettyMap(row.map), date: row.date.slice(0, 10) }}
+                      point={{ ...row, demo_id: row.demo_id ?? '', map: prettyMap(row.map), date: row.date.slice(0, 10) }}
                       metricLabel={rankLabel}
                       valueLabel={
                         faceit ? (
-                          <span>
-                            {faceitIcon && <img className="competitive-rank" src={faceitIcon} alt="" />}{' '}
-                            {t('faceit_level', 'Level {level}').replace('{level}', String(row.level ?? row.value))}
-                          </span>
+                          faceitIcon ? (
+                            <img
+                              className="competitive-rank"
+                              src={faceitIcon}
+                              alt=""
+                              title={
+                                (row.level ?? row.value) === 0
+                                  ? t('faceit_unranked', 'Unranked')
+                                  : `FACEIT ${row.level ?? row.value}`
+                              }
+                            />
+                          ) : (
+                            '—'
+                          )
                         ) : (
                           <RankDisplay rank={rankAt(row.type, row.value)} rankImages={images} />
                         )

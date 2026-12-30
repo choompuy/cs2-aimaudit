@@ -36,7 +36,7 @@ _API = "https://open.faceit.com/data/v4"
 _DOWNLOADS = "https://open.faceit.com/download/v2"
 _GAME = "cs2"
 # history entries that new get a stats call for the played map
-_DETAIL_LIMIT = 15
+_DETAIL_LIMIT = 10
 # library FACEIT entries scanned when resolving the player by roster
 _ROSTER_SCAN = 15
 
@@ -166,7 +166,12 @@ class FaceitProvider:
     def list_matches(self, n: int | None = None, *, transport=None) -> list[MatchRecord]:
         from sources.accounts import active_steam_id64
 
-        steam_id64 = str(store.read_accounts().get("steam_id64") or "") or active_steam_id64()
+        accounts = store.read_accounts()
+        steam_id64 = (
+            str(accounts.get("active_account") or "")
+            or str(accounts.get("steam_id64") or "")
+            or active_steam_id64()
+        )
         if not steam_id64:
             raise ProviderError("no Steam account configured", key="src_err_faceit_player")
         pid = self.player_id(steam_id64, transport)
@@ -174,7 +179,12 @@ class FaceitProvider:
             raise ProviderError(
                 "FACEIT player not found for this Steam account", key="src_err_faceit_player"
             )
-        limit = min(max(int(n or 50), 1), 100)
+        # the profile names the SteamID64 bound to this FACEIT player: persist it
+        # so cached matches can be attributed to an account even before they
+        # carry per-record tags
+        faceit_sid = self._steam_id_of(pid, steam_id64, transport)
+        self._remember_faceit_account(faceit_sid)
+        limit = min(max(int(n or 30), 1), 100)
         data = self._get(
             f"/players/{pid}/history?game={_GAME}&limit={limit}", transport
         )
@@ -190,7 +200,31 @@ class FaceitProvider:
                     pass
             records.append(rec)
         self._probe_download(records, transport)
+        # the history belongs to the Steam account bound to the FACEIT player —
+        # tag every record so the library can filter by account
+        records = [
+            replace(rec, extra={**rec.extra, "account": faceit_sid}) for rec in records
+        ]
         return records
+
+    def _steam_id_of(self, pid: str, fallback: str, transport=None) -> str:
+        """The SteamID64 bound to this FACEIT player (profile.steam_id_64)."""
+        try:
+            profile = self._get(f"/players/{pid}", transport)
+        except ProviderError:
+            return fallback
+        return str(profile.get("steam_id_64") or "") or fallback
+
+    @staticmethod
+    def _remember_faceit_account(steam_id64: str) -> None:
+        """Persist which Steam account the FACEIT history belongs to."""
+        try:
+            accounts = store.read_accounts()
+            if accounts.get("faceit_steam_id64") != steam_id64:
+                accounts["faceit_steam_id64"] = steam_id64
+                store.write_accounts(accounts)
+        except Exception:  # noqa: BLE001 - attribution is best-effort
+            pass
 
     def _demo_resource(self, match_id: str, transport=None) -> str:
         """The match's private demo URL (demo_url in the match detail)."""

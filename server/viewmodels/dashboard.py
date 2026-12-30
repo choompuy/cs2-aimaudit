@@ -167,10 +167,58 @@ def _filter_options(frames) -> dict[str, list[str]]:
             "weapon_classes": {w: weapon_class(w) for w in weapons}}
 
 
+def _previous_spec(spec: FilterSpec, frames) -> FilterSpec | None:
+    """The same filters shifted onto the window right before the current one:
+    Nd -> the Nd before, dates -> the same span before, last_n -> the N matches
+    before (as a date range). None for "all" or when nothing precedes it."""
+    base = {
+        "player": spec.player, "side": spec.side, "maps": spec.maps, "kinds": spec.kinds,
+        "weapons": spec.weapons, "classes": spec.classes, "duel_type": spec.duel_type,
+        "distance_min": spec.distance_min, "distance_max": spec.distance_max,
+        "exclude_multi_target": spec.exclude_multi_target, "last_n": None,
+    }
+    if spec.period == "last_n" and spec.last_n:
+        played = (
+            pd.to_datetime(frames.matches.get("played_at", pd.Series(dtype=object)), errors="coerce")
+            .dropna()
+            .sort_values(ascending=False)
+        )
+        n = spec.last_n
+        if len(played) <= n:
+            return None
+        return FilterSpec(
+            period="dates",
+            date_from=played.iloc[min(2 * n, len(played)) - 1].date(),
+            date_to=played.iloc[n].date(),
+            **base,
+        )
+    if spec.period in {"7d", "30d", "90d"}:
+        days = int(spec.period[:-1])
+        today = date.today()
+        return FilterSpec(
+            period="dates",
+            date_from=today - timedelta(days=2 * days - 1),
+            date_to=today - timedelta(days=days),
+            **base,
+        )
+    if spec.period == "dates" and spec.date_from:
+        end = spec.date_to or date.today()
+        span = (end - spec.date_from).days + 1
+        prev_to = spec.date_from - timedelta(days=1)
+        return FilterSpec(
+            period="dates",
+            date_from=prev_to - timedelta(days=span - 1),
+            date_to=prev_to,
+            **base,
+        )
+    return None
+
+
 def _empty_bundle(spec: FilterSpec) -> dict[str, Any]:
     """What the page gets while no player is chosen."""
     return {
         "player": None, "counts": {"matches": 0, "rounds": 0, "duels": 0},
+        "counts_previous": None,
         "pending": [], "missing": [], "tabs": {}, "filters": spec.model_dump(mode="json"),
         "filter_options": {"maps": [], "weapons": [], "classes": []},
         "unsupported_filters": ["exclude_multi_target"],
@@ -251,7 +299,12 @@ def build_dashboard_bundle(
         accounts = store.read_accounts()
         from sources.accounts import active_steam_id64
 
-        player = str(spec.player or accounts.get("steam_id64") or "").strip() or active_steam_id64()
+        player = str(
+            spec.player
+            or accounts.get("active_account")
+            or accounts.get("steam_id64")
+            or ""
+        ).strip() or active_steam_id64()
     if not player:
         return _empty_bundle(spec)
 
@@ -284,6 +337,12 @@ def build_dashboard_bundle(
         kinds = _kinds(frames, spec)
         view = _view_of(frames, spec, kinds)
         by_maps = _per_map_view(frames, spec, kinds, view)
+        # the same selection on the previous window, for the scope-line comparison
+        prev_spec = _previous_spec(spec, frames)
+        counts_previous = None
+        if prev_spec is not None:
+            prev_counts = _counts(_view_of(frames, prev_spec, kinds), frames)
+            counts_previous = {key: prev_counts[key] for key in ("matches", "rounds", "duels")}
         return _clean({
             "player": player,
             "stats_version": aggregate.STATS_VERSION,
@@ -291,6 +350,7 @@ def build_dashboard_bundle(
             "filters": spec.model_dump(mode="json"),
             "filter_options": _filter_options(frames),
             "counts": _counts(view, frames),
+            "counts_previous": counts_previous,
             "scope": _scope(view, spec, kinds),
             **_view_blocks(view, benchmarks, by_maps),
             "pending": frames.pending,

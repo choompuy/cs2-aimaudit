@@ -378,6 +378,9 @@
 .stripe-negative {
   --stripe: var(--negative);
 }
+.stripe-normal {
+  --stripe: var(--tier-rating-normal);
+}
 .stripe-info {
   --stripe: var(--info);
 }

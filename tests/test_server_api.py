@@ -451,3 +451,53 @@ def test_stats_queue_runs_once_and_skips_failed_demos():
     assert queue.start(jobs, ["bad", "other"], "me") is None  # both remembered
     assert queue.start(jobs, ["bad"], "someone-else") is not None  # per player
     jobs.close(wait=True)
+
+
+def test_accounts_endpoint_lists_and_sets_active(monkeypatch):
+    import store
+
+    saved = {"version": 1, "steam_id64": "76561198000000001"}
+    monkeypatch.setattr(store, "read_accounts", lambda: dict(saved))
+    monkeypatch.setattr(store, "write_accounts", lambda value: saved.update(value) or True)
+    monkeypatch.setattr(
+        "server.api.accounts.local_accounts",
+        lambda: [{"steam_id64": "76561198000000002", "name": "Alt"}],
+    )
+    monkeypatch.setattr("server.api.accounts.active_steam_id64", lambda: "")
+    with client() as c:
+        headers = {"X-AimAudit-Token": "test-token"}
+        body = c.get("/api/accounts", headers=headers).json()
+        # no stored choice → falls back to the configured SteamID64
+        assert body["active"] == "76561198000000001"
+        assert {a["steam_id64"] for a in body["accounts"]} == {
+            "76561198000000001",
+            "76561198000000002",
+        }
+        put = c.put(
+            "/api/accounts/active",
+            headers=headers,
+            json={"steam_id64": "76561198000000002"},
+        )
+        assert put.status_code == 200
+        assert put.json()["active"] == "76561198000000002"
+        assert saved["active_account"] == "76561198000000002"
+
+
+def test_library_account_filter_keeps_unknown_rows(monkeypatch):
+    import store
+    from server.schemas import LibraryMatch
+
+    matches = [
+        LibraryMatch(key="a", demo_state="downloaded", account="111"),
+        LibraryMatch(key="b", demo_state="downloaded", account="222"),
+        LibraryMatch(key="c", demo_state="downloaded", account=None),
+    ]
+    monkeypatch.setattr("server.api.library.library_snapshot", lambda: (matches, "sig"))
+    monkeypatch.setattr("server.services.library_ranks.schedule", lambda jobs, entries: False)
+    monkeypatch.setattr(store, "read_accounts", lambda: {})
+    with client() as c:
+        headers = {"X-AimAudit-Token": "test-token"}
+        all_rows = c.get("/api/library?account=all", headers=headers).json()["matches"]
+        assert {m["key"] for m in all_rows} == {"a", "b", "c"}
+        some = c.get("/api/library?account=111", headers=headers).json()["matches"]
+        assert {m["key"] for m in some} == {"a", "c"}

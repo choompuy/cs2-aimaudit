@@ -26,3 +26,11 @@ export function fmtSeconds(value: number | null, digits = 2): string {
 export function fmtMoney(value: number | null): string {
   return `$${value === null || !Number.isFinite(value) ? DASH : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0, roundingMode: 'halfEven', useGrouping: false }).format(value)}`
 }
+
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
+
+export function fmtBytes(value: number | null | undefined): string {
+  if (!value || !Number.isFinite(value)) return '0 B'
+  const power = Math.min(Math.floor(Math.log(value) / Math.log(1024)), BYTE_UNITS.length - 1)
+  return `${(value / 1024 ** power).toFixed(power ? 1 : 0)} ${BYTE_UNITS[power]}`
+}

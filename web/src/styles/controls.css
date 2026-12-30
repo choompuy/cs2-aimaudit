@@ -2,7 +2,6 @@
 .page-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
   gap: var(--space-xl);
   margin: 0 0 var(--space-32);
   padding-bottom: var(--space-xl);
@@ -21,6 +20,7 @@
 }
 .page-header-trailing {
   display: flex;
+  margin-left: auto;
   gap: var(--space-sm);
 }
 .dashboard-controls {
@@ -226,14 +226,16 @@
   background: var(--surface-hover);
   color: var(--text-primary) !important;
 }
-.check-list input[type='checkbox'] {
+.check-list input[type='checkbox'],
+.check-list input[type='radio'] {
   flex: none;
   width: 0.875rem;
   height: 0.875rem;
   margin: 0;
   accent-color: var(--accent);
 }
-.check-list input[type='checkbox']:disabled {
+.check-list input[type='checkbox']:disabled,
+.check-list input[type='radio']:disabled {
   opacity: 0.45;
 }
 .check-list label > span {
@@ -247,6 +249,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* a button whose label swaps (Starting… -> Running… -> action) keeps one width */
+.action-stable {
+  min-width: 26ch;
 }
 .filter-bar .filter-select > summary {
   max-width: 11rem;

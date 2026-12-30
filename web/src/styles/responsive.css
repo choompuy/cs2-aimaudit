@@ -113,6 +113,7 @@
     display: flex;
     overflow-x: auto;
     gap: var(--space-xs);
+    padding-bottom: 0;
     margin-top: var(--space-md);
   }
   .nav-link {

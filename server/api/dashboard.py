@@ -33,8 +33,11 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
     entries = {entry["id"]: entry for entry in library if entry["id"] in ids}
     pending = library_ranks.schedule(request.app.state.jobs, list(entries.values())) if player else False
     rows = []
-    last = {}
+    seeds = {}
     faceit_levels: set[int] = set()
+    # every rank observation in the window (demo or provider-cache row); matches
+    # without a rank update resolve to a carried/first-known/zero value afterwards
+    obs_list: list[dict] = []
 
     def timestamp(value):
         try:
@@ -50,22 +53,31 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
         for entry in library:
             if entry["id"] in ids:
                 continue
-            rank = (library_ranks.read_ranks(entry) or {}).get(str(player))
-            if not rank or rank.get("type") not in (11, 12) or not rank.get("new"):
+            meta = entry.get("match") or {}
+            from core.matchlist import kind_of
+            faceit_entry = kind_of(meta.get("provider"), meta.get("mode")) == "faceit"
+            rank = None if faceit_entry else (library_ranks.read_ranks(entry) or {}).get(str(player))
+            level = (
+                (library_ranks.read_faceit(entry).get("levels") or {}).get(str(player))
+                if faceit_entry
+                else None
+            )
+            if faceit_entry and not level:
+                continue
+            if not faceit_entry and (not rank or rank.get("type") not in (11, 12) or not rank.get("new")):
                 continue
             stats = matchstats.read_cached(store.demo_path(entry)) or {}
             when = timestamp(stats.get("played_at"))
             if not when or when >= start:
                 continue
-            meta = entry.get("match") or {}
-            from core.matchlist import kind_of
-            if kind_of(meta.get("provider"), meta.get("mode")) == "faceit":
+            if faceit_entry:
+                history.append((when, ("faceit", None), int(level)))
                 continue
             kind = "premier" if rank["type"] == 11 else "competitive"
             group = (kind, stats.get("map") if kind == "competitive" else None)
             history.append((when, group, rank["new"]))
         for _, group, value in sorted(history, key=lambda row: row[0]):
-            last[group] = value
+            seeds[group] = value
     for match in matches:
         entry = entries.get(match.get("demo_id"))
         if not entry or not player:
@@ -74,15 +86,14 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
         # players' match-time FACEIT level (and current ELO as a secondary
         # number), which the trend draws as its own mode.
         faceit_data = library_ranks.read_faceit(entry)
-        level = (faceit_data.get("levels") or {}).get(str(player))
-        if level is not None:
-            elo = (faceit_data.get("elo") or {}).get(str(player))
-            faceit_levels.add(int(level))
-            rows.append({
+        if faceit_data:
+            level = (faceit_data.get("levels") or {}).get(str(player))
+            obs_list.append({
                 "demo_id": match["demo_id"], "map": match.get("map"), "date": match.get("played_at"),
-                "kind": "faceit", "type": 0, "value": int(level), "level": level, "elo": elo,
-                "inferred": False, "result": match.get("result") or "",
-                "score": match.get("score"),
+                "kind": "faceit", "group": ("faceit", None), "type": 0,
+                "value": int(level) if level else None,
+                "elo": (faceit_data.get("elo") or {}).get(str(player)),
+                "result": match.get("result") or "", "score": match.get("score"),
             })
             continue
         cached = library_ranks.read_ranks(entry)
@@ -101,17 +112,84 @@ def dashboard_ranks(request: Request, spec: FilterSpec = Depends(_filter_spec)):
         if kind not in ("premier", "competitive"):
             continue
         group = (kind, match.get("map") if kind == "competitive" else None)
-        previous = last.get(group)
-        value = rank["new"] if rank else previous
-        if not value:
-            continue
-        last[group] = value
-        rows.append({
+        obs_list.append({
             "demo_id": match["demo_id"], "map": match.get("map"), "date": match.get("played_at"),
-            "kind": kind, "type": 11 if kind == "premier" else 12, "value": value,
-            "inferred": rank is None, "result": match.get("result") or "",
+            "kind": kind, "group": group, "type": 11 if kind == "premier" else 12,
+            "value": int(rank["new"]) if rank and rank.get("new") else None,
+            "elo": None, "result": match.get("result") or "",
             "score": match.get("score"),
         })
+    # FACEIT matches without a downloaded demo still carry the match-time level
+    # in the provider cache; they join the same trend under the same filters.
+    if player and spec is not None and (not spec.kinds or "faceit" in spec.kinds):
+        import sources
+        from server.viewmodels.dashboard import _period
+
+        _, date_from, date_to = _period(spec)
+        faceit_sid = str(store.read_accounts().get("faceit_steam_id64") or "")
+        downloaded = {
+            str((entry.get("match") or {}).get("match_id") or "")
+            for entry in library
+            if (entry.get("match") or {}).get("provider") == "faceit"
+        }
+        for rec in sources.read_cache("faceit"):
+            if str(rec.match_id) in downloaded:
+                continue
+            if str((rec.extra or {}).get("account") or faceit_sid) != player:
+                continue
+            try:
+                level = int((rec.extra or {}).get("level"))
+            except (TypeError, ValueError):
+                level = None
+            when = rec.played_at
+            if when is None:
+                continue
+            day = when.date()
+            if (date_from and (day is None or day < date_from)) or (
+                date_to and (day is None or day > date_to)
+            ):
+                continue
+            if spec.maps and rec.map_name not in spec.maps:
+                continue
+            obs_list.append({
+                "demo_id": None, "map": rec.map_name, "date": when.isoformat(),
+                "kind": "faceit", "group": ("faceit", None), "type": 0,
+                "value": level, "elo": None, "result": rec.result or "",
+                "score": list(rec.score) if rec.score else None,
+                "page_url": rec.page_url,
+            })
+    # Resolve every observation per ladder: a real rank update wins; matches
+    # without one take the carried last-known value, then the first known rank
+    # of the window (backfill), and 0 when the player has no rank at all.
+    # Filled rows are inferred, so the chart draws them dotted.
+    by_group: dict[tuple, list[dict]] = {}
+    for item in obs_list:
+        by_group.setdefault(item["group"], []).append(item)
+    for group, items in by_group.items():
+        kind = group[0]
+        items.sort(key=lambda item: item["date"] or "")
+        carry = seeds.get(group)
+        first = next((item["value"] for item in items if item["value"]), None)
+        for item in items:
+            if item["value"]:
+                carry = item["value"]
+                shown, inferred = item["value"], False
+            elif carry is not None:
+                shown, inferred = carry, True
+            elif first is not None:
+                shown, inferred = first, True
+            else:
+                shown, inferred = 0, True
+            if kind == "faceit":
+                faceit_levels.add(shown)
+            rows.append({
+                "demo_id": item["demo_id"], "map": item["map"], "date": item["date"],
+                "kind": kind, "type": item["type"], "value": shown,
+                "level": shown if kind == "faceit" else None, "elo": item["elo"],
+                "inferred": inferred, "result": item["result"], "score": item["score"],
+                "page_url": item.get("page_url"),
+            })
+    rows.sort(key=lambda row: row.get("date") or "")
     if per_ladder:
         taken: dict[tuple, int] = {}
         newest = []

@@ -120,6 +120,7 @@ class LibraryMatch(BaseModel):
     rank: dict | None = None
     faceit: dict | None = None
     page_url: str | None = None
+    account: str | None = None
 
 
 class LibraryResponse(BaseModel):
@@ -146,3 +147,4 @@ class SettingsAccounts(BaseModel):
     replays_dir: str = Field(default="", max_length=2048)
     downloads: dict[str, DownloadTarget] | None = None
     faceit_api_key: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_-]*$")
+    faceit_limit: Literal[30, 60, 90] | None = None

@@ -19,7 +19,7 @@ _library_cache: TTLCache[str, tuple[list[LibraryMatch], str]] = TTLCache(maxsize
 
 
 # bump when LibraryMatch gains or changes a field
-_SCHEMA = 8
+_SCHEMA = 9
 
 
 def _iso(value) -> str | None:
@@ -54,6 +54,7 @@ def _bind_faceit_entries(records: list, entries: list[dict]) -> None:
                 "score": list(rec.score) if rec.score else None,
                 "result": rec.result,
                 "page_url": rec.page_url,
+                "account": (rec.extra or {}).get("account"),
             },
         )
         entry["match"] = {
@@ -64,6 +65,7 @@ def _bind_faceit_entries(records: list, entries: list[dict]) -> None:
             "score": list(rec.score) if rec.score else None,
             "result": rec.result,
             "page_url": rec.page_url,
+            "account": (rec.extra or {}).get("account"),
         }
 
 
@@ -133,6 +135,9 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
         from sources.accounts import active_steam_id64
 
         account = str(store.read_accounts().get("steam_id64") or active_steam_id64() or "")
+        # FACEIT history belongs to one Steam account; caches from before
+        # per-record tagging still resolve through the persisted binding
+        faceit_account = str(store.read_accounts().get("faceit_steam_id64") or "")
 
         def rank_for(row):
             if row.entry is None:
@@ -186,6 +191,25 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 return None, "other"
             return row.mode, row.kind
 
+        def account_for(row):
+            """Which Steam account the row belongs to: the sid that actually
+            played (demo stats), else the account the provider history was
+            fetched for, else the account stored when the demo was bound."""
+            entry = row.entry or {}
+            sid = entry.get("me_sid") or (row.stats or {}).get("me_sid")
+            if sid:
+                return str(sid)
+            if row.rec is not None:
+                acc = (row.rec.extra or {}).get("account")
+                if acc:
+                    return str(acc)
+            acc = (entry.get("match") or {}).get("account")
+            if acc:
+                return str(acc)
+            if row.provider == "faceit" and faceit_account:
+                return faceit_account
+            return None
+
         matches = []
         for row in rows:
             cached = library_ranks.read_ranks(row.entry) if row.entry is not None else None
@@ -210,6 +234,7 @@ def library_snapshot() -> tuple[list[LibraryMatch], str]:
                 rank=rank,
                 faceit=faceit_for(row),
                 page_url=row.page_url,
+                account=account_for(row),
             ))
         return matches, signature
 

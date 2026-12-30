@@ -21,6 +21,7 @@ from server.api.imports import router as imports_router
 from server.api.jobs import router as jobs_router
 from server.api.system import router as system_router
 from server.api.profiles import router as profiles_router
+from server.api.accounts import router as accounts_router
 from server.security import LocalSecurityMiddleware, new_token
 from server.services.events import EventHub
 from server.services.cache import DemoLRU
@@ -71,6 +72,7 @@ def create_app(*, token: str | None = None) -> FastAPI:
     app.include_router(settings_router)
     app.include_router(imports_router)
     app.include_router(jobs_router)
+    app.include_router(accounts_router)
 
     web_dist = _web_dist_dir()
     web_index = web_dist / "index.html"

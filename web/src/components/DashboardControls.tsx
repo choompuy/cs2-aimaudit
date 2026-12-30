@@ -1,4 +1,4 @@
-import { Button, Select } from './Controls'
+import { Button } from './Controls'
 import { SideFilter } from './SideFilter'
 import { CheckList, DateRangeFields, FilterSelect, WeaponClassList } from './FilterFields'
 import { prettyMap } from '../lib/cells'
@@ -20,10 +20,8 @@ interface Props {
   }
 }
 
-export function DashboardControls({ bundle }: Props) {
-  const players = bundle?.players ?? {}
-  const selectedPlayer = bundle?.player ?? ''
-  const { params, commit, set } = useFilterParams()
+export function DashboardControls(_props: Props) {
+  const { params, commit } = useFilterParams()
   const { t } = useTranslations()
   const period = params.get('period') ?? 'last_n'
   const lastN = Number(params.get('last_n') ?? 30)
@@ -47,7 +45,6 @@ export function DashboardControls({ bundle }: Props) {
 
   return (
     <div className="dashboard-controls">
-      <PlayerSelect players={players} selected={selectedPlayer} value={params.get('player')} onChange={(id) => set('player', id)} />
       <MatchWindow
         period={period}
         lastN={lastN}
@@ -155,34 +152,5 @@ export function DashboardFilters({ bundle, groups }: Props & { groups?: readonly
         {t('flt_reset', 'Reset filters')}
       </Button>
     </div>
-  )
-}
-
-function PlayerSelect({
-  players,
-  selected,
-  value,
-  onChange,
-}: {
-  players: Record<string, string>
-  selected: string
-  value: string | null
-  onChange: (id: string) => void
-}) {
-  const { t } = useTranslations()
-  if (Object.keys(players).length <= 1) return null
-  return (
-    <Select
-      aria-label={t('col_player', 'Player')}
-      value={value || selected || Object.keys(players)[0] || ''}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {selected && !players[selected] && <option value={selected}>{selected}</option>}
-      {Object.entries(players).map(([id, name]) => (
-        <option key={id} value={id}>
-          {name}
-        </option>
-      ))}
-    </Select>
   )
 }

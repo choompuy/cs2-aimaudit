@@ -32,6 +32,7 @@ def get_settings():
             "steam_id64": str(accounts.get("steam_id64") or ""),
             "replays_dir": str(accounts.get("replays_dir") or ""),
             "faceit_api_key": str(accounts.get("faceit_api_key") or ""),
+            "faceit_limit": int(accounts.get("faceit_limit") or 30),
         },
         "storage": store.storage_report(),
         "offline": source_http.offline(),
@@ -50,6 +51,8 @@ def update_accounts(payload: SettingsAccounts):
         accounts["downloads"] = {key: target.model_dump() for key, target in payload.downloads.items()}
     if payload.faceit_api_key is not None:
         accounts["faceit_api_key"] = payload.faceit_api_key.strip()
+    if payload.faceit_limit is not None:
+        accounts["faceit_limit"] = payload.faceit_limit
     accounts.setdefault("version", 1)
     if not store.write_accounts(accounts):
         raise HTTPException(status_code=500, detail="Could not save accounts.json")

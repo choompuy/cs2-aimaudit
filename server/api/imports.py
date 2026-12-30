@@ -22,12 +22,19 @@ def _config() -> SteamConfig:
     )
 
 
-def _submit(request: Request, kind: str, work) -> dict:
+def _submit(request: Request, kind: str, work, *, title: str | None = None) -> dict:
     try:
-        job_id = request.app.state.jobs.submit(kind, work)
+        job_id = request.app.state.jobs.submit(kind, work, title=title)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail="Import job service is unavailable") from exc
     return {"job_id": job_id}
+
+
+def _demo_title(record) -> str:
+    parts = [record.map_name or "Demo"]
+    if record.played_at:
+        parts.append(record.played_at.strftime("%Y-%m-%d"))
+    return " · ".join(parts)
 
 
 @router.get("/status")
@@ -109,7 +116,7 @@ def download_match(match_id: str, request: Request):
         invalidate_library()
         return {"demo_id": entry["id"], "name": entry["name"], "size": entry["size"]}
 
-    return _submit(request, "download_demo", work)
+    return _submit(request, "download_demo", work, title=_demo_title(record))
 
 
 @router.post("/faceit/refresh")
@@ -120,7 +127,8 @@ def refresh_faceit_matches(request: Request):
         if cancel():
             return None
         progress(0, 1)
-        records = sources.list_matches("faceit", _config(), transport=HttpTransport())
+        limit = int(store.read_accounts().get("faceit_limit") or 30)
+        records = sources.list_matches("faceit", _config(), limit, transport=HttpTransport())
         if cancel():
             return None
         sources.write_cache("faceit", records)
@@ -151,7 +159,7 @@ def download_faceit_match(match_id: str, request: Request):
         invalidate_library()
         return {"demo_id": entry["id"], "name": entry["name"], "size": entry["size"]}
 
-    return _submit(request, "download_demo", work)
+    return _submit(request, "download_demo", work, title=_demo_title(record))
 
 
 @router.post("/local/{match_id}")

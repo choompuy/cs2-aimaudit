@@ -43,6 +43,30 @@ export function CheckList({ name, options }: { name: string; options: { value: s
   )
 }
 
+/** Single-choice radio list bound to local state, for use inside FilterSelect. */
+export function ChoiceList({
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  name: string
+  options: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="check-list">
+      {options.map((option) => (
+        <label key={option.value || 'all'}>
+          <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
 /** A small single-choice group rendered as a segmented switch (period-switch style). */
 export function ChoiceSwitch({
   label,

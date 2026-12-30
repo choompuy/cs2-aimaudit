@@ -1,9 +1,12 @@
 import { Select } from './Controls'
 import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { useAppStore } from '../store/app'
+import { useAccounts, useSetActiveAccount } from '../lib/accounts'
 import { useTranslations } from '../lib/i18n'
-import { BrandMark, NavIcon } from './NavIcon'
+import { NavIcon } from './NavIcon'
+import { PlayerAvatar } from './PlayerIdentity'
+import { JobTray } from './JobTray'
+import { JobToasts } from './JobToasts'
 
 const nav = [
   { to: '/', icon: 'dashboard', key: 'nav_dashboard', fallback: 'Dashboard' },
@@ -17,9 +20,11 @@ const nav = [
 ]
 
 export function AppShell() {
-  const language = useAppStore((state) => state.language)
-  const setLanguage = useAppStore((state) => state.setLanguage)
+  const accounts = useAccounts()
+  const setActive = useSetActiveAccount()
   const { t } = useTranslations()
+  const activeEntry = accounts.data?.accounts.find((account) => account.steam_id64 === accounts.data?.active)
+  const activeName = activeEntry?.name || accounts.data?.active || '?'
 
   // popovers built on <details class="filter-popover"> close on an outside click or Escape
   useEffect(() => {
@@ -92,11 +97,26 @@ export function AppShell() {
   return (
     <div className="app-frame">
       <aside className="sidebar">
-        <div className="brand">
-          <BrandMark />
-          <span>
-            aim<span className="brand-muted">audit</span>
-          </span>
+        <div className="nav-caption account-caption">{t('account_label', 'Account')}</div>
+        <div className="account-bar">
+          <PlayerAvatar steamId={accounts.data?.active ?? ''} name={activeName} />
+          {accounts.data && accounts.data.accounts.length > 0 ? (
+            <Select
+              className="account-select-native"
+              aria-label={t('account_label', 'Account')}
+              value={accounts.data.active}
+              disabled={setActive.isPending}
+              onChange={(event) => setActive.mutate(event.target.value)}
+            >
+              {accounts.data.accounts.map((account) => (
+                <option key={account.steam_id64} value={account.steam_id64}>
+                  {account.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <span className="account-empty">{t('account_none', 'No Steam accounts')}</span>
+          )}
         </div>
         <div className="nav-caption">{t('nav_pages', 'Pages')}</div>
         <nav className="nav-list" aria-label={t('nav_pages', 'Pages')}>
@@ -112,14 +132,6 @@ export function AppShell() {
             <NavIcon name="settings" />
             {t('nav_settings', 'Settings')}
           </NavLink>
-          <label className="language-select">
-            <span>{t('language', 'Language')}</span>
-            <Select value={language} onChange={(event) => setLanguage(event.target.value as 'en' | 'ru')}>
-              <option value="en">English</option>
-              <option value="ru">Русский</option>
-            </Select>
-          </label>
-          <div className="build-label">CS2 AimAudit · Local</div>
         </div>
       </aside>
       <main className="main-area">
@@ -127,6 +139,8 @@ export function AppShell() {
           <Outlet />
         </Suspense>
       </main>
+      <JobTray />
+      <JobToasts />
     </div>
   )
 }

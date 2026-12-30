@@ -11,14 +11,27 @@ router = APIRouter(prefix="/api/library")
 
 
 @router.get("", response_model=LibraryResponse)
-def library(request: Request, response: Response):
+def library(request: Request, response: Response, account: str | None = None):
     from server.services import faceit as faceit_svc
     from server.services.library_ranks import schedule
     from server.viewmodels.tables import _rank_images
 
     pending = schedule(request.app.state.jobs, store.list_demos())
     matches, signature = library_snapshot()
-    etag = f'"{signature}"'
+    # an explicit account filters; "all" shows everything. With nothing chosen,
+    # resolve like /api/accounts does: stored → configured → the running Steam account.
+    accounts_cfg = store.read_accounts()
+    selected = (account or "").strip() or str(accounts_cfg.get("active_account") or "").strip()
+    if not selected:
+        selected = str(accounts_cfg.get("steam_id64") or "").strip()
+    if not selected:
+        from sources.accounts import active_steam_id64
+
+        selected = active_steam_id64()
+    if selected and selected != "all":
+        # rows whose account is not known yet stay visible under every account
+        matches = [m for m in matches if m.account in (None, selected)]
+    etag = f'"{signature}:{selected or "all"}"'
     response.headers["ETag"] = etag
     response.headers["X-Data-Version"] = signature
     response.headers["Cache-Control"] = "no-cache"

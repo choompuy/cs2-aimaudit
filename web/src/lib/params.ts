@@ -89,6 +89,14 @@ export function useFilterParams(): FilterParamsApi {
 /** The selected options of a <select multiple>. */
 export const selectedValues = (select: HTMLSelectElement) => Array.from(select.selectedOptions, (option) => option.value)
 
+/** Drop a stale `player` override: the sidebar account owns player selection now. */
+export function clearDashboardPlayerParam() {
+  const next = new URLSearchParams(dashboardFilters.getState().query)
+  if (!next.has('player')) return
+  next.delete('player')
+  dashboardFilters.getState().setQuery(next.toString())
+}
+
 /** Dashboard query string: defaults to the last 30 matches when no period is set. */
 export function dashboardFilterKey(params: URLSearchParams): string {
   const next = new URLSearchParams(params)

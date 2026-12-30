@@ -21,6 +21,7 @@ export interface LibraryMatch {
   rank?: MatchRank | null
   faceit?: { level: number | null; elo: number | null } | null
   page_url?: string | null
+  account?: string | null
   line?: {
     kills: number | null
     deaths: number | null
@@ -46,6 +47,8 @@ export interface LibraryResponse {
 export interface DashboardBundle {
   player: string | null
   counts: { matches: number; rounds: number; duels: number; pending?: number; missing?: number }
+  /** the same selection on the previous period window */
+  counts_previous?: { matches: number; rounds: number; duels: number } | null
   summary?: {
     n: number
     rounds: number
