@@ -28,15 +28,15 @@ export function AppShell() {
 
   // popovers built on <details class="filter-popover"> close on an outside click or Escape
   useEffect(() => {
-    // measure a popover panel and flag the edge flips it needs
+    // measure a popover panel and flag the edge flips it needs;
+    // panels always drop down, only the horizontal side can flip
     const measurePanel = (el: HTMLDetailsElement) => {
       const panel = el.querySelector<HTMLElement>('.filter-panel')
       if (!panel) return
       // always measure from the natural anchor: stale flip classes would make
       // the rect reflect the flipped position and the classes would oscillate
-      el.classList.remove('panel-drop-up', 'panel-drop-left', 'panel-drop-right')
+      el.classList.remove('panel-drop-left', 'panel-drop-right')
       const rect = panel.getBoundingClientRect()
-      el.classList.toggle('panel-drop-up', rect.bottom > window.innerHeight)
       el.classList.toggle('panel-drop-left', rect.right > window.innerWidth)
       el.classList.toggle('panel-drop-right', rect.left < 0)
     }

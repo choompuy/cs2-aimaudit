@@ -45,6 +45,7 @@ export function DashboardControls(_props: Props) {
 
   return (
     <div className="dashboard-controls">
+      <CustomPeriod t={t} />
       <MatchWindow
         period={period}
         lastN={lastN}
@@ -52,7 +53,6 @@ export function DashboardControls(_props: Props) {
         matchLabel={t('dash_matches_n', 'matches')}
         ariaLabel={t('match_window', 'Match window')}
       />
-      <CustomPeriod t={t} />
     </div>
   )
 }
@@ -82,11 +82,11 @@ function CustomPeriod({ t }: { t: Translate }) {
     <details className="filter-popover period-custom">
       <summary className={customActive ? 'selected' : undefined}>
         <span className="filter-summary-text">
-          {t('mflt_p_custom', 'Custom')}
+          {t('mflt_range', 'Dates')}
           {customActive && ` · ${t('mflt_range', 'Dates')}`}
         </span>
       </summary>
-      <div className="filter-panel period-custom-panel">
+      <div className="filter-panel filter-select-panel">
         <DateRangeFields from={params.get('date_from') ?? ''} to={params.get('date_to') ?? ''} onChange={setDates} t={t} />
       </div>
     </details>

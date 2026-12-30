@@ -1,5 +1,5 @@
 import { Button, Input } from './Controls'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslations, type Translate } from '../lib/i18n'
 import type { ColumnPreferences, TableColumn } from '../lib/tableTypes'
 
@@ -17,6 +17,7 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
   const pinned = new Set(columns.filter((column) => column.s).map((column) => column.k))
   const updateVisibility = (key: string, checked: boolean) => onChange((current) => withVisibility(current, key, checked))
   const [dragKey, setDragKey] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   // live order while dragging; committed to preferences once, on drop
   const [draft, setDraft] = useState<string[] | null>(null)
   const order = draft ?? preferences.order
@@ -54,6 +55,17 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
     event.preventDefault()
     commitDrag()
   }
+  // native drag does not auto-scroll: near the list's top/bottom edge nudge
+  // scrollTop on every dragover (the event keeps firing while dragging)
+  const panelDragOver = (event: React.DragEvent<HTMLElement>) => {
+    const list = listRef.current
+    if (!list || !dragKey) return
+    const rect = list.getBoundingClientRect()
+    const edge = 28
+    const step = (into: number) => Math.min(24, 6 + into / 2)
+    if (event.clientY < rect.top + edge) list.scrollTop -= step(rect.top + edge - event.clientY)
+    else if (event.clientY > rect.bottom - edge) list.scrollTop += step(event.clientY - (rect.bottom - edge))
+  }
 
   return (
     <div className="aa-table-toolbar">
@@ -64,19 +76,24 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
             {visible.size}/{columns.length}
           </span>
         </summary>
-        <div className="filter-panel table-settings-panel">
+        <div className="filter-panel table-settings-panel" onDragOver={panelDragOver}>
           <div className="table-settings-heading">
             <strong>{t('table_columns', 'Displayed columns')}</strong>
             <div className="table-settings-actions">
               <Button scale="sm" type="button" onClick={() => onChange((current) => ({ ...current, visible: columns.map(({ k }) => k) }))}>
                 {t('all_columns', 'All columns')}
               </Button>
-              <Button scale="sm" type="button" onClick={() => onChange((current) => ({ ...current, visible: defaults }))}>
-                {t('basic_columns', 'Basic only')}
+              <Button
+                scale="sm"
+                variant="danger"
+                type="button"
+                onClick={() => onChange(() => ({ visible: defaults, order: columns.map(({ k }) => k) }))}
+              >
+                {t('reset_defaults', 'Reset to defaults')}
               </Button>
             </div>
           </div>
-          <div className="table-column-list" onDragOver={listDragOver} onDrop={listDrop}>
+          <div className="table-column-list" ref={listRef} onDragOver={listDragOver} onDrop={listDrop}>
             {order.map((key) => {
               const column = columnByKey.get(key)
               if (!column) return null
@@ -97,12 +114,6 @@ export function TableColumnSettings({ columns, defaults, preferences, onChange }
                 />
               )
             })}
-          </div>
-          <div className="table-settings-footer">
-            <span>{t('table_settings_hint', 'Your choices are saved in this browser.')}</span>
-            <Button scale="sm" type="button" onClick={() => onChange(() => ({ visible: defaults, order: columns.map(({ k }) => k) }))}>
-              {t('reset_defaults', 'Reset to defaults')}
-            </Button>
           </div>
         </div>
       </details>

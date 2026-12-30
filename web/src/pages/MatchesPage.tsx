@@ -500,7 +500,7 @@ function LibraryFilters({
             {datesActive && ` · ${dateFrom || '…'} – ${dateTo || '…'}`}
           </span>
         </summary>
-        <div className="filter-panel period-custom-panel">
+        <div className="filter-panel filter-select-panel">
           <DateRangeFields from={dateFrom} to={dateTo} onChange={setDateRange} t={t} />
         </div>
       </details>

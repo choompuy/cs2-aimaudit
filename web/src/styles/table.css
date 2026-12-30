@@ -24,16 +24,23 @@
   font-variant-numeric: tabular-nums;
 }
 .table-settings-panel {
+  left: auto;
+  right: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  width: min(22.5rem, calc(100vw - 1.75rem));
-  max-height: min(76vh, 38.75rem);
-  overflow: auto;
+  gap: var(--space-xs);
+  width: min(18rem, calc(100vw - 1.75rem));
+  max-height: 20rem;
 }
 .table-settings-heading {
-  display: grid;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-sm);
+  padding-inline: var(--space-sm);
+  padding-top: var(--space-sm);
 }
 .table-settings-heading > strong {
   color: var(--text-primary);
@@ -46,12 +53,17 @@
 }
 .table-column-list {
   display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-inline: var(--space-sm);
+  padding-bottom: var(--space-sm);
 }
 .table-column-item {
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  min-height: 1.9375rem;
+  min-height: 1.75rem;
   padding: var(--space-2) var(--space-xs);
   border-radius: var(--radius-sm);
 }
@@ -78,7 +90,7 @@
   opacity: 0.45;
 }
 .table-column-item:hover {
-  background: var(--surface-hover);
+  background: var(--surface-3);
 }
 .table-column-item.off > label {
   color: var(--text-secondary) !important;
@@ -115,19 +127,6 @@
 }
 .table-column-item label small {
   margin-left: auto;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-}
-.table-settings-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-top: var(--space-md);
-  border-top: 1px solid var(--border-subtle);
-}
-.table-settings-footer span {
   color: var(--text-muted);
   font-size: var(--font-size-xs);
 }
