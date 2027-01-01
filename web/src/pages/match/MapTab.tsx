@@ -1,35 +1,32 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/Controls'
-import { fmtRatio } from '../../lib/fmt'
+import { Icon } from '../../components/Icon'
 import { type Translate } from '../../lib/i18n'
-import { HeadToHead } from './HeadToHead'
 import { byPlace } from './lobby'
+import { finiteOrNull, KillFeed, MapLegend, MapZoom, PickedPanel, PlaceDuels, PlaceList, ZoneMarker, type MapData, type MapPoint } from './mapParts'
 import { type MatchBundle, prettyMap } from './model'
 import { MovementHeatmap } from './MovementHeatmap'
 import { useReplayTarget } from './replayTarget'
 import { Segmented } from './TeamTables'
 
-type MapData = MatchBundle['tabs']['map']
 type Replay = MatchBundle['tabs']['duels']['replay']
 type MarkerRole = 'player' | 'opponent' | 'duel'
-
-const finiteOrNull = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
-
 type Props = { data: MapData; demoId: string; player: string; replay: Replay; t: Translate }
 
-/** Two questions about the map, said in words: where I fought, and where I spent my time. */
+/** Two questions about the map: where I fought, and where I spent my time. */
 export function MapPoints({ data, demoId, player, replay, t }: Props) {
   const [view, setView] = useState<'duels' | 'movement'>('duels')
   const modes = [
-    ['duels', t('map_mode_fights', 'Fights'), t('map_mode_fights_help', 'Where you killed and where you died')],
-    ['movement', t('map_mode_time', 'Time spent'), t('map_mode_time_help', 'Where you stood while alive')],
+    ['duels', 'crosshair', t('map_mode_fights', 'Fights'), t('map_mode_fights_help', 'Where you killed and where you died')],
+    ['movement', 'clock', t('map_mode_time', 'Time spent'), t('map_mode_time_help', 'Where you stood while alive')],
   ] as const
   return (
     <>
       <div className="map-modes" role="group" aria-label={t('tab_map', 'Map')}>
-        {modes.map(([id, label, help]) => (
+        {modes.map(([id, icon, label, help]) => (
           <Button key={id} variant="unstyled" className="map-mode" aria-pressed={view === id} onClick={() => setView(id)}>
+            <Icon name={icon} size={18} />
             <b>{label}</b>
             <span>{help}</span>
           </Button>
@@ -83,6 +80,10 @@ function DuelMapPoints({ data, demoId, replay, t }: { data: MapData; demoId: str
   const activeZone = zones.find((z) => z.name === place)
   const inPlace = activeZone ? scoped.filter((point) => point.zone === place) : []
   const marked = activeZone ? inPlace : mode === 'points' || !zones.length ? scoped : []
+  const zoomBy = (factor: number) => {
+    setZoom((z) => Math.max(1, Math.min(4, z * factor)))
+    setPan({ x: 0, y: 0 })
+  }
   const kills = scoped.filter((point) => point.result === 'kill').length
   const deaths = scoped.filter((point) => point.result === 'death').length
   const size = data.radar_size / zoom
@@ -145,203 +146,123 @@ function DuelMapPoints({ data, demoId, replay, t }: { data: MapData; demoId: str
           />
         )}
         <span className="map-totals">
-          {data.map ? prettyMap(data.map) : ''}: <b className="up">{kills}</b> {t('col_kills', 'kills')} · <b className="down">{deaths}</b>{' '}
-          {t('col_deaths', 'deaths')}
+          <b>{data.map ? prettyMap(data.map) : ''}</b>
+          <span className="up" title={t('col_kills', 'Kills')}>
+            <Icon name="crosshair" size={14} />
+            {kills}
+          </span>
+          <span className="down" title={t('col_deaths', 'Deaths')}>
+            <Icon name="skull" size={14} />
+            {deaths}
+          </span>
         </span>
       </div>
-      <p className="map-howto">
-        {mode === 'places' && !activeZone
-          ? t(
-              'map_howto_places',
-              'A circle is a place you fought in: its name and kills–deaths. Green — you won more there, red — lost more. Bigger means more duels. Click one to see them.',
-            )
-          : t(
-              'map_howto_points',
-              'Dot — you, triangle — the opponent, the line joins the two. Blue — you got the kill, red — you died. Click a duel for details.',
-            )}
-      </p>
       <div className="map-analysis-layout">
-        <div>
-          <div className="radar-frame map-analysis-frame" ref={frame}>
-            <svg
-              viewBox={`${(data.radar_size - size) / 2 + limit(pan.x)} ${(data.radar_size - size) / 2 + limit(pan.y)} ${size} ${size}`}
-              role="img"
-              onClick={(e) => {
-                if ((e.target as Element).closest('[data-map-marker]')) return
-                setPlace(null)
-                setPicked(null)
-                setHover(null)
-              }}
-              aria-label={`${data.map ?? t('tab_map', 'Map')} ${t('map_kill_death_positions', 'kill and death positions')}`}
-              onPointerDown={(e) => {
-                if (zoom <= 1 || (e.target as Element).closest('[data-map-marker]')) return
-                drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onPointerMove={(e) => {
-                if (!drag.current) return
-                const scale = size / e.currentTarget.getBoundingClientRect().width
-                setPan({
-                  x: limit(drag.current.px - (e.clientX - drag.current.x) * scale),
-                  y: limit(drag.current.py - (e.clientY - drag.current.y) * scale),
-                })
-              }}
-              onPointerUp={() => {
-                drag.current = null
-              }}
-              onPointerCancel={() => {
-                drag.current = null
-              }}
-            >
-              <RadarBackground data={data} />
-              {mode === 'places' &&
-                zones.map((z) => {
-                  const radius = Math.min(60, 22 + z.n * 4)
-                  const tone = z.kills === z.deaths ? 'even' : z.kills > z.deaths ? 'won' : 'lost'
-                  const state = z.name === place ? ' selected' : z.name === over ? ' over' : activeZone ? ' dim' : ''
-                  return (
-                    <g
-                      key={z.name}
-                      className={`map-zone-marker ${tone}${state}`}
-                      data-map-marker
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${z.name}: ${z.kills}–${z.deaths}`}
-                      onClick={() => setPlace(z.name === place ? null : z.name)}
-                      onPointerEnter={() => setOver(z.name)}
-                      onPointerLeave={() => setOver(null)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          setPlace(z.name)
-                        }
-                      }}
-                    >
-                      <circle cx={z.x} cy={z.y} r={radius} />
-                      {!activeZone && (
-                        <>
-                          <text x={z.x} y={z.y} textAnchor="middle" dominantBaseline="central">
-                            {z.kills}–{z.deaths}
-                          </text>
-                          <text className="map-zone-name" x={z.x} y={z.y - radius - 8} textAnchor="middle">
-                            {z.name}
-                          </text>
-                        </>
-                      )}
-                    </g>
-                  )
-                })}
-              {marked.length > 0 && (
-                <PointMarkers
-                  points={marked}
-                  data={data}
-                  level={level}
-                  lines
-                  active={hover?.point ?? null}
-                  picked={picked}
-                  onPick={setPicked}
-                  onHover={(point, role, element) => {
-                    const bounds = frame.current?.getBoundingClientRect()
-                    if (!point || !bounds) {
-                      setHover(null)
-                      return
-                    }
-                    const marker = element.getBoundingClientRect()
-                    setHover({
-                      point,
-                      role,
-                      x: Math.max(0, Math.min(bounds.width - 220, marker.right - bounds.left + 8)),
-                      y: Math.max(0, Math.min(bounds.height - 120, marker.top - bounds.top)),
-                    })
-                  }}
+        <div className="radar-frame map-analysis-frame" ref={frame}>
+          <svg
+            viewBox={`${(data.radar_size - size) / 2 + limit(pan.x)} ${(data.radar_size - size) / 2 + limit(pan.y)} ${size} ${size}`}
+            role="img"
+            onClick={(e) => {
+              if ((e.target as Element).closest('[data-map-marker]')) return
+              setPlace(null)
+              setPicked(null)
+              setHover(null)
+            }}
+            aria-label={`${data.map ?? t('tab_map', 'Map')} ${t('map_kill_death_positions', 'kill and death positions')}`}
+            onPointerDown={(e) => {
+              if (zoom <= 1 || (e.target as Element).closest('[data-map-marker]')) return
+              drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={(e) => {
+              if (!drag.current) return
+              const scale = size / e.currentTarget.getBoundingClientRect().width
+              setPan({
+                x: limit(drag.current.px - (e.clientX - drag.current.x) * scale),
+                y: limit(drag.current.py - (e.clientY - drag.current.y) * scale),
+              })
+            }}
+            onPointerUp={() => {
+              drag.current = null
+            }}
+            onPointerCancel={() => {
+              drag.current = null
+            }}
+          >
+            <RadarBackground data={data} />
+            {mode === 'places' &&
+              zones.map((zone) => (
+                <ZoneMarker
+                  key={zone.name}
+                  zone={zone}
+                  state={zone.name === place ? 'selected' : zone.name === over ? 'over' : activeZone ? 'dim' : ''}
+                  onPick={() => setPlace(zone.name === place ? null : zone.name)}
+                  onOver={setOver}
                 />
-              )}
-            </svg>
-            {hover && (
-              <div className="map-point-tooltip" role="tooltip" style={{ left: hover.x, top: hover.y }}>
-                <strong>
-                  {t(hover.point.result === 'kill' ? 'map_you_killed' : 'map_you_died', hover.point.result === 'kill' ? 'You killed' : 'You died to')}{' '}
-                  {String(hover.point.opponent_name || t('col_opponent', 'Opponent'))}
-                </strong>
-                {weaponLabel(hover.point, t) && (
-                  <span className="map-point-weapon">
-                    <WeaponIcon icon={weaponIcon(hover.point, data)} />
-                    {weaponLabel(hover.point, t)}
-                    {hover.point.headshot ? ' · HS' : ''}
-                  </span>
-                )}
-                <span>
-                  {t('col_round', 'Round')} {String(hover.point.round)} · {String(hover.point.my_side || '—')} · {String(hover.point.zone || '—')} ·{' '}
-                  {fmtRatio(finiteOrNull(hover.point.distance), 0)} u
-                </span>
-              </div>
+              ))}
+            {marked.length > 0 && (
+              <PointMarkers
+                points={marked}
+                data={data}
+                level={level}
+                lines
+                active={hover?.point ?? null}
+                picked={picked}
+                onPick={setPicked}
+                onHover={(point, role, element) => {
+                  const bounds = frame.current?.getBoundingClientRect()
+                  if (!point || !bounds) {
+                    setHover(null)
+                    return
+                  }
+                  const marker = element.getBoundingClientRect()
+                  setHover({
+                    point,
+                    role,
+                    x: Math.max(0, Math.min(bounds.width - 260, marker.right - bounds.left + 8)),
+                    y: Math.max(0, Math.min(bounds.height - 90, marker.top - bounds.top)),
+                  })
+                }}
+              />
             )}
-          </div>
-          <div className="map-zoom-controls">
-            <Button
-              scale="sm"
-              aria-label={t('map_zoom_in', 'Zoom in')}
-              onClick={() => {
-                setZoom((z) => Math.min(4, z * 1.25))
-                setPan({ x: 0, y: 0 })
-              }}
-            >
-              +
-            </Button>
-            <Button
-              scale="sm"
-              aria-label={t('map_zoom_out', 'Zoom out')}
-              onClick={() => {
-                setZoom((z) => Math.max(1, z / 1.25))
-                setPan({ x: 0, y: 0 })
-              }}
-            >
-              −
-            </Button>
-            <Button scale="sm" onClick={reset}>
-              {t('map_reset_view', 'Reset view')}
-            </Button>
-          </div>
+          </svg>
+          <MapZoom onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onReset={reset} t={t} />
+          <MapLegend
+            points={mode === 'points' || Boolean(activeZone)}
+            help={
+              mode === 'places' && !activeZone
+                ? t(
+                    'map_howto_places',
+                    'A circle is a place you fought in: its name and kills–deaths. The ring is split between your kills (green) and deaths (red). Click a circle to see the duels.',
+                  )
+                : t('map_howto_points', 'The dot is you, the triangle the opponent, the line joins the two. Click a duel for details.')
+            }
+            t={t}
+          />
+          {hover && (
+            <div className="map-point-tooltip" role="tooltip" style={{ left: hover.x, top: hover.y }}>
+              <KillFeed point={hover.point} data={data} t={t} />
+              <span>
+                {t('col_round', 'Round')} {String(hover.point.round)} · {String(hover.point.my_side || '—')} · {String(hover.point.zone || '—')}
+              </span>
+            </div>
+          )}
         </div>
         <aside className="map-analysis-sidebar">
           {picked && <PickedPanel point={picked} data={data} t={t} onClear={() => setPicked(null)} onWatch={() => watch(picked)} />}
           {activeZone ? (
-            <section className="panel map-place-panel">
-              <div className="panel-head">
-                <h3>
-                  {activeZone.name}: {activeZone.kills}–{activeZone.deaths}
-                </h3>
-                <Button scale="sm" onClick={() => setPlace(null)}>
-                  ← {t('map_all_zones', 'All places')}
-                </Button>
-              </div>
-              <ul className="place-duels">
-                {inPlace.map((point, index) => (
-                  <li key={`${String(point.tick)}-${index}`} className={point.result === 'kill' ? 'won' : 'lost'}>
-                    <button type="button" aria-pressed={picked === point} onClick={() => setPicked(point)}>
-                      <span>R{String(point.round)}</span>
-                      <b>{String(point.opponent_name ?? '—')}</b>
-                      <span>
-                        {weaponLabel(point, t)}
-                        {point.headshot ? ' · HS' : ''}
-                      </span>
-                    </button>
-                    <Button scale="sm" onClick={() => watch(point)} aria-label={`${t('map_watch', 'Watch in replay')}: R${String(point.round)}`}>
-                      ▶
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : (
-            <HeadToHead
-              title={t('map_by_place', 'Where you fought')}
-              items={byPlace(scoped)}
-              onSelect={setPlace}
-              onHover={setOver}
-              selected={place}
+            <PlaceDuels
+              place={activeZone}
+              points={inPlace}
+              picked={picked}
+              data={data}
+              onPick={setPicked}
+              onWatch={watch}
+              onBack={() => setPlace(null)}
               t={t}
             />
+          ) : (
+            <PlaceList places={byPlace(scoped)} onPick={setPlace} onOver={setOver} t={t} />
           )}
         </aside>
       </div>
@@ -505,86 +426,5 @@ function PointMarkers({
         )
       })}
     </>
-  )
-}
-
-type MapPoint = MapData['points'][number]
-
-function weaponKey(point: MapPoint): string {
-  return typeof point.weapon_key === 'string' ? point.weapon_key : ''
-}
-
-function weaponLabel(point: MapPoint, t: Translate): string {
-  const key = weaponKey(point)
-  const raw = typeof point.weapon === 'string' ? point.weapon : ''
-  if (key) return t(`weapon_${key}`, raw.replace(/_/g, ' ') || key)
-  return raw ? raw.replace(/_/g, ' ') : ''
-}
-
-function weaponIcon(point: MapPoint, data: MapData): [string, number, number] | undefined {
-  const key = weaponKey(point)
-  return key ? data.weapon_icons?.[key] : undefined
-}
-
-function WeaponIcon({ icon }: { icon?: [string, number, number] }) {
-  if (!icon) return null
-  return (
-    <span
-      aria-hidden="true"
-      className="weapon-icon"
-      style={{ '--weapon-icon': `url("${icon[0]}")`, '--weapon-ar': icon[1] / Math.max(icon[2], 1) } as CSSProperties}
-    />
-  )
-}
-
-function PickedPanel({
-  point,
-  data,
-  t,
-  onClear,
-  onWatch,
-}: {
-  point: MapPoint
-  data: MapData
-  t: Translate
-  onClear: () => void
-  onWatch: () => void
-}) {
-  const you = data.player_name || t('col_player', 'Player')
-  const opponent = String(point.opponent_name || t('col_opponent', 'Opponent'))
-  const won = point.result === 'kill'
-  const rows: Array<[string, string]> = [
-    [t('col_round', 'Round'), String(point.round ?? '—')],
-    [t('col_side', 'Side'), String(point.my_side || '—')],
-    [t('col_zone', 'Zone'), String(point.zone || '—')],
-    [t('col_distance', 'Distance'), point.distance != null ? `${fmtRatio(finiteOrNull(point.distance), 0)} u` : '—'],
-  ]
-  return (
-    <section className="panel map-detail-panel map-picked-panel">
-      <div className="map-picked-head">
-        <h3>{t('map_selected_event', 'Selected duel')}</h3>
-        <Button scale="sm" onClick={onClear}>
-          {t('map_clear_selection', 'Clear')}
-        </Button>
-      </div>
-      <div className="map-picked-duel">
-        <strong className={won ? 'up' : 'down'}>{won ? you : opponent}</strong>
-        <span className="map-picked-weapon">
-          <WeaponIcon icon={weaponIcon(point, data)} />
-          {weaponLabel(point, t)}
-          {point.headshot ? ' · HS' : ''}
-        </span>
-        <strong>{won ? opponent : you}</strong>
-      </div>
-      <dl className="map-detail-stats">
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <Button onClick={onWatch}>▶ {t('map_watch', 'Watch in replay')}</Button>
-    </section>
   )
 }

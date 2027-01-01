@@ -226,6 +226,29 @@ def bundle() -> dict[str, list]:
     return payload(_manifest_path()[1])
 
 
+# -------------------------------------------------------- interface icons
+# The chrome icons the web UI asks for (GET /api/icons): the sidebar, the
+# map tools, the table carets and the text glyphs. The replay gets the
+# whole bundle in its payload instead. Keys that are not installed are
+# simply absent - the page falls back to its built-in glyphs.
+UI_ICON_KEYS = (
+    # Icon.tsx (match map)
+    "crosshair_circle", "clock", "skull", "plus2", "round_hash", "undo",
+    "back", "play", "double_arrows", "inposition", "chatwheel_spreadout",
+    "hourglass", "exit", "link", "arrow_head", "shield", "ct_logo", "t_logo",
+    # NavIcon.tsx (sidebar)
+    "graph", "recent", "vs_mask", "hegrenade", "flair0", "voteloadbackup",
+    "xp_rank", "settings", "cs2_logo_stacked", "season_stats", "chevron", "expand", "info_i",
+    # replay transport + player eyes (also inside bundle(), listed for clarity)
+    "pause", "skip", "expand_video", "shrink_video", "enemyspotted", "blind",
+)
+
+
+def ui_payload() -> dict[str, list]:
+    """payload() of UI_ICON_KEYS - what GET /api/icons serves."""
+    return payload(UI_ICON_KEYS)
+
+
 # ------------------------------------------------------------- weapons
 # norm_weapon() form of a name -> icon key, where they differ
 WEAPON_ALIASES = {

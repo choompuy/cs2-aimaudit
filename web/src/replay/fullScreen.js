@@ -1,6 +1,6 @@
 // The full screen button: the host element, or a window-filling popover.
 
-export function createFullScreen({ ICO, box, disposers, draw, lab, layout, sbtn }) {
+export function createFullScreen({ box, disposers, draw, lab, layout, sbtn, setBtnIcon }) {
   // Full screen: the HOST element goes full screen, not the player inside it - a
   // round switch replaces the player, and the browser would leave the mode.
   // Inside a shadow root document.fullscreenElement is the shadow host; the
@@ -49,7 +49,7 @@ export function createFullScreen({ ICO, box, disposers, draw, lab, layout, sbtn 
   if (!box.requestFullscreen && !box.showPopover) fullBtn.style.display = 'none'
   const onFull = () => {
     const on = isFull()
-    fullBtn.innerHTML = on ? ICO.unfull : ICO.full
+    setBtnIcon(fullBtn, on ? 'unfull' : 'full')
     fullBtn.title = on ? lab.full_exit || 'exit full screen' : lab.full || 'full screen'
     fullBtn.setAttribute('aria-label', fullBtn.title)
     layout()

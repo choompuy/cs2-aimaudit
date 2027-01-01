@@ -8,6 +8,7 @@ import { isDownloadJob, isJobActive, isJobPausable, isJobRetryable, jobKindLabel
 import { useMapArtwork, type MapArtwork } from '../lib/mapArtwork'
 import { useTranslations, type Translate } from '../lib/i18n'
 import { Button } from './Controls'
+import { Icon } from './Icon'
 import { ProgressBar } from './ProgressBar'
 
 /** "de_mirage · 2025-12-30" -> the map part, and both lookup keys for artwork
@@ -254,7 +255,7 @@ export function JobTray() {
             aria-label={t('job_clear_all', 'Clear')}
             title={t('job_clear_all', 'Clear')}
           >
-            ×
+            <Icon name="x" size={12} />
           </button>
         )}
         <button type="button" className="job-tray-pill" onClick={() => setOpen((value) => !value)} aria-expanded={open}>

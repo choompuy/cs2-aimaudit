@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useTranslations, type Translate } from '../lib/i18n'
+import { Icon } from '../components/Icon'
 import { FilterParamsProvider, useMatchFilterParams } from '../lib/params'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { type MatchBundle, tabs, type MatchTab } from './match/model'
@@ -42,7 +43,9 @@ export function MatchPage() {
   return (
     <>
       <div className="match-back">
-        <Link to="/matches">← {t('back_to_matches', 'Back to matches')}</Link>
+        <Link to="/matches">
+          <Icon name="arrow-left" size={14} /> {t('back_to_matches', 'Back to matches')}
+        </Link>
       </div>
       {query.isLoading && <div className="state-panel">{t('loading', 'Analyzing demo…')}</div>}
       {query.error && <div className="state-panel state-error">{query.error.message}</div>}

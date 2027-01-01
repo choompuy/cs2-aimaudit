@@ -1,3 +1,5 @@
+import { Help } from '../../components/Help'
+import { Icon } from '../../components/Icon'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
@@ -35,13 +37,6 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
   }
   return (
     <section className="map-view-section">
-      <p className="map-howto">
-        {t(
-          'map_time_help',
-          'Where you stood while alive, sampled four times a second: the brighter the spot, the longer you were there. Point at a spot for the time. Side and round filters apply.',
-        )}
-        {data ? ` ${map ? prettyMap(map) : ''}: ${time(seconds)}.` : ''}
-      </p>
       {data?.lower_uri && (
         <Segmented
           value={level}
@@ -87,10 +82,25 @@ export function MovementHeatmap({ demoId, player, map, t }: { demoId: string; pl
               ))}
               {over && <circle className="heat-ring" cx={over.x} cy={over.y} r={data.radar_size * 0.024} />}
             </svg>
+            <div className="map-overlay map-key">
+              <span>
+                <Icon name="clock" size={12} />
+                {map ? prettyMap(map) : ''} · {time(seconds)}
+              </span>
+              <Help
+                text={t(
+                  'map_time_help',
+                  'Where you stood while alive, sampled four times a second: the brighter the spot, the longer you were there. Point at a spot for the time. Side and round filters apply.',
+                )}
+              />
+            </div>
           </div>
-          <aside className="panel map-detail-panel">
+          <aside className="panel map-side-panel map-detail-panel">
             <div className="heat-readout" aria-live="polite">
-              <b>{over ? time(over.seconds) : time(peak)}</b>
+              <b>
+                <Icon name="clock" size={18} />
+                {over ? time(over.seconds) : time(peak)}
+              </b>
               <span>{over ? t('map_time_here', 'spent at this spot') : t('map_peak_cell', 'longest at one spot')}</span>
               {seconds > 0 && <small>{fmtShare(over ? over.seconds : peak, seconds)}</small>}
             </div>

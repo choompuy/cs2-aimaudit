@@ -5,6 +5,7 @@ import { TableColumnSettings } from './TableColumnSettings'
 import { useTablePreferences } from '../hooks/useTablePreferences'
 import type { TableColumn } from '../lib/tableTypes'
 import { PlayerIdentity, RankDisplay, type MatchRank } from './PlayerIdentity'
+import { Icon } from './Icon'
 export type { TableColumn } from '../lib/tableTypes'
 
 /** One cell: [sort value, display text, bar fraction, badge tone, grade 0..1]. */
@@ -245,7 +246,9 @@ function TableHead({
               }}
             >
               <span className="lbl">{c.l}</span>
-              <span className="arrow">{active && current.dir === 1 ? '▲' : '▼'}</span>
+              <span className="arrow">
+                <Icon name={active && current.dir === 1 ? 'sort-up' : 'sort-down'} size={10} />
+              </span>
             </th>
           )
         })}

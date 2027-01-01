@@ -15,7 +15,6 @@ import {
   spdTxt,
   runAt,
   valAt,
-  svg,
   group,
   DPR,
   CMP_W,
@@ -115,7 +114,10 @@ export default function (component) {
     if (!m) return null
     const s = el('span', 'rr-ico')
     s.style.setProperty('--ico', 'url("' + m[0] + '")')
-    s.style.setProperty('--ar', String(m[1] && m[2] ? m[1] / m[2] : 1))
+    // very wide or flat art (a dash, a long arrow) keeps a sane box: the
+    // mask letterboxes inside it instead of spilling over the button
+    const ar = m && m[1] && m[2] ? Math.min(Math.max(m[1] / m[2], 0.5), 2) : 1
+    s.style.setProperty('--ar', String(ar))
     if (h) s.style.setProperty('--h', h + 'px')
     if (color) s.style.setProperty('--icol', color)
     if (title) {
@@ -145,10 +147,18 @@ export default function (component) {
   const tl = el('div', 'rr-tl')
   const roundsEl = el('div', 'rr-rounds')
   // expand buttons at the top edges to bring back hidden panels
-  const ptab = el('button', 'rr-tab rr-tab-l', '\u002B')
-  const dtab = el('button', 'rr-tab rr-tab-r', '\u002B')
-  ptab.type = 'button'
-  dtab.type = 'button'
+  const ptab = el('button', 'rr-tab rr-tab-l')
+  const dtab = el('button', 'rr-tab rr-tab-r')
+  const tabIc = (b, key) => {
+    const ic = iconEl(key, null, 12)
+    if (ic) {
+      ic.style.setProperty('--ar', '1')
+      b.append(ic)
+    } else b.textContent = '+'
+  }
+  tabIc(ptab, 'plus2')
+  tabIc(dtab, 'plus2')
+  for (const tb of [ptab, dtab]) tb.type = 'button'
   ptab.title = lab.players_show || 'show'
   dtab.title = lab.duels_show || 'show'
   ptab.setAttribute('aria-label', ptab.title)
@@ -222,23 +232,47 @@ export default function (component) {
     return left > 0.05 ? { left: left, k: left / r[1] } : null
   }
 
+  // transport glyphs are the game's own icons (d.icons); the inline SVGs are
+  // the fallback for a session where they are not installed
   const ICO = {
-    play: svg('<path d="M6 3l14 9-14 9z"/>', 'currentColor'),
-    pause: svg('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>', 'currentColor'),
-    start: svg('<path d="M19 20L9 12l10-8z" fill="currentColor"/><path d="M5 19V5"/>'),
-    prev: svg('<path d="m15 18-6-6 6-6"/>'),
-    next: svg('<path d="m9 18 6-6-6-6"/>'),
-    exit: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
-    reset: svg('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
-    full: svg('<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>'),
-    unfull: svg('<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>'),
+    play: 'play',
+    pause: 'pause',
+    start: 'back',
+    prev: 'double_arrows',
+    next: 'double_arrows',
+    dprev: 'expand',
+    dnext: 'expand',
+    exit: 'exit',
+    reset: 'undo',
+    full: 'expand_video',
+    unfull: 'shrink_video',
+  }
+  // expand points down in the game; the duel steppers need arrows, so it is
+  // turned: next -> right, prev -> left
+  const ICO_TFX = { next: 'x', dprev: 90, dnext: -90 }
+  const icoBtn = (key, tfx, h) => {
+    const ic = iconEl(key, null, h || 16)
+    if (ic) {
+      if (tfx === 'x') ic.classList.add('rr-flip')
+      else if (tfx === 'y') ic.classList.add('rr-flip-y')
+      else if (typeof tfx === 'number') ic.style.transform = 'rotate(' + tfx + 'deg)'
+    }
+    return ic
+  }
+  const setBtnIcon = (b, ch, h) => {
+    b.replaceChildren()
+    const ic = ICO[ch] ? icoBtn(ICO[ch], ICO_TFX[ch], h) : null
+    if (ic) {
+      b.classList.add('ic')
+      b.append(ic)
+    } else {
+      b.classList.remove('ic')
+      b.textContent = ch
+    }
   }
   const sbtn = (cls, ch, title, fn) => {
     const b = btn('rr-sbtn ' + (cls || ''), ICO[ch] ? null : ch, title, fn)
-    if (ICO[ch]) {
-      b.classList.add('ic')
-      b.innerHTML = ICO[ch]
-    }
+    setBtnIcon(b, ch)
     return b
   }
 
@@ -294,8 +328,8 @@ export default function (component) {
   })
   const rPrev = sbtn('', 'prev', lab.round_prev || 'previous round', () => gotoRound(-1))
   const rNext = sbtn('', 'next', lab.round_next || 'next round', () => gotoRound(1))
-  const dPrev = sbtn('', 'prev', lab.duel_prev || 'previous duel', () => jumpDuel(-1))
-  const dNext = sbtn('', 'next', lab.duel_next || 'next duel', () => jumpDuel(1))
+  const dPrev = sbtn('', 'dprev', lab.duel_prev || 'previous duel', () => jumpDuel(-1))
+  const dNext = sbtn('', 'dnext', lab.duel_next || 'next duel', () => jumpDuel(1))
   const exitBtn = sbtn('exit', 'exit', lab.exit || 'exit duel', () => exitDuel())
 
   // speed: ONE button showing the current speed; a menu with 0.1x..4x opens on
@@ -337,7 +371,15 @@ export default function (component) {
     draw()
   })
   const resetBtn = sbtn('', 'reset', lab.view_reset || 'reset view', () => resetView())
-  const { fullBtn, isFull, onFull, toggleFull } = createFullScreen({ ICO, box, disposers, draw, lab, layout: () => layout(), sbtn })
+  const { fullBtn, isFull, onFull, toggleFull } = createFullScreen({
+    box,
+    disposers,
+    draw,
+    lab,
+    layout: () => layout(),
+    sbtn,
+    setBtnIcon,
+  })
 
   const timeLab = el('span', 'rr-time')
   const timeNow = el('b'),
@@ -440,7 +482,12 @@ export default function (component) {
     const rh = el('div', 'rr-rh')
     rh.appendChild(el('span', 'rr-lt', (lab.duels || 'duels') + (d.duels.length ? ' \u00B7 ' + d.duels.length : '')))
     // the panel's own collapse button (the transport toggle brings it back)
-    const colR = el('button', 'rr-eye rr-col', '\u2013')
+    const colR = el('button', 'rr-eye rr-col')
+    const colRIc = iconEl('round_hash', null, 11)
+    if (colRIc) {
+      colRIc.style.setProperty('--ar', '1')
+      colR.append(colRIc)
+    } else colR.textContent = '–'
     colR.type = 'button'
     colR.title = lab.duels_hide || 'hide'
     colR.setAttribute('aria-label', colR.title)
@@ -564,7 +611,6 @@ export default function (component) {
     } else if (colEl.classList.contains('rr-col-left') || colEl.classList.contains('rr-col-right')) {
       // header collapse button: show when panel is visible, hide when panel is hidden
       if (panelState) {
-        colEl.textContent = '\u2013' // minus sign
         colEl.title = isLeft ? lab.players_hide || 'hide' : lab.duels_hide || 'hide'
         colEl.setAttribute('aria-label', colEl.title)
         colEl.style.display = ''
@@ -840,7 +886,7 @@ export default function (component) {
   // ---------- sync / draw ------------------------------------------------------------------------------------------------------------
   let builtSel = null
   function sync() {
-    playBtn.innerHTML = playing ? ICO.pause : ICO.play
+    setBtnIcon(playBtn, playing ? 'pause' : 'play', 20)
     playBtn.title = playing ? lab.pause || 'pause' : lab.play || 'play'
     playBtn.setAttribute('aria-label', playBtn.title)
     spdBtn.textContent = spdTxt(speed) + ' \u25BE'

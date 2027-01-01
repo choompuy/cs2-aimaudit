@@ -62,6 +62,14 @@ def translations(lang: str):
     return {"lang": lang, "strings": i18n.STR[lang]}
 
 
+@router.get("/icons")
+def interface_icons():
+    """The CS2 interface icons as data URIs ({key: [uri, w, h]}), for the web chrome."""
+    from ui import icons
+
+    return icons.ui_payload()
+
+
 @router.get("/events")
 async def events(request: Request):
     async def stream():

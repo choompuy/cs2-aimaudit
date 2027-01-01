@@ -67,9 +67,28 @@
   background: var(--surface-2);
   color: var(--text-primary);
 }
-.nav-icon {
+.nav-icon,
+.game-icon {
   flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+.game-icon {
+  background: currentColor;
+  -webkit-mask: var(--ico) center / contain no-repeat;
+  mask: var(--ico) center / contain no-repeat;
+}
+.nav-icon {
   opacity: 0.8;
+}
+.brand-mark,
+.brand-logo {
+  display: block;
+  height: 1.75rem;
+  width: auto;
+}
+.brand-logo {
+  opacity: 0.9;
 }
 .nav-link.active .nav-icon {
   color: var(--accent);

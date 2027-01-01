@@ -299,7 +299,7 @@ def build_match_bundle(
         map_points["opponent_name"] = map_points["opponent"].astype(str).map(demo.names).fillna(map_points["opponent"].astype(str))
         keys = [ui_icons.weapon_key(w) or "" for w in map_points["weapon"]]
         map_points["weapon_key"] = keys
-        weapon_icon_keys = {k for k in keys if k}
+        weapon_icon_keys = {k for k in keys if k} | {"headshot"}  # the kill feed marks headshots
     t = i18n.make_t(lang if lang in i18n.STR else "en")
     if len(map_points):
         # the names people know, not the game's keys; the icons already went by weapon_key

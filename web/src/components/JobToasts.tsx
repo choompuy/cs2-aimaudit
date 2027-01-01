@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { prettyMap } from '../lib/cells'
+import { Icon } from './Icon'
 import { fmtBytes } from '../lib/fmt'
 import { isDownloadJob, isJobActive, jobKindLabel, useJobs, type JobData } from '../lib/jobs'
 import { useTranslations, type Translate } from '../lib/i18n'
@@ -48,7 +49,7 @@ function JobToast({ job, onClose }: { job: JobData; onClose: () => void }) {
   return (
     <div className={`job-toast ${toastTone(job)}`}>
       <button type="button" className="job-toast-close" onClick={onClose} aria-label={t('job_dismiss', 'Dismiss')}>
-        ×
+        <Icon name="x" size={12} />
       </button>
       <strong className="job-toast-status">{toastTitle(job, t)}</strong>
       <span className="job-toast-kind">

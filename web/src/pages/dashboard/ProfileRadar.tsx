@@ -1,4 +1,5 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Icon } from '../../components/Icon'
 import { Panel } from '../../components/viz'
 import { type Translate } from '../../lib/i18n'
 import { isNumber } from '../../lib/stats'
@@ -87,7 +88,21 @@ export function ProfileRadar({ current, previous, t }: { current?: RadarValues; 
               <span>{row.label}</span>
               <b>{Math.round(row.value)}</b>
               <small className={change ? (change > 0 ? 'up' : 'down') : ''}>
-                {change == null ? '' : change > 0 ? `▲${change}` : change < 0 ? `▼${-change}` : '='}
+                {change == null ? (
+                  ''
+                ) : change > 0 ? (
+                  <>
+                    <Icon name="sort-up" size={9} />
+                    {change}
+                  </>
+                ) : change < 0 ? (
+                  <>
+                    <Icon name="sort-down" size={9} />
+                    {-change}
+                  </>
+                ) : (
+                  '='
+                )}
               </small>
             </li>
           )

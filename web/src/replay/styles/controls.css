@@ -32,6 +32,12 @@
   mask: var(--ico) center / contain no-repeat;
   flex: none;
 }
+.rr-ico.rr-flip {
+  transform: scaleX(-1);
+}
+.rr-ico.rr-flip-y {
+  transform: scaleY(-1);
+}
 
 /* ---------- controls: groups of buttons, 36px targets --------------------- */
 .rr-ctl {

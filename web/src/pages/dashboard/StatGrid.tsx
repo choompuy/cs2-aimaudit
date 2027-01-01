@@ -1,3 +1,4 @@
+import { Icon } from '../../components/Icon'
 import { Sparkline } from '../../components/Sparkline'
 import { StatTile } from '../../components/StatTile'
 import { normText } from '../../lib/norm'
@@ -35,7 +36,11 @@ function Stat({ metric, data, summary, t, language }: Props & { metric: Metric }
   const change =
     isNumber(delta) && delta !== 0
       ? {
-          text: `${delta > 0 ? '▲' : '▼'} ${formatMetric(Math.abs(delta), metric)}`,
+          text: (
+            <>
+              <Icon name={delta > 0 ? 'sort-up' : 'sort-down'} size={9} /> {formatMetric(Math.abs(delta), metric)}
+            </>
+          ),
           tone: notable ? (better ? ('up' as const) : ('down' as const)) : ('' as const),
           title: t('dash_vs_previous', 'vs previous period'),
         }

@@ -132,6 +132,14 @@ button {
   border-color: var(--accent);
   color: var(--text-primary);
 }
+/* the game's own info-i already carries its circle: no second ring */
+.help.has-icon {
+  border-color: transparent;
+}
+.help.has-icon:hover,
+.help.has-icon:focus-visible {
+  border-color: transparent;
+}
 .help:hover::after,
 .help:focus-visible::after {
   content: attr(data-tip);

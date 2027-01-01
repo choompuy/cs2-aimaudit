@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { DashboardControls } from '../components/DashboardControls'
+import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { ScopeLine } from '../components/ScopeLine'
 import { PendingStats } from '../components/PendingStats'
@@ -118,7 +119,7 @@ function InsightSection({ data, t }: SectionProps) {
               </small>
               {!insight.low && insightPath(insight.chart) && (
                 <Link to={insightPath(insight.chart)!}>
-                  {t('dash_show_chart', 'Open analysis')} <span aria-hidden="true">→</span>
+                  {t('dash_show_chart', 'Open analysis')} <Icon name="link" size={14} />
                 </Link>
               )}
             </div>

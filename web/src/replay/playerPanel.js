@@ -38,7 +38,12 @@ export function createPlayerPanel({
   function buildLeftHeader() {
     const head = el('div', 'rr-lh')
     // collapse button on the left, label on the right
-    const colL = el('button', 'rr-eye rr-col', '\u2013')
+    const colL = el('button', 'rr-eye rr-col')
+    const colLIc = iconEl('round_hash', null, 11)
+    if (colLIc) {
+      colLIc.style.setProperty('--ar', '1')
+      colL.append(colLIc)
+    } else colL.textContent = '–'
     colL.type = 'button'
     colL.title = lab.players_hide || 'hide'
     colL.setAttribute('aria-label', colL.title)
@@ -203,11 +208,21 @@ export function createPlayerPanel({
     for (const lr of lrows) {
       const on = visible(lr.p)
       lr.row.classList.toggle('off', !on)
-      setEye(lr.eye, on, (on ? lab.eye_hide || 'Hide from the map' : lab.eye_show || 'Show on the map') + ': ' + lr.p.name)
+      setEye(
+        lr.eye,
+        on,
+        (on ? lab.eye_hide || 'Hide from the map' : lab.eye_show || 'Show on the map') + ': ' + lr.p.name,
+        iconEl(on ? 'enemyspotted' : 'blind', null, 15),
+      )
     }
     if (masterEye) {
       const allOn = P.every(visible)
-      setEye(masterEye, allOn, allOn ? lab.eye_none || 'Hide all' : lab.eye_all || 'Show all')
+      setEye(
+        masterEye,
+        allOn,
+        allOn ? lab.eye_none || 'Hide all' : lab.eye_all || 'Show all',
+        iconEl(allOn ? 'enemyspotted' : 'blind', null, 15),
+      )
     }
   }
   // match kills / deaths LIVE: what was before the round + the round's own

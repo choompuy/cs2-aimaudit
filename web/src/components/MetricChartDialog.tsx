@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MatchSummary } from './MatchSummary'
+import { Icon } from './Icon'
 import type { SparkPoint } from './Sparkline'
 
 interface ChartPoint extends SparkPoint {
@@ -170,7 +171,7 @@ function DialogHeader({
         <h2 id="metric-dialog-title">{metricLabel}</h2>
       </div>
       <Button variant="unstyled" ref={closeRef} type="button" className="metric-dialog-close" onClick={onClose} aria-label={closeLabel}>
-        ×
+        <Icon name="x" size={14} />
       </Button>
     </header>
   )

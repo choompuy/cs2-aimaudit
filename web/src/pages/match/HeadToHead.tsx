@@ -8,7 +8,6 @@ export function HeadToHead({
   items,
   selected,
   onSelect,
-  onHover,
   t,
 }: {
   title: string
@@ -16,7 +15,6 @@ export function HeadToHead({
   selected?: string | null
   /** makes the lines buttons; picking the selected one again clears the pick */
   onSelect?: (name: string | null) => void
-  onHover?: (name: string | null) => void
   t: Translate
 }) {
   if (!items.length) return null
@@ -29,8 +27,6 @@ export function HeadToHead({
             key={item.name}
             className={onSelect ? (selected === item.name ? 'pickable selected' : 'pickable') : undefined}
             onClick={onSelect && (() => onSelect(selected === item.name ? null : item.name))}
-            onMouseEnter={onHover && (() => onHover(item.name))}
-            onMouseLeave={onHover && (() => onHover(null))}
           >
             <b className="down">{item.deaths}</b>
             <span className="h2h-bar left">

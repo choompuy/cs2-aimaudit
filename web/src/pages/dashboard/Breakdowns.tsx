@@ -4,6 +4,7 @@ import { Panel, Ring } from '../../components/viz'
 import { MapCell } from '../../components/MapCell'
 import { prettyMap } from '../../lib/cells'
 import { type Translate } from '../../lib/i18n'
+import { Icon } from '../../components/Icon'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { isNumber } from '../../lib/stats'
 import { type DashboardData, type Summary } from './model'
@@ -21,7 +22,12 @@ const RINGS = [
 /** Percentage points against the period before. */
 function Change({ value }: { value: number | null | undefined }) {
   if (value == null || !Number.isFinite(value) || Math.round(value) === 0) return null
-  return <small className={value > 0 ? 'up' : 'down'}>{value > 0 ? `▲${Math.round(value)}` : `▼${-Math.round(value)}`}</small>
+  return (
+    <small className={value > 0 ? 'up' : 'down'}>
+      <Icon name={value > 0 ? 'sort-up' : 'sort-down'} size={9} />
+      {Math.round(Math.abs(value))}
+    </small>
+  )
 }
 
 export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
@@ -53,7 +59,11 @@ export function MapList({ data, t }: { data: DashboardData; t: Translate }) {
       help={t('help_nav_maps', 'Every map over its own last matches. Click a map to open its page.')}
       title={t('nav_maps', 'Maps')}
       aside={data.scope?.last_n ? t('maps_per_map', 'last {n} on each map').replace('{n}', String(data.scope.last_n)) : undefined}
-      actions={<Link to="/maps">{t('dash_view_all', 'All')} →</Link>}
+      actions={
+        <Link to="/maps">
+          {t('dash_view_all', 'All')} <Icon name="link" size={12} />
+        </Link>
+      }
     >
       <table className="mini-table">
         <thead>

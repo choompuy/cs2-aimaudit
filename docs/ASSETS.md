@@ -21,9 +21,8 @@ ships only the code: the fetchers, the loaders and the tests.
 | --- | --- | --- | --- |
 | Radar images | the Map page, the 2D replay | `tools/fetch_radars.py` | Valve's radar art and calibration published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
 | Map icons and loading screens | map cards, match headers and map columns | `tools/fetch_map_artwork.py` | Valve's game artwork published by [cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons) |
-| Weapon / status icons | tables, the 2D replay, the kill feed | `tools/fetch_icons.py` | Valve's HUD art (the Panorama icons, flat silhouettes in the kill-feed style), mirrored in the open [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) project; or decompiled by the user from their own CS2 install |
+| Weapon / status / interface icons | tables, the 2D replay, the kill feed, the web chrome (sidebar, transport buttons, help "i") | `tools/fetch_icons.py` | Valve's HUD and Panorama UI art (flat silhouettes in the kill-feed style), mirrored in the open [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) project; or decompiled by the user from their own CS2 install |
 | Competitive rank icons | match scoreboard | `tools/fetch_ranks.py` | Valve's CS2 skill group artwork from [counter-strike-icons](https://github.com/Juknum/counter-strike-icons) |
-| The two eye icons | the 2D replay player list | committed in `web/src/replay/roundrep.js` | [Lucide](https://lucide.dev) `eye` / `eye-off`, ISC License (see THIRD_PARTY_LICENSES.md) |
 
 Counter-Strike, Counter-Strike 2 and all related artwork are trademarks
 and/or copyrighted works of Valve Corporation. The counter-strike-icons

@@ -46,28 +46,16 @@ export const countKeys = (keys) => {
   return c
 }
 // ---------- controls --------------------------------------------------------------------
-// Lucide icons (ISC License, see THIRD_PARTY_LICENSES.md): static markup,
-// no data inside, so the innerHTML of a button is safe by construction
-export const svg = (body, fill) =>
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="' +
-  (fill || 'none') +
-  '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  body +
-  '</svg>'
 export const group = (cls, ...kids) => {
   const g = el('div', 'rr-grp ' + cls)
   g.append(...kids)
   return g
 }
 // ---------- left: players, one list sorted by nickname, an eye each -----------------------------
-// Lucide (ISC License, see THIRD_PARTY_LICENSES.md) - static markup, no
-// data inside, so the innerHTML here is safe by construction
-const EYE_ON =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>'
-const EYE_OFF =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>'
-export function setEye(b, on, title) {
-  b.innerHTML = on ? EYE_ON : EYE_OFF // static markup, no data inside
+// the eyes are the game's own icons (enemyspotted / blind_kill), passed in as
+// ready-made elements by the caller (iconEl of roundrep.js)
+export function setEye(b, on, title, ic) {
+  b.replaceChildren(...(ic ? [ic] : []))
   b.title = title
   b.setAttribute('aria-label', title)
   b.setAttribute('aria-pressed', on ? 'true' : 'false')

@@ -16,7 +16,7 @@ export function StatTile({
   value: string
   help?: string
   sparkline?: ReactNode
-  change?: { text: string; tone: 'up' | 'down' | ''; title: string } | null
+  change?: { text: ReactNode; tone: 'up' | 'down' | ''; title: string } | null
   /** position 0-100 on four equal zones, worst to best */
   scale?: { position: number; grade: StatGrade; verdict: string } | null
 }) {
