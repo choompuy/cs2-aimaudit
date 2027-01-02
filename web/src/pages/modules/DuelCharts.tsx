@@ -7,8 +7,6 @@ import {
   ComposedChart,
   Legend,
   Line,
-  Pie,
-  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -26,33 +24,6 @@ const TOOLTIP = {
   labelStyle: { color: 'var(--text-muted)' },
   cursor: { fill: 'var(--surface-2)', stroke: 'var(--border-strong)' },
 } as const
-
-/** A ring with the share in the middle. */
-export function Donut({ value, label, size = 150 }: { value: number | null; label: string; size?: number }) {
-  const share = value ?? 0
-  return (
-    <div className="duo-donut" style={{ height: size }} role="img" aria-label={`${label}: ${value == null ? '—' : `${Math.round(share)}%`}`}>
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={[
-              { value: share, fill: MAIN },
-              { value: 100 - share, fill: 'var(--surface-2)' },
-            ]}
-            dataKey="value"
-            innerRadius="76%"
-            outerRadius="100%"
-            startAngle={90}
-            endAngle={-270}
-            stroke="none"
-            isAnimationActive={false}
-          />
-        </PieChart>
-      </ResponsiveContainer>
-      <strong>{value == null ? '—' : `${Math.round(share)}%`}</strong>
-    </div>
-  )
-}
 
 /** How many duels fall into each step of a value. */
 export function Spread({ values, step, unit, name, marks = [] }: { values: number[]; step: number; unit: string; name: string; marks?: number[] }) {

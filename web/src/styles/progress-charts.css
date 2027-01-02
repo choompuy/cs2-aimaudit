@@ -1,0 +1,91 @@
+.stems {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 16rem;
+  padding-top: 2rem;
+  box-sizing: content-box;
+}
+.stem {
+  display: flex;
+  flex: 1;
+  min-width: 2px;
+  align-items: flex-end;
+  justify-content: center;
+}
+.stem > i {
+  position: relative;
+  width: 2px;
+  background: var(--text-primary);
+}
+.stem:hover > i,
+.stem:focus-visible > i {
+  width: 6px;
+}
+.stem--best > i {
+  width: 6px;
+  background: var(--accent);
+}
+.stem--worst > i {
+  width: 6px;
+  background: var(--text-muted);
+}
+.stem b {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px var(--space-sm);
+  border-radius: 999px;
+  background: var(--text-primary);
+  color: var(--text-inverse);
+  font-size: var(--font-size-xs);
+}
+.stem--best b {
+  background: var(--accent);
+}
+.stems-par {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-bottom: 1px dashed var(--text-muted);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-style: normal;
+  pointer-events: none;
+}
+.peaks {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.peaks li {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: var(--space-sm);
+}
+.peaks b {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+}
+.peaks div {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 9rem;
+  border-bottom: 1px solid var(--border-strong);
+}
+.peaks i {
+  width: 100%;
+  background: var(--text-primary);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.peaks li:nth-child(n + 3) i {
+  background: var(--accent);
+}

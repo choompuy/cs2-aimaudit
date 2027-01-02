@@ -3,6 +3,9 @@ import { PAGE_TRENDS } from '../../lib/dashboard'
 import { fmtMetric, prettyMap } from '../../lib/cells'
 import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
+import { Peaks } from '../../components/Peaks'
+import { RatingStems } from '../../components/RatingStems'
+import { ShareBar } from '../../components/ShareBar'
 import { RowsTable } from '../../components/RowsTable'
 import { Columns, FormStrip, Panel, StatTiles, type StatItem } from '../../components/viz'
 import { type DataRow, TrendSection, SectionTitle, obj, rows, num } from './shared'
@@ -29,7 +32,13 @@ export function ProgressModule({
           help={t('help_progress_rating_history', 'Your rating match by match. The dashed line is 1.00.')}
           title={t('progress_rating_history', 'Rating history')}
         />
-        <TrendSection values={summary?.cur} trends={trends} metrics={['rating']} />
+        <RatingStems
+          empty={t('no_data', 'No data for the selected filters.')}
+          stems={matches.flatMap((m) => {
+            const rating = num(m.rating)
+            return rating == null ? [] : [{ id: String(m.demo_id ?? ''), map: String(m.map ?? ''), date: String(m.played_at ?? ''), rating }]
+          })}
+        />
       </section>
       <RatingDistribution rows={trends.rating ?? []} bands={ratingBands} t={t} />
       <TrendSection values={summary?.cur} trends={trends} metrics={PAGE_TRENDS.progress.filter((metric) => metric !== 'rating')} />
@@ -87,7 +96,6 @@ function FormAndRecords({ more, t }: { more: Record<string, unknown>; t: Transla
 }
 
 function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: Translate }) {
-  const empty = t('no_data', 'No data for the selected filters.')
   const multi = obj(more.multikills)
   const mk = obj(multi.k)
   const mRounds = num(multi.rounds) ?? 0
@@ -98,16 +106,11 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
         title={t('progress_multikills', 'Multikills')}
         aside={`${mRounds} ${t('dc_rounds_n', 'rounds')}`}
       >
-        <Columns
-          empty={empty}
-          height={150}
+        <Peaks
           items={['1', '2', '3', '4', '5'].map((k) => ({
-            key: k,
             label: `${k}K`,
-            value: num(mk[k]),
-            text: String(mk[k] ?? 0),
+            value: num(mk[k]) ?? 0,
             title: mRounds ? fmtPct(((num(mk[k]) ?? 0) / mRounds) * 100, 1) : undefined,
-            tone: Number(k) >= 3 ? ('accent' as const) : ('normal' as const),
           }))}
         />
       </Panel>
@@ -115,16 +118,15 @@ function MultikillsAndClutches({ more, t }: { more: Record<string, unknown>; t: 
         help={t('help_progress_clutches', 'Rounds where you were the last one alive against several, and how many you won.')}
         title={t('progress_clutches', 'Clutches')}
       >
-        <Columns
-          empty={empty}
-          max={100}
-          items={rows(more.clutches).map((r) => ({
+        <ShareBar
+          ariaTemplate={t('clutch_bar_aria', '{label}: {share} of clutches, won {wr}')}
+          segments={rows(more.clutches).map((r, i) => ({
             key: String(r.x),
             label: `1v${r.x}`,
-            value: num(r.pct),
-            text: fmtPct(num(r.pct), 0),
-            sub: `${r.won ?? 0}/${r.att ?? 0}`,
-            tone: (num(r.won) ?? 0) > 0 ? ('positive' as const) : ('muted' as const),
+            tone: (['me', 'opp', 'simultaneous'] as const)[i % 3],
+            n: r.att,
+            wins: r.won,
+            wr: r.pct,
           }))}
         />
       </Panel>

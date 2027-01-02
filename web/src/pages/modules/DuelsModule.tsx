@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { enumLabel, prettyMap } from '../../lib/cells'
-import { fmtPct, fmtRatio } from '../../lib/fmt'
+import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
 import { Panel, Split } from '../../components/viz'
 import { RowsTable } from '../../components/RowsTable'
 import { ShareBar } from '../../components/ShareBar'
-import { Donut, NearAlone, RateByStep, Spread } from './DuelCharts'
+import { NearAlone, RateByStep, Spread } from './DuelCharts'
 import { Segmented } from '../match/TeamTables'
 import { type DataRow, Funnel, obj, rows, num } from './shared'
 
@@ -21,20 +21,9 @@ const ADVICE: Record<string, [string, string]> = {
   spray: ['duo_fix_spray', 'Practise spray control and pick the distance that suits the weapon.'],
 }
 
-const pct = (value: unknown) => (num(value) == null ? '—' : fmtPct(num(value), 0))
-function Facts({ items }: { items: [label: string, value: string][] }) {
-  return (
-    <dl className="duo-facts">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
+const TONES = ['me', 'opp', 'simultaneous'] as const
 
+const pct = (value: unknown) => (num(value) == null ? '—' : fmtPct(num(value), 0))
 export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: DataRow[]; byType: DataRow[] }) {
   const { t } = useTranslations()
   const cond = obj(data.cond)
@@ -51,68 +40,61 @@ export function DuelsModule({ data, byBand, byType }: { data: DataRow; byBand: D
 
   return (
     <div className="duo-page">
-      <section className="duo-card duo-summary">
-        <Donut value={rate} label={t('dc_wr_of_duels', 'Duel win rate')} size={96} />
-        <div className="duo-summary-body">
-          <p className="duo-record">
-            {t('dc_wr_of_duels', 'Duel win rate')} · {wins} {t('duo_won', 'won')} · {total - wins} {t('duo_lost', 'lost')}
-          </p>
-          <dl className="duo-takeaways">
-            {losses[0] && lossTotal > 0 && (
-              <div>
-                <dt>{t('duo_main_reason', 'Main reason you lose')}</dt>
-                <dd>
-                  {enumLabel('cause', String(losses[0].cause), t)} · {fmtPct(((num(losses[0].n) ?? 0) / lossTotal) * 100, 0)}
-                </dd>
-              </div>
-            )}
-            {num(data.classified) != null && (
-              <div>
-                <dt>{t('dc_classified_share', 'classified: {v}').replace(': {v}', '')}</dt>
-                <dd>{fmtPct((num(data.classified) ?? 0) * 100, 0)}</dd>
-              </div>
-            )}
-            {weakest && (
-              <div>
-                <dt>{t('duo_weak_range', 'Weakest distance')}</dt>
-                <dd>
-                  {enumLabel('band', String(weakest.band), t)} · {pct(weakest.wr)}
-                </dd>
-              </div>
-            )}
-          </dl>
-          {losses[0] && ADVICE[String(losses[0].cause)] && <p className="duo-advice">{t(...ADVICE[String(losses[0].cause)])}</p>}
+      <section className="duo-tiles">
+        <div className="duo-tile duo-tile--main">
+          <strong>{fmtPct(rate, 0)}</strong>
+          <span>{t('dc_wr_of_duels', 'Duel win rate')}</span>
+          <small>
+            {wins} {t('duo_won', 'won')} · {total - wins} {t('duo_lost', 'lost')}
+          </small>
         </div>
+        {losses[0] && lossTotal > 0 && (
+          <div className="duo-tile duo-tile--reason">
+            <strong>{fmtPct(((num(losses[0].n) ?? 0) / lossTotal) * 100, 0)}</strong>
+            <span>
+              {t('duo_main_reason', 'Main reason you lose')}: {enumLabel('cause', String(losses[0].cause), t)}
+            </span>
+            {ADVICE[String(losses[0].cause)] && <small>{t(...ADVICE[String(losses[0].cause)])}</small>}
+          </div>
+        )}
+        {weakest && (
+          <div className="duo-tile duo-tile--range">
+            <strong>{pct(weakest.wr)}</strong>
+            <span>
+              {t('duo_weak_range', 'Weakest distance')}: {enumLabel('band', String(weakest.band), t)}
+            </span>
+          </div>
+        )}
+        {num(data.classified) != null && (
+          <div className="duo-tile">
+            <strong>{fmtPct((num(data.classified) ?? 0) * 100, 0)}</strong>
+            <span>{t('dc_classified_share', 'classified: {v}').replace(': {v}', '')}</span>
+          </div>
+        )}
       </section>
 
-      <h2>{t('dc_wr_by_band', 'Win rate by distance')}</h2>
-      <div className="panel-grid panel-grid--three">
-        {bands.map((r) => {
-          const extra = byBand.find((b) => b.band === r.band)
-          const err = num(extra?.err_med)
-          const dur = num(extra?.dur_med)
-          return (
-            <section key={String(r.band)} className="duo-card">
-              <h3 className={r === weakest ? 'duo-weak' : undefined}>{enumLabel('band', String(r.band), t)}</h3>
-              <Donut value={num(r.wr)} label={enumLabel('band', String(r.band), t)} size={110} />
-              <Facts
-                items={[
-                  [t('duel_count', 'Duels'), String(num(r.n) ?? 0)],
-                  [t('m_kd', 'K/D'), num(extra?.kd) == null ? '—' : fmtRatio(num(extra?.kd), 2)],
-                  [t('headshots', 'Headshots'), pct(extra?.hs_pct)],
-                  [t('opening_win_rate', 'Opening win rate'), pct(extra?.open_win_pct)],
-                  [t('median_error', 'Median error'), err == null ? '—' : `${fmtRatio(err, 1)}°`],
-                  [t('median_duration', 'Median duration'), dur == null ? '—' : `${Math.round(dur * 1000)} ms`],
-                ]}
-              />
-            </section>
-          )
-        })}
-      </div>
+      <section className="duo-card">
+        <h3>{t('dc_wr_by_band', 'Win rate by distance')}</h3>
+        <ShareBar
+          segments={bands.map((r, i) => ({
+            key: String(r.band),
+            label: enumLabel('band', String(r.band), t),
+            tone: TONES[i % 3],
+            n: r.n,
+            wins: r.wins,
+            wr: r.wr,
+          }))}
+        />
+      </section>
 
       <section className="duo-card">
         <h3>{t('dc_who_first', 'Who fired first')}</h3>
-        <ShareBar rows={first} />
+        <ShareBar
+          segments={TONES.flatMap((tone) => {
+            const r = first.find((row) => row.case === tone)
+            return r ? [{ key: tone, tone, label: enumLabel('case', tone, t), n: r.n, wins: r.wins, wr: r.wr }] : []
+          })}
+        />
       </section>
 
       <div className="panel-grid">
@@ -207,20 +189,12 @@ function Conditions({ cond, iso, t }: Props & { cond: DataRow; iso: DataRow }) {
       </Panel>
       <section className="duo-card">
         <h3>{t('duo_by_movement', 'Win rate by movement')}</h3>
-        <table className="duo-table">
-          <tbody>
-            <tr>
-              <th>{t('dc_wr_standing', 'Standing / slow')}</th>
-              <td>{num(standing[0]) ?? 0}</td>
-              <td>{pct(standing[2])}</td>
-            </tr>
-            <tr>
-              <th>{t('dc_wr_moving', 'Moving')}</th>
-              <td>{num(moving[0]) ?? 0}</td>
-              <td>{pct(moving[2])}</td>
-            </tr>
-          </tbody>
-        </table>
+        <ShareBar
+          segments={[
+            { key: 'standing', tone: 'me', label: t('dc_wr_standing', 'Standing / slow'), n: standing[0], wins: standing[1], wr: standing[2] },
+            { key: 'moving', tone: 'opp', label: t('dc_wr_moving', 'Moving'), n: moving[0], wins: moving[1], wr: moving[2] },
+          ]}
+        />
         <h3>{t('duo_by_team', 'Teammates and trades')}</h3>
         <NearAlone
           near={t('duo_near', 'Teammate near')}
@@ -275,7 +249,7 @@ function LossMatrix({ data, t }: Props & { data: DataRow }) {
                 {causes.map((cause) => {
                   const share = num(cells.find((c) => String(c[by]) === key && c.cause === cause)?.share) ?? 0
                   return (
-                    <td key={cause} style={{ background: `color-mix(in srgb, var(--text-primary) ${Math.round(share / 4)}%, transparent)` }}>
+                    <td key={cause} className={`heat-${share >= 45 ? 3 : share >= 25 ? 2 : share >= 10 ? 1 : 0}`}>
                       {fmtPct(share, 0)}
                     </td>
                   )

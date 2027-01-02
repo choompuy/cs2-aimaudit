@@ -1,138 +1,140 @@
-import { fmtPct, fmtRatio } from '../../lib/fmt'
+import { fmtPct } from '../../lib/fmt'
 import { useTranslations, type Translate } from '../../lib/i18n'
-import { ScoreBreakdown } from '../../components/ScoreBreakdown'
-import { Mirror, Panel, StatTiles, Ring } from '../../components/viz'
-import { type DataRow, Funnel, obj, rows, num } from './shared'
+import { Timing } from './ImpactCharts'
+import { type DataRow, obj, rows, num } from './shared'
+
+const pct = (value: number | null) => (value == null ? '—' : fmtPct(value, 0))
+
+type Verdict = { title: string; pair?: [value: number, label: string][] }
+
+/** The one thing worth changing: the widest gap between playing with and without a teammate. */
+function verdictOf(iso: DataRow, t: Translate): Verdict | null {
+  const near = num(iso.open_wr_near)
+  const far = num(iso.open_wr_far)
+  if (near != null && far != null && Math.abs(far - near) >= 5) {
+    return {
+      title:
+        far > near
+          ? t('impact_say_alone', 'You win more opening duels alone than with a teammate near.')
+          : t('impact_say_near', 'You win more opening duels with a teammate near than alone.'),
+      pair: [
+        [far, t('duo_alone', 'Alone')],
+        [near, t('duo_near', 'Teammate near')],
+      ],
+    }
+  }
+  const zone = num(iso.in_zone_pct)
+  if (zone == null) return null
+  return {
+    title: t('impact_say_zone', 'Only {v} of your deaths happen where a teammate can trade you.').replace('{v}', pct(zone)),
+  }
+}
 
 export function ImpactModule({ data }: { data: DataRow }) {
   const { t } = useTranslations()
-  const empty = t('no_data', 'No data for the selected filters.')
   const scores = obj(data.scores)
-  const impactParts = rows(scores.impact_parts).map((part) => ({ part: String(part.part), value: num(part.value), weight: num(part.weight) ?? 0 }))
-  return (
-    <>
-      <ScoreBreakdown
-        help={t('help_dc_score_impact', '0–100 from your effect on rounds: openings, trades, clutches. Open it to see the parts.')}
-        title={t('dc_score_impact', 'Impact score')}
-        score={num(scores.impact)}
-        parts={impactParts.filter((part): part is { part: string; value: number; weight: number } => part.value != null && part.weight > 0)}
-        t={t}
-        emptyLabel={empty}
-      />
-      <KastAndFunnel kast={obj(data.kast)} funnel={data.funnel} t={t} />
-      <IsolationPanel iso={obj(data.iso)} t={t} />
-      <TimingAndRole timing={obj(data.timing)} role={typeof data.role === 'string' ? data.role : null} empty={empty} t={t} />
-    </>
-  )
-}
+  const iso = obj(data.iso)
+  const kast = obj(data.kast)
+  const funnel = obj(data.funnel)
+  const timing = obj(data.timing)
+  const role = typeof data.role === 'string' ? data.role : null
+  const verdict = verdictOf(iso, t)
 
-type ImpactProps = { t: Translate }
+  const deaths = num(funnel.base) ?? 0
+  const inZone = num(funnel.in_zone) ?? 0
+  const avenged = num(funnel.avenged) ?? 0
+  const groups = [
+    { key: 'avenged', count: avenged, label: t('impact_sq_avenged', 'avenged') },
+    { key: 'zone', count: Math.max(0, inZone - avenged), label: t('impact_sq_zone', 'teammate near, not avenged') },
+    { key: 'alone', count: Math.max(0, deaths - Math.max(inZone, avenged)), label: t('impact_sq_alone', 'died alone') },
+  ]
 
-function KastAndFunnel({ kast, funnel, t }: ImpactProps & { kast: DataRow; funnel: unknown }) {
   const rounds = num(kast.rounds) ?? 0
-  return (
-    <div className="panel-grid">
-      <Panel
-        className="span-3"
-        help={t('help_impact_kast', 'In what share of rounds you got a kill (K), an assist (A), survived (S) or were traded (T).')}
-        title={t('impact_kast', 'KAST components')}
-        aside={`${rounds} ${t('dc_rounds_n', 'rounds')}`}
-      >
-        <div className="ring-grid kast-rings">
-          {(['k', 'a', 's', 't'] as const).map((key) => (
-            <Ring
-              key={key}
-              value={rounds ? ((num(kast[key]) ?? 0) / rounds) * 100 : null}
-              label={t(`dc_kast_${key}`, key.toUpperCase())}
-              caption={<small>{String(kast[key] ?? 0)}</small>}
-            />
-          ))}
-        </div>
-      </Panel>
-      <Panel
-        className="span-3"
-        help={t('help_dc_trade_funnel', 'Of your deaths: how many happened close to a teammate, and how many of those were avenged.')}
-        title={t('dc_trade_funnel', 'Trade funnel')}
-      >
-        <Funnel value={funnel} t={t} />
-      </Panel>
-    </div>
-  )
-}
+  const shares = (['k', 'a', 's', 't'] as const)
+    .map((key) => ({ key, value: rounds ? ((num(kast[key]) ?? 0) / rounds) * 100 : null }))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
 
-// how far from a teammate I die, and what that costs
-function IsolationPanel({ iso, t }: ImpactProps & { iso: DataRow }) {
-  return (
-    <Panel
-      className="span-6 impact-isolation"
-      help={t('help_dc_isolation', 'How far the nearest teammate was when you died, and how that changes what follows.')}
-      title={t('dc_isolation', 'Isolation at death')}
-      aside={`n=${iso.n ?? 0}`}
-    >
-      <StatTiles
-        items={[
-          {
-            key: 'med',
-            label: t('median_distance', 'Median distance to a teammate'),
-            value: `${fmtRatio(num(iso.med), 0)} u`,
-            sub: `~${fmtRatio((num(iso.med) ?? 0) / 52.5, 0)} m`,
-          },
-          {
-            key: 'zone',
-            label: t('dc_fn_in_zone', 'In trade zone'),
-            value: fmtPct(num(iso.in_zone_pct), 0),
-            sub: `${iso.in_zone ?? 0}/${iso.n ?? 0}`,
-          },
-          {
-            key: 'tz',
-            label: `${t('dc_fn_avenged', 'Avenged')} · ${t('dc_fn_in_zone', 'In trade zone').toLowerCase()}`,
-            value: fmtPct(num(iso.traded_in_zone), 0),
-            tone: 'positive',
-          },
-          { key: 'ta', label: `${t('dc_fn_avenged', 'Avenged')} · solo`, value: fmtPct(num(iso.traded_alone), 0), tone: 'negative' },
-          { key: 'near', label: `${t('opening_win_rate', 'Opening win rate')} · near`, value: fmtPct(num(iso.open_wr_near), 0) },
-          { key: 'far', label: `${t('opening_win_rate', 'Opening win rate')} · solo`, value: fmtPct(num(iso.open_wr_far), 0) },
-        ]}
-      />
-    </Panel>
-  )
-}
-
-function TimingAndRole({ timing, role, empty, t }: ImpactProps & { timing: DataRow; role: string | null; empty: string }) {
   const bins = Array.isArray(timing.bins) ? (timing.bins as number[]) : []
+  const parts = rows(scores.impact_parts).filter((part) => num(part.value) != null && (num(part.weight) ?? 0) > 0)
+
   return (
-    <div className="panel-grid">
-      <Panel
-        className="span-8"
-        help={t('help_dc_timing', 'When in the round you kill (up) and die (down).')}
-        title={t('dc_timing', 'When I kill and die')}
-        aside={t('dc_after_bomb', 'Deaths after the bomb plant: {v:.0f}% (n={n}).')
-          .replace('{v:.0f}', fmtRatio(num(timing.after_bomb_pct), 0))
-          .replace('{n}', String(timing.deaths_n ?? 0))}
-      >
-        {bins.length > 1 ? (
-          <Mirror
-            up={(timing.kills as number[]) ?? []}
-            down={(timing.deaths as number[]) ?? []}
-            labels={bins.slice(0, -1).map((b) => `${b}s`)}
+    <div className="impact">
+      {verdict && (
+        <section className="impact-block impact-verdict">
+          <h2>{t('impact_to_change', 'What to change')}</h2>
+          <p>{verdict.title}</p>
+          {verdict.pair && (
+            <dl>
+              {verdict.pair.map(([value, label]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{pct(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
+
+      <section className="impact-block impact-score">
+        <h2>{t('dc_score_impact', 'Impact score')}</h2>
+        <strong>{num(scores.impact) == null ? '—' : Math.round(num(scores.impact) ?? 0)}</strong>
+        <ul>
+          {parts.map((part) => (
+            <li key={String(part.part)}>
+              <span>{t(`dc_part_${part.part}`, String(part.part))}</span>
+              <b>{Math.round(num(part.value) ?? 0)}</b>
+            </li>
+          ))}
+        </ul>
+        {role && (
+          <p>
+            <b>{t(`dc_role_${role}`, role)}.</b> {t(`dc_role_${role}_why`, '')}
+          </p>
+        )}
+      </section>
+
+      {deaths > 0 && (
+        <section className="impact-block impact-deaths">
+          <h2>
+            {deaths} {t('impact_deaths_title', 'deaths, one square each')}
+          </h2>
+          <div aria-hidden="true">
+            {groups.flatMap((group) => Array.from({ length: group.count }, (_, i) => <i key={`${group.key}${i}`} className={group.key} />))}
+          </div>
+          <ul>
+            {groups.map((group) => (
+              <li key={group.key} className={group.key}>
+                <b>{group.count}</b> {group.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="impact-block impact-kast">
+        <h2>
+          KAST · {rounds} {t('dc_rounds_n', 'rounds')}
+        </h2>
+        {shares.map(({ key, value }, i) => (
+          <div key={key} className={`rank-${i}`}>
+            <span>{t(`dc_kast_${key}`, key.toUpperCase())}</span>
+            <b>{pct(value)}</b>
+          </div>
+        ))}
+      </section>
+
+      {bins.length > 1 && (
+        <section className="impact-block impact-round">
+          <h2>{t('dc_timing', 'When I kill and die')}</h2>
+          <Timing
+            bins={bins}
+            kills={(timing.kills as number[]) ?? []}
+            deaths={(timing.deaths as number[]) ?? []}
             upName={t('col_kills', 'Kills')}
             downName={t('col_deaths', 'Deaths')}
           />
-        ) : (
-          <div className="panel-empty">{empty}</div>
-        )}
-      </Panel>
-      {role && (
-        <Panel
-          className="span-4"
-          help={t('help_dc_role', 'The role your positions and first contacts look like.')}
-          title={t('dc_role', 'Role (auto)')}
-        >
-          <div className="role-card">
-            <strong>{t(`dc_role_${role}`, role)}</strong>
-            <p>{t(`dc_role_${role}_why`, '')}</p>
-          </div>
-        </Panel>
+        </section>
       )}
     </div>
   )

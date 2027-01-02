@@ -1,0 +1,138 @@
+/* Editorial layer: flat blocks under thick rules, heavy figures, hatching. */
+.panel,
+.duo-card,
+.map-card,
+.match-field {
+  border: 0;
+  border-top: 4px solid var(--text-primary);
+  background: var(--surface-1);
+}
+h1,
+h2,
+.panel-head h3,
+.duo-card h3 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1;
+}
+.panel-head h3,
+.duo-card h3 {
+  font-size: var(--font-size-xl);
+}
+.duo-page .duo-donut strong,
+.map-card-hero-content strong,
+.map-card-metrics dd {
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.map-card-metrics dd {
+  font-size: 1.75rem;
+}
+.map-visual i,
+.map-result-bar {
+  height: 0.75rem;
+}
+.map-result-bar i:not(.up, .down) {
+  background: repeating-linear-gradient(135deg, var(--text-primary) 0 1px, transparent 1px 5px);
+}
+
+/* ------------------------------------------------------- the match field */
+.match-field {
+  padding: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.match-field header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+.match-field header strong {
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.match-field header small {
+  margin-right: var(--space-sm);
+  font-size: var(--font-size-md);
+}
+.field-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.field-legend span {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.field-scroll {
+  display: flex;
+  gap: 2px;
+  margin-top: var(--space-md);
+  overflow-x: auto;
+}
+.field-column {
+  display: flex;
+  flex: 1 0 14px;
+  flex-direction: column;
+  align-items: center;
+}
+.field-half {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.field-half--win {
+  flex-direction: column-reverse;
+}
+.field-zero {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 2px;
+  justify-items: center;
+  margin-block: 3px;
+  border-top: 2px solid var(--text-primary);
+}
+.field-column small {
+  height: 2.5rem;
+  margin-top: var(--space-xs);
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  writing-mode: vertical-rl;
+}
+.field-square {
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--surface-3);
+}
+.field-square:hover,
+.field-square:focus-visible {
+  outline: 2px solid var(--text-primary);
+}
+.field-square.s0 {
+  background: var(--negative);
+}
+.field-square.s1 {
+  background: var(--quaternary);
+}
+.field-square.s2 {
+  background: var(--context);
+}
+.field-square.s3 {
+  background: color-mix(in srgb, var(--positive) 55%, var(--surface-3));
+}
+.field-square.s4 {
+  background: var(--positive);
+}

@@ -1,6 +1,7 @@
 import { fmtPct } from '../../lib/fmt'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { useTranslations } from '../../lib/i18n'
+import { MatchField } from '../../components/MatchField'
 import { MapCard, type Visual } from '../../components/MapCard'
 import { type DataRow, num } from './shared'
 
@@ -118,6 +119,15 @@ export function MapsModule({
         )}
         {status === 'missing' && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
         {sorted.length === 0 && <p className="empty-state">{t('no_data', 'No data for the selected filters.')}</p>}
+        <MatchField
+          matches={matches.map((m) => ({
+            id: String(m.demo_id ?? ''),
+            map: String(m.map ?? ''),
+            date: String(m.played_at ?? ''),
+            result: String(m.result ?? ''),
+            rating: num(m.rating),
+          }))}
+        />
         <div className="map-cards">
           {sorted.map((r) => (
             <MapCard
