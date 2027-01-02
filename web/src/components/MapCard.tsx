@@ -2,10 +2,12 @@ import { useNavigate, Link } from 'react-router-dom'
 import { gradeColor, gradeMetric, type GradeThresholds } from '../lib/grading'
 import { fmtPct, fmtRatio } from '../lib/fmt'
 import { prettyMap } from '../lib/cells'
-import { ProgressBar, type ProgressTone } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
-import { MatchDots, type Dot } from './MatchDots'
+import { RatingBars } from './RatingBars'
 import { MapIcon } from './MapIcon'
+
+/** One bar: a share of 100, or two opposing counts when `against` is set. */
+export type Visual = { label: string; text: string; value: number | null; against?: number | null }
 
 type MapCardLabels = {
   excellent: string
@@ -17,11 +19,12 @@ type MapCardLabels = {
   kd: string
   adr: string
   kast: string
-  sides: string
-  headshots: string
-  accuracy: string
-  opening: string
-  details: string
+  win: string
+  tie: string
+  loss: string
+  distribution: string
+  distributionHint: string
+  vsAverage: string
 }
 
 export function MapCard({
@@ -33,17 +36,14 @@ export function MapCard({
   kd,
   adr,
   kast,
-  ctWin,
-  tWin,
-  headshots,
-  accuracy,
-  opening,
+  record,
+  visuals,
+  average,
   ratingThresholds,
   winRateThresholds,
   labels,
-  sampleLabel,
   matchesLabel,
-  dots,
+  ratings,
   to,
 }: {
   map: string
@@ -54,30 +54,33 @@ export function MapCard({
   kd: number | null
   adr: number | null
   kast: number | null
-  ctWin: number | null
-  tWin: number | null
-  headshots: number | null
-  accuracy: number | null
-  opening: number | null
+  record: [wins: number, ties: number, losses: number]
+  visuals: { title: string; rows: Visual[] }[]
+  /** the player's own numbers over all maps: what each card is compared with */
+  average: { rating: number | null; kd: number | null; adr: number | null; kast: number | null }
   ratingThresholds: GradeThresholds
   winRateThresholds: GradeThresholds
   labels: MapCardLabels
-  sampleLabel: string
   matchesLabel: string
-  dots: Dot[]
+  ratings: number[]
   /** the per-map page this card opens */
   to?: string
 }) {
   const navigate = useNavigate()
   const winGrade = gradeMetric(winRate, winRateThresholds)
   const winColor = gradeColor(winGrade)
-  const winTone: ProgressTone = winGrade === 'excellent' ? 'gold' : winGrade === 'good' ? 'positive' : winGrade === 'poor' ? 'negative' : 'normal'
   const percent = (value: number | null) => (value == null ? '—' : fmtPct(value, 0))
-  const extra = [
-    { label: labels.headshots, value: headshots },
-    { label: labels.accuracy, value: accuracy },
-    { label: labels.opening, value: opening },
-  ].filter((item) => item.value != null)
+  const [wins, ties, losses] = record
+  const delta = (value: number | null, mean: number | null, digits: number) => {
+    if (value == null || mean == null) return null
+    const diff = Number((value - mean).toFixed(digits))
+    return (
+      <small className={diff > 0 ? 'up' : diff < 0 ? 'down' : undefined} title={labels.vsAverage}>
+        {diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '= '}
+        {diff.toFixed(digits)}
+      </small>
+    )
+  }
 
   return (
     <article
@@ -108,47 +111,75 @@ export function MapCard({
             <span>{labels.winRate}</span>
           </div>
         </div>
-        <ProgressBar value={winRate ?? 0} tone={winTone} />
+        <div className="map-card-record">
+          <span className="up">
+            {wins} {labels.win}
+          </span>
+          <span>
+            {ties} {labels.tie}
+          </span>
+          <span className="down">
+            {losses} {labels.loss}
+          </span>
+        </div>
+        <div className="map-result-bar" aria-hidden="true">
+          {wins > 0 && <i className="up" style={{ flexGrow: wins }} />}
+          {ties > 0 && <i style={{ flexGrow: ties }} />}
+          {losses > 0 && <i className="down" style={{ flexGrow: losses }} />}
+        </div>
       </header>
       <dl className="map-card-metrics">
         <div>
           <dt>{labels.rating}</dt>
           <dd>
             <RatingBadge value={rating} thresholds={ratingThresholds} labels={labels} showTrack={false} />
+            {delta(rating, average.rating, 2)}
           </dd>
         </div>
         <div>
           <dt>{labels.kd}</dt>
-          <dd>{fmtRatio(kd, 2)}</dd>
+          <dd>
+            {fmtRatio(kd, 2)}
+            {delta(kd, average.kd, 2)}
+          </dd>
         </div>
         <div>
           <dt>{labels.adr}</dt>
-          <dd>{fmtRatio(adr, 0)}</dd>
+          <dd>
+            {fmtRatio(adr, 0)}
+            {delta(adr, average.adr, 0)}
+          </dd>
         </div>
         <div>
           <dt>{labels.kast}</dt>
-          <dd>{percent(kast)}</dd>
+          <dd>
+            {percent(kast)}
+            {delta(kast, average.kast, 0)}
+          </dd>
         </div>
       </dl>
-      <MatchDots dots={dots} label={labels.rating} />
-      {matches < 5 && <p className="map-card-sample">{sampleLabel}</p>}
-      <details className="map-card-details">
-        <summary>{labels.details}</summary>
-        <dl>
-          <div>
-            <dt>{labels.sides}</dt>
-            <dd>
-              {percent(ctWin)} / {percent(tWin)}
-            </dd>
-          </div>
-          {extra.map((item) => (
-            <div key={item.label}>
-              <dt>{item.label}</dt>
-              <dd>{percent(item.value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+      <RatingBars values={ratings} label={labels.distribution} hint={labels.distributionHint} />
+      <div className="map-card-groups">
+        {visuals.map((group) => (
+          <section key={group.title}>
+            <h4>{group.title}</h4>
+            {group.rows.map((row) => {
+              const versus = row.against !== undefined
+              const total = versus ? (row.value ?? 0) + (row.against ?? 0) : 100
+              const share = total ? ((row.value ?? 0) / total) * 100 : 0
+              return (
+                <div key={row.label} className="map-visual">
+                  <span>{row.label}</span>
+                  <b>{row.text}</b>
+                  <i className={versus && total ? 'versus' : undefined} aria-hidden="true">
+                    <em style={{ width: `${Math.min(100, share)}%` }} />
+                  </i>
+                </div>
+              )
+            })}
+          </section>
+        ))}
+      </div>
     </article>
   )
 }

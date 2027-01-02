@@ -45,6 +45,23 @@ def _group_metrics(df: pd.DataFrame, by: str) -> pd.DataFrame:
     return agg
 
 
+def _total(frame: pd.DataFrame, name: str) -> float:
+    """Sum of a count column; NaN when no match of the group knows it."""
+    return float(frame[name].sum(min_count=1)) if name in frame.columns else np.nan
+
+
+def _map_totals(g: pd.DataFrame) -> dict:
+    """The raw counts behind the map cards."""
+    names = ("kills", "deaths", "mk2", "mk3", "mk4", "mk5")
+    attempts, won = _sum(g, "open_attempts"), _sum(g, "open_wins")
+    return {
+        **{name: _total(g, name) for name in names},
+        **{key: int((g["result"] == value).sum()) for key, value in (("wins_n", "win"), ("ties_n", "tie"), ("losses_n", "loss"))},
+        "first_kills": won,
+        "first_deaths": attempts - won,
+    }
+
+
 def by_map(view: View) -> pd.DataFrame:
     """Per map: match count, the match-level aggregates and the per-match K/D series
  (the mini-trend cells of the table)."""
@@ -64,6 +81,7 @@ def by_map(view: View) -> pd.DataFrame:
             {
                 "map": str(map_),
                 "n": int(len(g)),
+                **_map_totals(g),
                 "kd": _kd(kills, deaths),
                 "adr": _wmean(g, "adr", "rounds"),
                 "hs_pct": 100.0 * _sum(g, "hs_kills") / kills if kills else np.nan,

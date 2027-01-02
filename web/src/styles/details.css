@@ -20,38 +20,3 @@
 }
 
 /* match dots on a map card */
-.match-dots {
-  position: relative;
-  height: 1.25rem;
-  margin: var(--space-xs) var(--space-md);
-  border-bottom: 1px solid var(--border-strong);
-}
-.match-dots a,
-.match-dots i {
-  position: absolute;
-  bottom: 0.125rem;
-  transform: translateX(-50%);
-}
-.match-dots a {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  background: var(--accent);
-  opacity: 0.8;
-}
-.match-dots-one,
-.match-dots-median {
-  width: 0.125rem;
-  height: 1.25rem;
-}
-.match-dots-one {
-  background: var(--border-strong);
-}
-.match-dots-median {
-  background: var(--text-primary);
-}
-
-.map-cards {
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  gap: var(--space-sm);
-}

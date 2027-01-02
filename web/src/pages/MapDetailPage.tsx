@@ -250,9 +250,6 @@ function MapDetail({
         </div>
       </header>
       <ScopeLine bundle={{ counts: data.counts, scope: data.scope }} t={t} />
-      {data.counts.matches > 0 && data.counts.matches < 3 && (
-        <p className="filter-note">{t('map_small_sample', 'Small sample · interpret carefully')}</p>
-      )}
       {artworkMissing && <p className="map-artwork-status">{t('map_artwork_missing', 'Map artwork has not been downloaded.')}</p>}
 
       <div className="map-controls">

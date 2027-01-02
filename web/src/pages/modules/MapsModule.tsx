@@ -1,8 +1,8 @@
+import { fmtPct } from '../../lib/fmt'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { useTranslations } from '../../lib/i18n'
-import { RowsTable } from '../../components/RowsTable'
-import { MapCard } from '../../components/MapCard'
-import { type DataRow, SectionTitle, num } from './shared'
+import { MapCard, type Visual } from '../../components/MapCard'
+import { type DataRow, num } from './shared'
 
 export function MapsModule({
   rows: mapRows,
@@ -33,22 +33,74 @@ export function MapsModule({
     kd: t('m_kd', 'K/D'),
     adr: t('col_adr', 'ADR'),
     kast: t('col_kast', 'KAST'),
-    sides: t('map_side_win_rate', 'CT / T win rate'),
-    headshots: t('headshots', 'Headshots'),
-    accuracy: t('col_accuracy', 'Accuracy'),
-    opening: t('opening_win_rate', 'Opening win rate'),
-    details: t('details', 'Details'),
+    win: t('form_w', 'W'),
+    tie: t('form_d', 'D'),
+    loss: t('form_l', 'L'),
+    distribution: t('map_rating_spread', 'Matches by rating'),
+    distributionHint: t('map_rating_spread_hint', 'Taller bar means more matches. Green is above 1.1, red below 0.9.'),
+    vsAverage: t('map_vs_average', 'Compared with your average over all maps'),
+  }
+  // the player's average over all maps, weighted by matches
+  const mean = (key: string) => {
+    let sum = 0
+    let weight = 0
+    for (const row of mapRows) {
+      const value = num(row[key])
+      const n = num(row.n) ?? 0
+      if (value != null) {
+        sum += value * n
+        weight += n
+      }
+    }
+    return weight ? sum / weight : null
+  }
+  const average = { rating: mean('rating'), kd: mean('kd'), adr: mean('adr'), kast: mean('kast') }
+  const visualsOf = (r: DataRow) => {
+    const count = (key: string) => num(r[key]) ?? 0
+    const share = (label: string, key: string): Visual => {
+      const value = num(r[key])
+      return { label, value, text: value == null ? '—' : fmtPct(value, 0) }
+    }
+    const versus = (label: string, key: string, other: string): Visual => ({
+      label,
+      value: count(key),
+      against: count(other),
+      text: `${count(key)} : ${count(other)}`,
+    })
+    const multiTop = Math.max(1, ...[2, 3, 4, 5].map((n) => count(`mk${n}`)))
+    return [
+      {
+        title: t('map_group_rounds', 'Rounds'),
+        rows: [share('CT', 'ct_round_win'), share('T', 't_round_win')],
+      },
+      {
+        title: t('map_group_combat', 'Combat'),
+        rows: [
+          versus(t('map_kills_deaths', 'Kills : deaths'), 'kills', 'deaths'),
+          versus(t('map_first_duels', 'First kills : first deaths'), 'first_kills', 'first_deaths'),
+        ],
+      },
+      {
+        title: t('map_group_aim', 'Aim'),
+        rows: [share(t('col_accuracy', 'Accuracy'), 'accuracy'), share(t('headshots', 'Headshots'), 'hs_pct')],
+      },
+      {
+        title: t('map_group_multi_short', 'Multi-kills'),
+        rows: [2, 3, 4, 5].map((n) => ({
+          label: `${n}K`,
+          value: (count(`mk${n}`) / multiTop) * 100,
+          text: String(count(`mk${n}`)),
+        })),
+      },
+    ]
   }
   // most-played map first: the card order follows the match count
   const sorted = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0))
   const { status, artOf } = useMapArtwork(sorted.map((row) => String(row.map)))
-  const dotsOf = (map: string) =>
+  const ratingsOf = (map: string) =>
     matches.flatMap((m) => {
       const value = num(m.rating)
-      const score = Array.isArray(m.score) ? m.score.join(':') : ''
-      return m.map === map && value != null
-        ? [{ id: String(m.demo_id), value, title: `${String(m.played_at ?? '').slice(0, 10)} · ${score} · ${value.toFixed(2)}` }]
-        : []
+      return m.map === map && value != null ? [value] : []
     })
   return (
     <>
@@ -78,41 +130,18 @@ export function MapsModule({
               kd={num(r.kd)}
               adr={num(r.adr)}
               kast={num(r.kast)}
-              ctWin={num(r.ct_round_win)}
-              tWin={num(r.t_round_win)}
-              headshots={num(r.hs_pct)}
-              accuracy={num(r.accuracy)}
-              opening={num(r.open_win_pct)}
-              dots={dotsOf(String(r.map))}
+              record={[num(r.wins_n) ?? 0, num(r.ties_n) ?? 0, num(r.losses_n) ?? 0]}
+              visuals={visualsOf(r)}
+              average={average}
+              ratings={ratingsOf(String(r.map))}
               ratingThresholds={ratingThresholds}
               winRateThresholds={winRateThresholds}
               labels={labels}
-              sampleLabel={t('map_small_sample', 'Small sample · interpret carefully')}
               matchesLabel={t('module_matches', 'matches')}
               to={`/maps/${encodeURIComponent(String(r.map))}`}
             />
           ))}
         </div>
-      </section>
-      <section className="content-section">
-        <SectionTitle title={t('maps_table', 'All map numbers')} />
-        <RowsTable
-          settingsKey="dashboard-map-performance"
-          rows={mapRows}
-          ratingBands={ratingBands}
-          columns={[
-            ['map', t('col_mmap', 'Map')],
-            ['n', t('module_matches', 'Matches')],
-            ['rating', t('col_rating', 'Rating')],
-            ['win_rate', t('win_rate', 'Win rate')],
-            ['kd', t('m_kd', 'K/D')],
-            ['adr', t('col_adr', 'ADR')],
-            ['kast', t('col_kast', 'KAST')],
-            ['hs_pct', t('headshots', 'Headshots')],
-            ['accuracy', t('m_acc', 'Accuracy')],
-            ['open_win_pct', t('opening_win_rate', 'Opening win rate')],
-          ]}
-        />
       </section>
     </>
   )
