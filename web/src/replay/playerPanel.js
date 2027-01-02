@@ -217,12 +217,7 @@ export function createPlayerPanel({
     }
     if (masterEye) {
       const allOn = P.every(visible)
-      setEye(
-        masterEye,
-        allOn,
-        allOn ? lab.eye_none || 'Hide all' : lab.eye_all || 'Show all',
-        iconEl(allOn ? 'enemyspotted' : 'blind', null, 15),
-      )
+      setEye(masterEye, allOn, allOn ? lab.eye_none || 'Hide all' : lab.eye_all || 'Show all', iconEl(allOn ? 'enemyspotted' : 'blind', null, 15))
     }
   }
   // match kills / deaths LIVE: what was before the round + the round's own

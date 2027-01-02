@@ -62,4 +62,7 @@ CS_SPEED = 80.0
 ISO_ZONE = 600.0
 
 
+PLACE_MIN_N = 5  # duels a place needs before its record is called good or bad
+
+
 _SIDES = ("CT", "T")

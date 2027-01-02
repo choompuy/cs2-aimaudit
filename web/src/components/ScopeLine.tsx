@@ -8,9 +8,7 @@ export function ScopeLine({ bundle, t }: { bundle: Pick<DashboardBundle, 'counts
   const item = (value: number, label: string, prevValue?: number) => (
     <span>
       <b>{value}</b> {label}
-      {prevValue != null && (
-        <small className="scope-prev">{t('scope_prev', 'prev {n}').replace('{n}', String(prevValue))}</small>
-      )}
+      {prevValue != null && <small className="scope-prev">{t('scope_prev', 'prev {n}').replace('{n}', String(prevValue))}</small>}
     </span>
   )
   return (

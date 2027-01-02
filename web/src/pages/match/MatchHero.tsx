@@ -13,8 +13,7 @@ export function MatchHero({ bundle, onPlayer, t }: { bundle: MatchBundle; onPlay
   const artwork = artOf(bundle.match.map)
   const result = hero?.result ?? null
   const teams = [...new Set(bundle.roster.map((p) => p.team))]
-  const teamName = (team: string) =>
-    bundle.faceit?.team_names?.[team] || bundle.tabs.overview.table?.parts.find((p) => p.team === team)?.name || team
+  const teamName = (team: string) => bundle.faceit?.team_names?.[team] || bundle.tabs.overview.table?.parts.find((p) => p.team === team)?.name || team
   const meta = `${bundle.match.rounds} ${t('rounds', 'rounds')} · ${bundle.match.tickrate} ${t('ticks', 'tick')}`
   return (
     <header className={`match-hero ${result ?? 'none'}${artwork?.background ? ' match-hero--scene' : ''}`}>

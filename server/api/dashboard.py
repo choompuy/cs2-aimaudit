@@ -217,6 +217,18 @@ def dashboard_map_images(maps: str = Query(default="", max_length=6000), icons_o
     return map_images(maps.split(","), icons_only=icons_only)
 
 
+@router.get("/maps/positions")
+def dashboard_map_positions(
+    map_name: str = Query(..., alias="map", min_length=1, max_length=200),
+    spec: FilterSpec = Depends(_filter_spec),
+    lang: str = "en",
+):
+    """Every duel of one map over the map-cards window, as radar points."""
+    from server.viewmodels.dashboard import build_map_positions
+
+    return build_map_positions(spec, map_name, lang=lang)
+
+
 def _icon_uris(keys: dict[str, str | None]) -> dict[str, str]:
     """Data URIs by the name the page uses, for the icons that are installed."""
     from ui import icons

@@ -20,6 +20,8 @@ export type IconName =
   | 'x'
   | 'sort-up'
   | 'sort-down'
+  | 'trending-up'
+  | 'trending-down'
   | 'link'
 
 /** Icon name -> the CS2 icon key (ui/icons.py UI_ICON_KEYS) and an optional mirror. */
@@ -42,6 +44,8 @@ const CS2: Record<IconName, { key: string; flip?: 'x' | 'y' }> = {
   x: { key: 'exit' },
   'sort-up': { key: 'arrow_head', flip: 'y' },
   'sort-down': { key: 'arrow_head' },
+  'trending-up': { key: 'arrow_head', flip: 'y' },
+  'trending-down': { key: 'arrow_head' },
   link: { key: 'link' },
 }
 

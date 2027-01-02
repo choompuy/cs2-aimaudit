@@ -8,7 +8,6 @@ import { Icon } from '../../components/Icon'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { isNumber } from '../../lib/stats'
 import { type DashboardData, type Summary } from './model'
-import { useFilterParams } from '../../lib/params'
 
 const RINGS = [
   ['win_rate', 'dash_win_rate', 'Win rate'],
@@ -47,7 +46,6 @@ export function Rings({ summary, t }: { summary: Summary; t: Translate }) {
 }
 
 export function MapList({ data, t }: { data: DashboardData; t: Translate }) {
-  const { setMany } = useFilterParams()
   const rows = [...(data.by_map ?? [])].sort((a, b) => b.n - a.n).slice(0, 7)
   const { artOf } = useMapArtwork(
     rows.map((r) => r.map),
@@ -79,7 +77,7 @@ export function MapList({ data, t }: { data: DashboardData; t: Translate }) {
           {rows.map((row) => (
             <tr key={row.map}>
               <td>
-                <Link to="/maps" onClick={() => setMany('maps', [row.map])}>
+                <Link to={`/maps/${encodeURIComponent(row.map)}`}>
                   <MapCell icon={artOf(row.map)?.icon} name={prettyMap(row.map)} />
                 </Link>
               </td>

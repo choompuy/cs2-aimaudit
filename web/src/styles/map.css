@@ -1,0 +1,543 @@
+/* Shared map pieces: the match map tab and the per-map dashboard page.
+   Cascade order matters - index.css imports this right after matches.css. */
+
+/* ------------------------------------------------------------------ match map */
+.map-view-section {
+  min-width: 0;
+}
+.map-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.map-mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-sm);
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  text-align: left;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+.map-mode .icon {
+  grid-row: span 2;
+  color: var(--text-muted);
+}
+.map-mode span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.map-mode:hover {
+  background: var(--surface-2);
+}
+.map-mode[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.map-mode[aria-pressed='true'] .icon {
+  color: var(--accent);
+}
+.map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+.map-totals {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-left: auto;
+  padding-right: var(--space-xs);
+  font-variant-numeric: tabular-nums;
+}
+.map-totals span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 700;
+}
+.map-analysis-layout {
+  display: grid;
+  /* the radar takes everything the sidebar leaves, like the 2D replay stage */
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 21rem);
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+.radar-frame {
+  position: relative;
+  /* the stage is the whole column, as tall as the replay map roughly is;
+     the square radar letterboxes inside it (svg preserveAspectRatio=meet) */
+  width: 100%;
+  height: max(20rem, calc(100vh - 15rem));
+  margin: 0 auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(circle at 50% 45%, var(--surface-2), var(--surface-1) 75%);
+  /* dragging pans the radar: never let it select the zone names instead */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.radar-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  touch-action: none;
+}
+.map-analysis-frame svg image {
+  filter: brightness(0.72) saturate(0.85);
+}
+.map-analysis-frame svg [data-map-marker]:focus {
+  outline: none;
+}
+
+/* panels lying on the map */
+.map-overlay {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-1) 90%, transparent);
+  font-size: var(--font-size-xs);
+}
+.map-zoom-controls {
+  top: var(--space-sm);
+  right: var(--space-sm);
+  display: grid;
+  gap: 2px;
+  padding: 2px;
+}
+.map-key {
+  bottom: var(--space-sm);
+  left: var(--space-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+}
+.map-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.map-key svg:not(.icon) {
+  width: 0.6rem;
+  height: 0.6rem;
+  fill: var(--text-primary);
+}
+.map-key i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+.map-key .key-won i {
+  background: var(--positive);
+}
+.map-key .key-lost i {
+  background: var(--negative);
+}
+/* the outer ring of a place: solid = a real verdict, dashed = too few duels */
+.map-key .key-ring {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--positive);
+  border-radius: 50%;
+}
+.map-key .key-ring.ring-problem {
+  border-color: var(--negative);
+}
+.map-key .key-ring.ring-low {
+  border-color: var(--warning);
+  border-style: dashed;
+}
+.map-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  user-select: none;
+}
+.map-check input {
+  accent-color: var(--accent);
+}
+.map-key .help:hover::after,
+.map-key .help:focus-visible::after {
+  top: auto;
+  bottom: 150%;
+}
+
+/* a place on the map: the ring is the split of kills and deaths */
+.map-zone-marker {
+  cursor: pointer;
+}
+.map-zone-marker.selected {
+  display: none;
+}
+.map-zone-marker .zone-base {
+  fill: var(--surface-1);
+  fill-opacity: 0.85;
+  stroke: var(--negative);
+  stroke-width: 3;
+  transition: fill 0.12s;
+}
+.map-zone-marker .zone-share {
+  fill: none;
+  stroke: var(--positive);
+  stroke-width: 3;
+}
+.map-zone-marker .zone-score {
+  fill: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-zone-marker .zone-pill {
+  fill: var(--surface-1);
+  fill-opacity: 0.92;
+  stroke: var(--border-strong);
+}
+.map-zone-marker .zone-name {
+  fill: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-zone-marker:hover .zone-base,
+.map-zone-marker.over .zone-base {
+  fill: var(--surface-3);
+}
+.map-zone-marker:hover .zone-pill,
+.map-zone-marker.over .zone-pill,
+.map-zone-marker:focus-visible .zone-pill {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.map-zone-marker.dim {
+  opacity: 0.1;
+}
+
+/* one duel as a kill feed line */
+.kill-feed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  font-size: var(--font-size-xs);
+}
+.kill-feed b {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kill-feed b.you {
+  color: var(--accent);
+}
+.kill-feed em {
+  color: var(--text-muted);
+  font-style: normal;
+}
+.kill-weapon,
+.kill-headshot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-primary);
+}
+.kill-feed .weapon-icon {
+  width: auto;
+  height: 0.875rem;
+  aspect-ratio: var(--weapon-ar);
+}
+.map-point-tooltip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* side column: exactly the radar's height - `contain: size` keeps the long
+   place list from stretching the grid row, the list scrolls inside instead */
+.map-analysis-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 0;
+  contain: size;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.map-detail-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+/* .panel (analysis.css) loads after this file, so the panel override needs
+   the extra class to win the display:flex over its display:grid */
+.panel.map-side-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.panel.map-side-panel.map-picked-panel {
+  flex: none;
+  flex-shrink: 0;
+}
+.map-side-panel .place-list,
+.map-side-panel .place-duels {
+  min-height: 0;
+  overflow-y: auto;
+}
+.map-side-panel .panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.map-side-panel .panel-head h3 {
+  flex: 1;
+}
+.place-score {
+  display: inline-flex;
+  gap: var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.place-score span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  min-width: 2rem;
+}
+.place-list,
+.place-duels {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* long lists: rows outside the scroll viewport are not rendered at all,
+   the intrinsic size keeps the scrollbar stable */
+.place-list li,
+.place-duels li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3rem;
+}
+.place-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.place-list button:hover,
+.place-list button:focus-visible {
+  background: var(--surface-3);
+}
+.place-list button > .icon {
+  color: var(--text-muted);
+}
+.place-bar {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 2px;
+  height: 0.25rem;
+}
+.place-bar i {
+  flex-basis: 0;
+  border-radius: 2px;
+  background: var(--positive);
+}
+.place-bar i:last-child {
+  background: var(--negative);
+}
+.place-duels {
+  overflow-y: auto;
+}
+.place-duels li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-right: var(--space-xs);
+  border-left: 0.25rem solid var(--negative);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+/* the kill feed is a 3-column grid inside the duel row: killer - weapon -
+   victim. Equal side columns keep the weapon on one vertical line in every row. */
+.place-duels .kill-feed {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+}
+.place-duels .kill-weapon {
+  justify-content: flex-start;
+  min-width: 0;
+}
+.place-duels .kill-weapon em {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-duels li.won {
+  border-left-color: var(--positive);
+}
+.place-duels li > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: var(--space-sm);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.place-duels li:hover,
+.place-duels li:has(> button[aria-pressed='true']) {
+  background: var(--surface-3);
+}
+.duel-round {
+  flex: none;
+  width: 2rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+.map-picked-panel > .kill-feed {
+  justify-content: center;
+  padding: var(--space-md) var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: var(--font-size-sm, 0.875rem);
+}
+.map-picked-panel > .kill-feed .weapon-icon {
+  height: 1.25rem;
+}
+.map-detail-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-xs);
+  margin: 0;
+}
+.map-detail-stats > div {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.map-detail-stats dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.map-detail-stats dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.map-picked-panel > .ui-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 60em) {
+  .map-analysis-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* stacked layout: the sidebar is its own grid row now, size containment
+     would collapse it to zero - let it take its content height again */
+  .map-analysis-sidebar {
+    contain: none;
+  }
+  /* stacked under the map the sidebar has no fixed height: cap the panels,
+     the picked-duel panel keeps its natural height */
+  .panel.map-side-panel {
+    max-height: 26rem;
+  }
+  .panel.map-side-panel.map-picked-panel {
+    max-height: none;
+  }
+}
+@media (max-width: 38.75em) {
+  .map-mode {
+    flex: 1;
+  }
+  .map-mode span {
+    display: none;
+  }
+  .map-totals {
+    margin-left: 0;
+  }
+  .map-key {
+    position: static;
+    margin: var(--space-xs);
+  }
+}
+
+/* the per-map page marks a place's verdict with an outer ring */
+.map-zone-marker .zone-verdict {
+  fill: none;
+  stroke-width: 3;
+  pointer-events: none;
+}
+.map-zone-marker.verdict-good .zone-verdict {
+  stroke: var(--positive);
+}
+.map-zone-marker.verdict-problem .zone-verdict {
+  stroke: var(--negative);
+}
+.map-zone-marker.verdict-low .zone-verdict {
+  stroke: var(--warning);
+  stroke-dasharray: 10 7;
+}

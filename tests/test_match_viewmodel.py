@@ -85,10 +85,11 @@ def test_map_projection_normalizes_world_coordinates_without_radar(monkeypatch):
 def test_map_projection_uses_calibrated_radar_and_lower_levels(monkeypatch):
     import pandas as pd
     import server.viewmodels.match as match_vm
+    import server.viewmodels.radar as radar_vm
 
     radar = {"size": 1024, "pos_x": 0.0, "pos_y": 100.0, "scale": 1.0, "png": "radar.png", "lower": (0.0, 40.0)}
     monkeypatch.setattr(match_vm.core, "load_radar", lambda _name: radar)
-    monkeypatch.setattr(match_vm.radar_image, "radar_uri", lambda _path: "data:image/png;base64,abc")
+    monkeypatch.setattr(radar_vm.radar_image, "radar_uri", lambda _path: "data:image/png;base64,abc")
     points = pd.DataFrame({
         "my_x": [100.0], "my_y": [50.0], "my_z": [10.0],
         "opp_x": [200.0], "opp_y": [40.0], "opp_z": [80.0],

@@ -15,10 +15,10 @@ from core.duel_detail import duel_details
 from core.matchstats import resolve_me
 from server.schemas import MatchFilterSpec
 from server.services.cache import TTLCache
+from server.viewmodels import radar as radar_view
 from server.viewmodels import tables
 from server.viewmodels.dashboard import _clean
 from ui import icons as ui_icons
-from ui import radar as radar_image
 
 # A finished match does not change: entries leave only when the cache is full or the user
 # deletes or clears something (invalidate_match_cache).
@@ -47,37 +47,7 @@ def _match_filters(spec: MatchFilterSpec):
 
 def _map_projection(points: pd.DataFrame, map_name: str) -> dict:
     """Project world coordinates into the same radar pixel space as the legacy Map page."""
-    if points.empty:
-        return {"points": points, "radar_uri": None, "radar_size": 1000, "has_lower": False}
-    radar = core.load_radar(map_name)
-    projected = points.copy()
-    if radar:
-        size = float(radar["size"])
-        my_x, my_y = core.world_to_radar(projected["my_x"], projected["my_y"], radar)
-        opp_x, opp_y = core.world_to_radar(projected["opp_x"], projected["opp_y"], radar)
-        projected["my_px"] = my_x
-        projected["my_py"] = my_y  # world_to_radar is already y-down, like the SVG
-        projected["opp_px"] = opp_x
-        projected["opp_py"] = opp_y
-        projected["my_lower"] = core.on_lower_level(projected["my_z"], radar)
-        projected["opp_lower"] = core.on_lower_level(projected["opp_z"], radar)
-        radar_uri = radar_image.radar_uri(radar["png"])
-        return {"points": projected, "radar_uri": radar_uri, "radar_size": size,
-                "has_lower": bool(radar.get("lower"))}
-
-    xs = pd.concat([projected["my_x"], projected["opp_x"]], ignore_index=True).dropna().astype(float)
-    ys = pd.concat([projected["my_y"], projected["opp_y"]], ignore_index=True).dropna().astype(float)
-    if xs.empty or ys.empty:
-        return {"points": projected, "radar_uri": None, "radar_size": 1000, "has_lower": False}
-    span = max(float(xs.max() - xs.min()), float(ys.max() - ys.min()), 1.0) * 1.1
-    pad_x = (span - float(xs.max() - xs.min())) / 2
-    pad_y = (span - float(ys.max() - ys.min())) / 2
-    for who in ("my", "opp"):
-        x, y = projected[f"{who}_x"].astype(float), projected[f"{who}_y"].astype(float)
-        projected[f"{who}_px"] = 50 + (x - float(xs.min()) + pad_x) / span * 900
-        projected[f"{who}_py"] = 950 - (y - float(ys.min()) + pad_y) / span * 900
-        projected[f"{who}_lower"] = False
-    return {"points": projected, "radar_uri": None, "radar_size": 1000.0, "has_lower": False}
+    return radar_view.project_points(points, map_name)
 
 
 def _scope_rounds(demo, filters) -> set[int] | None:

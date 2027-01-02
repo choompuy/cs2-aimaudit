@@ -37,7 +37,14 @@ Schema version 5 (the dashboard bug-fix pass):
 - `tickrate` is cached per match: the settle-time histogram reads its tick bin.
 
 Schema version 6: `low_conf` counts only living enemies closer to the crosshair
-than the opponent, and needs half of the duel's shots ambiguous (core.duels)."""
+than the opponent, and needs half of the duel's shots ambiguous (core.duels).
+
+Schema version 7 (the per-map positions page) adds to the duel rows: the kill
+tick (`t`), the opponent's SteamID (`o`), the heights of both positions (`kz`,
+`vz`), the place names of both sides (`pl`, `opl` - the same last_place_name
+the match map reads), and the hitgroup split of the damage each side dealt in
+the duel window (`hg` mine on them, `ihg` theirs on me: {zone: [hits, damage]},
+the core.duel_detail window rule)."""
 
 from __future__ import annotations
 
@@ -66,7 +73,7 @@ __all__ = [
     "resolve_me", "write_cached", "STATS_VERSION",
 ]
 
-STATS_VERSION = 6
+STATS_VERSION = 7
 
 _WINDOW_S = 3.0
 _THR = 40
@@ -334,6 +341,11 @@ _DUEL_FIELDS = (
     ("sh", "my_shots"),
     ("rsec", "round_sec"),
     ("ow", "opp_weapon"),
+    # v7: the per-map page needs the kill tick, who it was and where everyone stood
+    ("t", "tick"),
+    ("o", "opponent"),
+    ("pl", "my_zone"),
+    ("opl", "opp_zone"),
 )
 _DUEL_BOOLS = (
     ("hs", "headshot"),
@@ -358,13 +370,15 @@ class _DuelExtras:
  (flashed / slowed / risky), the trade flags, the bomb-plant times, where the
  duel started and how alone I was at its last shot."""
 
-    def __init__(self, demo, me_sid: str, de: pd.DataFrame, shots: pd.DataFrame):
+    def __init__(self, demo, me_sid: str, de: pd.DataFrame, shots: pd.DataFrame,
+                 hurts: pd.DataFrame | None = None):
         self.tickrate = demo.tickrate
         self.teams = dict(getattr(demo, "teams", {}) or {})
         self.my_team = self.teams.get(me_sid)
         self.my_shot = self._index_my_shots(shots, me_sid)
         self.kills_of = self._index_kills(de)
         self.plant_at = self._index_plants(demo)
+        self.hits_of = self._index_hits(hurts)
         # the snapshot everyone is on.
         self.rows = dict(getattr(demo, "rows", {}) or {})
         # the living teammates per tick
@@ -401,6 +415,33 @@ class _DuelExtras:
                     out[int(rnd)] = int(tick)
         return out
 
+    @staticmethod
+    def _index_hits(hurts: pd.DataFrame | None) -> dict:
+        """(attacker, victim) -> [(tick, hitgroup, damage)] sorted by tick: the
+        damage table of a duel window, the core.duel_detail pairing."""
+        out: dict = {}
+        if hurts is None or not len(hurts):
+            return out
+        need = {"tick", "attacker_steamid", "user_steamid", "hitgroup", "dmg_health"}
+        if not need <= set(hurts.columns):
+            return out
+        for r in hurts.itertuples(index=False):
+            hg = getattr(r, "hitgroup", None)
+            if hg is None or (isinstance(hg, float) and pd.isna(hg)) or hg is pd.NA:
+                hg = "other"
+            dmg = getattr(r, "dmg_health", None)
+            try:
+                dmg = float(dmg)
+            except (TypeError, ValueError):
+                dmg = 0.0
+            if pd.isna(dmg):
+                dmg = 0.0
+            key = (str(r.attacker_steamid), str(r.user_steamid))
+            out.setdefault(key, []).append((int(r.tick), str(hg), dmg))
+        for rows in out.values():
+            rows.sort(key=lambda x: x[0])
+        return out
+
     def _index_mates(self, demo, me_sid: str) -> dict[int, list[str]]:
         out: dict[int, list[str]] = {}
         if len(demo.ticks) and {"tick", "steamid", "is_alive"} <= set(demo.ticks.columns):
@@ -425,7 +466,7 @@ class _DuelExtras:
         r = self.rows.get((int(tick), sid))
         if r is None:
             return None
-        return (float(r.X), float(r.Y))
+        return (float(r.X), float(r.Y), float(r.Z))
 
     # ---------------------------------------------------------------- helpers
     def trade_flags(self, row) -> tuple[bool, bool]:
@@ -467,6 +508,24 @@ class _DuelExtras:
             best = min(best, float(np.hypot(p[0] - me[0], p[1] - me[1])))
         return best if np.isfinite(best) else float("nan")
 
+    def hit_split(self, attacker: str, victim: str, tick: int) -> dict:
+        """{hitgroup: [hits, damage]} inside the duel window before `tick`
+        (the same (death - window, death] rule core.duel_detail uses)."""
+        rows = self.hits_of.get((attacker, victim))
+        if not rows:
+            return {}
+        lo = tick - int(_WINDOW_S * self.tickrate)
+        agg: dict[str, list[float]] = {}
+        for t0, hg, dmg in rows:
+            if t0 <= lo:
+                continue
+            if t0 > tick:
+                break
+            cell = agg.setdefault(hg, [0, 0.0])
+            cell[0] += 1
+            cell[1] += dmg
+        return {hg: [int(h), round(d, 1)] for hg, (h, d) in agg.items()}
+
     def fill(self, src: pd.DataFrame, i: int, row: dict, me_sid: str) -> None:
         """The v4 short fields of one duels_for row (i: its integer position)."""
         tick = int(src.at[i, "tick"])
@@ -482,9 +541,16 @@ class _DuelExtras:
         mine = self._pos(at, me)
         theirs = self._pos(at, str(src.at[i, "opponent"]))
         if mine is not None:
-            row["kx"], row["ky"] = round(mine[0], 1), round(mine[1], 1)
+            row["kx"], row["ky"], row["kz"] = (round(v, 1) for v in mine)
         if theirs is not None:
-            row["vx"], row["vy"] = round(theirs[0], 1), round(theirs[1], 1)
+            row["vx"], row["vy"], row["vz"] = (round(v, 1) for v in theirs)
+        opp = str(src.at[i, "opponent"])
+        hg = self.hit_split(me, opp, tick)
+        if hg:
+            row["hg"] = hg
+        ihg = self.hit_split(opp, me, tick)
+        if ihg:
+            row["ihg"] = ihg
         iso = self.iso_dist(src.loc[i], me)
         if np.isfinite(iso):
             row["iso"] = round(float(iso), 1)
@@ -722,7 +788,7 @@ def compute(demo, me_sid: str, played_at: datetime | None = None) -> dict:
     sides = _side_blocks(demo, me_sid, de, op, osides, my_shots, hurts, duels_me)
     for s, b in sides.items():
         b.update({k: v for k, v in side_facts[s].items() if k != "rounds"})
-    extras = _DuelExtras(demo, me_sid, de, shots)
+    extras = _DuelExtras(demo, me_sid, de, shots, hurts)
     flick = [
         round(float(x), 1)
         for x in (fsh["flick_move"].dropna() if len(fsh) else [])

@@ -1,9 +1,7 @@
-import { useState } from 'react'
 import { useMapArtwork } from '../../lib/mapArtwork'
 import { useTranslations } from '../../lib/i18n'
 import { RowsTable } from '../../components/RowsTable'
 import { MapCard } from '../../components/MapCard'
-import { Select } from '../../components/Controls'
 import { type DataRow, SectionTitle, num } from './shared'
 
 export function MapsModule({
@@ -21,7 +19,6 @@ export function MapsModule({
   lastN: number | null
 }) {
   const { t } = useTranslations()
-  const [sort, setSort] = useState<'rating' | 'win_rate' | 'n'>('rating')
   const rating = ratingBands ?? [1.4, 1.1, 0.9]
   const winRate = winRateBands ?? [60, 50, 40]
   const ratingThresholds = { excellent: rating[0], good: rating[1], bad: rating[2] }
@@ -42,7 +39,8 @@ export function MapsModule({
     opening: t('opening_win_rate', 'Opening win rate'),
     details: t('details', 'Details'),
   }
-  const sorted = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b[sort]) ?? -Infinity) - (num(a[sort]) ?? -Infinity))
+  // most-played map first: the card order follows the match count
+  const sorted = [...mapRows].filter((r) => (num(r.n) ?? 0) > 0).sort((a, b) => (num(b.n) ?? 0) - (num(a.n) ?? 0))
   const { status, artOf } = useMapArtwork(sorted.map((row) => String(row.map)))
   const dotsOf = (map: string) =>
     matches.flatMap((m) => {
@@ -57,14 +55,6 @@ export function MapsModule({
       <section className="maps-overview">
         <div className="maps-overview-header">
           <h2>{t('dash_map_performance', 'Map performance')}</h2>
-          <label>
-            <span>{t('map_sort_label', 'Sort by')}</span>
-            <Select scale="sm" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-              <option value="rating">{labels.rating}</option>
-              <option value="win_rate">{labels.winRate}</option>
-              <option value="n">{t('module_matches', 'Matches')}</option>
-            </Select>
-          </label>
         </div>
         {lastN != null && (
           <p className="table-hint">
@@ -99,6 +89,7 @@ export function MapsModule({
               labels={labels}
               sampleLabel={t('map_small_sample', 'Small sample · interpret carefully')}
               matchesLabel={t('module_matches', 'matches')}
+              to={`/maps/${encodeURIComponent(String(r.map))}`}
             />
           ))}
         </div>

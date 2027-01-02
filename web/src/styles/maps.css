@@ -224,3 +224,149 @@
 .map-card-hero--scene .map-card-win-rate span {
   color: rgb(255 255 255 / 80%);
 }
+
+/* ------------------------------------------------------- per-map page */
+.map-card--link {
+  cursor: pointer;
+}
+.map-card--link:hover {
+  border-color: var(--border-strong);
+}
+.map-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.map-card h3 a:hover {
+  color: var(--accent);
+}
+
+.map-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-md);
+  margin-top: var(--space-sm);
+  font-variant-numeric: tabular-nums;
+}
+.map-hero-wld {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  font-weight: 700;
+}
+.map-hero-wld i {
+  color: var(--text-muted);
+  font-style: normal;
+}
+.map-hero-wld .up {
+  color: var(--positive);
+}
+.map-hero-wld .down {
+  color: var(--negative);
+}
+
+.map-verdict-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+.map-place-cards {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-place-card {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.map-place-card header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.map-place-card header b {
+  color: var(--text-primary);
+}
+.map-place-card.verdict-problem {
+  border-left-color: var(--negative);
+}
+.map-place-card.verdict-good {
+  border-left-color: var(--positive);
+}
+.map-place-card.verdict-low {
+  border-left-color: var(--warning);
+}
+.map-reasons {
+  display: grid;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.map-reasons li {
+  display: grid;
+  gap: 1px;
+}
+.map-reasons b {
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+}
+.map-reasons span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.place-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.place-verdict em {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.place-verdict .up {
+  color: var(--positive);
+}
+.place-verdict .down {
+  color: var(--negative);
+}
+.place-list button.verdict-problem b {
+  color: var(--negative);
+}
+.place-list button.verdict-good b {
+  color: var(--positive);
+}
+.place-meta {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.map-density .density-kill,
+.map-density .density-death {
+  pointer-events: none;
+}
+.map-density .density-kill {
+  fill: var(--positive);
+  fill-opacity: 0.14;
+}
+.map-density .density-death {
+  fill: var(--negative);
+  fill-opacity: 0.14;
+}
+@media (max-width: 60em) {
+  .map-verdict-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

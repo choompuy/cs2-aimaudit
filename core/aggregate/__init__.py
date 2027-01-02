@@ -36,6 +36,7 @@ from .registry import (
     ISO_ZONE,
     METRICS,
     MIN_N_DUELS,
+    PLACE_MIN_N,
     MIN_N_MATCHES,
     MIN_WINDOW_MATCHES,
 )
@@ -69,6 +70,7 @@ __all__ = [
     "MIN_N_DUELS",
     "MIN_N_MATCHES",
     "MIN_WINDOW_MATCHES",
+    "PLACE_MIN_N",
     "STATS_VERSION",
     "View",
     "_sum",

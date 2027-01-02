@@ -171,7 +171,7 @@ def _flat_v3(block: dict) -> dict:
 
 
 _DUEL_NUM = ("d", "dur", "err", "errhw", "spd", "sh", "dy", "dp", "rsec", "iso",
-             "kx", "ky", "vx", "vy")
+             "kx", "ky", "vx", "vy", "t", "kz", "vz")
 
 
 _DUEL_BOOL = ("hs", "op", "oh", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl",
@@ -183,6 +183,8 @@ _DUEL_KEYS = (
     # v4
     "dy", "dp", "oh", "ow", "rsec", "lc", "ns", "ts", "ab", "pn", "fh", "fl", "sl", "rk",
     "tr", "td", "bp", "kx", "ky", "vx", "vy", "iso",
+    # v7: per-map positions
+    "t", "o", "kz", "vz", "pl", "opl", "hg", "ihg",
 )
 
 

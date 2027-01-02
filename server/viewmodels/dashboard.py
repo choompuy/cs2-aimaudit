@@ -16,9 +16,12 @@ import pandas as pd
 import core.aggregate as aggregate
 import core.dashagg as dashagg
 import core.matchstats as matchstats
+import i18n
 import store
 from server.schemas import FilterSpec
 from server.services.cache import TTLCache
+from server.viewmodels import radar as radar_view
+from ui import icons as ui_icons
 
 _bundle_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=24, ttl=600)
 _frames_cache: TTLCache = TTLCache(maxsize=4, ttl=600)
@@ -285,15 +288,9 @@ def _view_blocks(view, benchmarks: dict, by_maps) -> dict[str, Any]:
     }
 
 
-def build_dashboard_bundle(
-    spec: FilterSpec,
-    *,
-    entries: list[dict] | None = None,
-    player: str | None = None,
-    stats_of=None,
-    benchmarks: dict | None = None,
-) -> dict[str, Any]:
-    """Build all Dashboard tab data once; injectable dependencies keep it testable."""
+def _context(spec: FilterSpec, entries, player, stats_of):
+    """The shared preamble of the bundle and the per-map positions: the library
+    entries, who "me" is and the stats reader the frames cache keys on."""
     entries = [_with_mode(e) for e in (store.list_demos() if entries is None else entries)]
     if player is None:
         accounts = store.read_accounts()
@@ -306,15 +303,38 @@ def build_dashboard_bundle(
             or ""
         ).strip() or active_steam_id64()
     if not player:
-        return _empty_bundle(spec)
-
+        return None
     # what the frames were built with; a fresh closure each call must not defeat the cache
     reader = "cached" if stats_of is None else stats_of
     if stats_of is None:
         def stats_of(entry):
             return matchstats.cached_stats(entry, player)
-    benchmarks = store.read_benchmarks() if benchmarks is None else benchmarks
     fingerprint = _library_fingerprint(entries, player)
+    return entries, player, reader, stats_of, fingerprint
+
+
+def _frames_of(ctx) -> object:
+    entries, player, reader, stats_of, fingerprint = ctx
+    return _frames_cache.get_or_create(
+        (reader, player, fingerprint),
+        lambda: aggregate.build_frames(entries, player, stats_of),
+    )
+
+
+def build_dashboard_bundle(
+    spec: FilterSpec,
+    *,
+    entries: list[dict] | None = None,
+    player: str | None = None,
+    stats_of=None,
+    benchmarks: dict | None = None,
+) -> dict[str, Any]:
+    """Build all Dashboard tab data once; injectable dependencies keep it testable."""
+    ctx = _context(spec, entries, player, stats_of)
+    if ctx is None:
+        return _empty_bundle(spec)
+    entries, player, reader, stats_of, fingerprint = ctx
+    benchmarks = store.read_benchmarks() if benchmarks is None else benchmarks
     cache_material = {
         "player": player, "library": fingerprint,
         "filters": spec.model_dump(mode="json"),
@@ -330,10 +350,7 @@ def build_dashboard_bundle(
     def build():
         # reading every match's summary is the slow part, and a filter change
         # leaves it as it was: apply_view only selects from these frames
-        frames = _frames_cache.get_or_create(
-            (reader, player, fingerprint),
-            lambda: aggregate.build_frames(entries, player, stats_of),
-        )
+        frames = _frames_of(ctx)
         kinds = _kinds(frames, spec)
         view = _view_of(frames, spec, kinds)
         by_maps = _per_map_view(frames, spec, kinds, view)
@@ -366,6 +383,160 @@ def build_dashboard_bundle(
 def invalidate_dashboard_cache() -> None:
     _bundle_cache.clear()
     _frames_cache.clear()
+
+
+# ------------------------------------------------- per-map positions (the /maps/:map page)
+
+_DUEL_WORLD = {"kx": "my_x", "ky": "my_y", "kz": "my_z", "vx": "opp_x", "vy": "opp_y", "vz": "opp_z"}
+
+
+def _empty_positions(spec: FilterSpec, map_name: str) -> dict[str, Any]:
+    return {
+        "map": map_name, "player": None, "player_name": None,
+        "scope": _scope(_EMPTY_VIEW, spec, ()),
+        "counts": {"matches": 0, "rounds": 0, "duels": 0},
+        "radar": {"uri": None, "size": 1000, "has_lower": False},
+        "thresholds": {}, "icons": {}, "matches": [], "points": [],
+        "filters": spec.model_dump(mode="json"),
+    }
+
+
+_EMPTY_VIEW = type("V", (), {"matches": pd.DataFrame(columns=["played_at"]), "duels": pd.DataFrame()})()
+
+
+def _rosters(entries: list[dict], ids, player: str) -> dict[str, dict]:
+    """demo_id -> {sid: name} of those matches' cached summaries (opponent names)."""
+    wanted = set(ids)
+    out = {}
+    for entry in entries:
+        if entry["id"] not in wanted:
+            continue
+        stats = matchstats.cached_stats(entry, player)
+        if stats:
+            out[entry["id"]] = stats.get("roster") or {}
+    return out
+
+
+def _position_points(view, entries: list[dict], player: str, map_name: str, lang: str) -> dict:
+    """The view's duels as radar points: world -> pixel projection plus the names
+    and icons the kill feed draws."""
+    duels = view.duels
+    if len(duels):
+        points = duels.rename(columns=_DUEL_WORLD)
+    else:
+        points = pd.DataFrame()
+    projection = radar_view.project_points(points, map_name)
+    projected = projection["points"]
+    rosters = _rosters(entries, view.matches.get("demo_id", []), player)
+    t = i18n.make_t(lang if lang in i18n.STR else "en")
+    icon_keys: set[str] = set()
+    out = []
+    for rec in projected.to_dict("records"):
+        raw_weapon = rec.get("w")
+        weapon = str(raw_weapon or "")
+        # the canonical key: the i18n label and the icon lookup both speak it;
+        # payload() drops the keys whose icon file is not installed
+        key = ui_icons.weapon_id(weapon) if weapon else ""
+        if key:
+            icon_keys.add(key)
+        weapon_key = key
+        out.append({
+            "demo_id": rec.get("demo_id"),
+            "round": rec.get("r"), "tick": rec.get("t"),
+            "opponent": rec.get("o"),
+            "opponent_name": (rosters.get(str(rec.get("demo_id")), {}).get(str(rec.get("o")))
+                              or (rec.get("o") if rec.get("o") is not None else "")),
+            "result": rec.get("res"), "side": rec.get("s"), "my_side": rec.get("s"),
+            "place": rec.get("pl") or None, "opp_place": rec.get("opl") or None,
+            # the radar components speak the match tab's names
+            "zone": rec.get("pl") or None, "opp_zone": rec.get("opl") or None,
+            "my_px": rec.get("my_px"), "my_py": rec.get("my_py"), "my_lower": rec.get("my_lower"),
+            "opp_px": rec.get("opp_px"), "opp_py": rec.get("opp_py"), "opp_lower": rec.get("opp_lower"),
+            "weapon": ui_icons.weapon_label(weapon, t) if weapon else "",
+            "weapon_key": weapon_key,
+            "headshot": rec.get("hs"),
+            "distance": rec.get("d"),
+            "first": rec.get("first"), "opening": rec.get("op"),
+            "trade": rec.get("tr"), "traded": rec.get("td"), "after_plant": rec.get("bp"),
+            "flashed": rec.get("fl"), "speed": rec.get("spd"), "aim_err": rec.get("err"),
+            "nearest_mate": rec.get("iso"), "round_sec": rec.get("rsec"),
+            "hits": rec.get("hg") or {}, "taken": rec.get("ihg") or {},
+        })
+    if out:
+        icon_keys.add("headshot")  # the kill feed marks headshots
+    return {
+        "points": out,
+        # the shape web/src/components/map reads (the match tab's tabs.map)
+        "radar_uri": projection["radar_uri"],
+        "radar_size": projection["radar_size"],
+        "has_lower": projection["has_lower"],
+        "weapon_icons": ui_icons.payload(icon_keys),
+        "has_positions": any(
+            isinstance(p.get("my_px"), (int, float)) and pd.notna(p["my_px"]) for p in out
+        ),
+    }
+
+
+def build_map_positions(
+    spec: FilterSpec,
+    map_name: str,
+    *,
+    entries: list[dict] | None = None,
+    player: str | None = None,
+    stats_of=None,
+    lang: str = "en",
+) -> dict[str, Any]:
+    """Every duel of one map over the same window the map cards use: the last N
+    matches OF THIS MAP, the same filters, the same cached frames - no demo is
+    parsed here."""
+    ctx = _context(spec, entries, player, stats_of)
+    if ctx is None or not map_name:
+        return _empty_positions(spec, map_name)
+    entries, player, _reader, _stats_of, _fingerprint = ctx
+    frames = _frames_of(ctx)
+    kinds = _kinds(frames, spec)
+    trimmed = (
+        aggregate.newest_per_map(frames, spec.last_n, kinds)
+        if spec.period == "last_n" and spec.last_n
+        else frames
+    )
+    scoped = spec.model_copy(update={"period": "all", "last_n": None, "maps": (map_name,)})
+    view = _view_of(trimmed, scoped, kinds)
+
+    matches = _match_rows(view)
+    if len(matches):
+        matches["rating"] = aggregate.rating_rows(matches)
+    payload = _position_points(view, entries, player, map_name, lang)
+    rounds = pd.to_numeric(view.matches.get("rounds", pd.Series(dtype=float)), errors="coerce")
+    return _clean({
+        "map": map_name,
+        "player": player,
+        "player_name": frames.players.get(str(player)),
+        "scope": _scope(view, spec, kinds),
+        "counts": {
+            "matches": len(view.matches),
+            "rounds": int(rounds.sum()) if len(rounds) else 0,
+            "duels": len(view.duels),
+        },
+        "thresholds": {
+            "cs_speed": aggregate.CS_SPEED,
+            "iso_zone": aggregate.ISO_ZONE,
+            "err_bad_deg": aggregate.ERR_BAD_DEG,
+            "place_min_n": aggregate.PLACE_MIN_N,
+        },
+        "matches": [
+            {
+                "demo_id": row.get("demo_id"),
+                "date": (row.get("played_at").isoformat() if hasattr(row.get("played_at"), "isoformat") else row.get("played_at")),
+                "result": row.get("result"),
+                "score": list(row.get("score")) if isinstance(row.get("score"), tuple) else row.get("score"),
+                "rating": row.get("rating"),
+            }
+            for row in matches.to_dict("records")
+        ],
+        **payload,
+        "filters": spec.model_dump(mode="json"),
+    })
 
 
 # Each tab is a projection of the one bundle: (tab -> the bundle keys it carries).

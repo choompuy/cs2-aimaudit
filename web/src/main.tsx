@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { queryClient } from './app/query'
 import { bootstrapApi } from './lib/api'
@@ -11,9 +11,18 @@ const DashboardPage = React.lazy(() => import('./pages/DashboardPage').then((m) 
 const MatchesPage = React.lazy(() => import('./pages/MatchesPage').then((m) => ({ default: m.MatchesPage })))
 const MatchPage = React.lazy(() => import('./pages/MatchPage').then((m) => ({ default: m.MatchPage })))
 const DashboardModulePage = React.lazy(() => import('./pages/DashboardModulePage').then((m) => ({ default: m.DashboardModulePage })))
+const MapDetailPage = React.lazy(() => import('./pages/MapDetailPage').then((m) => ({ default: m.MapDetailPage })))
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
-const MODULES = ['aim', 'duels', 'utility', 'impact', 'maps', 'progress'] as const
+const MODULES = ['aim', 'duels', 'utility', 'impact', 'progress'] as const
 import './styles/index.css'
+
+// /maps is the card grid; the old /maps?maps=de_x link lands on the map's own page
+function MapsIndex() {
+  const [search] = useSearchParams()
+  const maps = search.getAll('maps').filter(Boolean)
+  if (maps.length === 1) return <Navigate to={`/maps/${encodeURIComponent(maps[0])}`} replace />
+  return <DashboardModulePage module="maps" />
+}
 
 function BootCard({ children }: { children: React.ReactNode }) {
   return (
@@ -69,6 +78,8 @@ function Bootstrap() {
             <Route index element={<DashboardPage />} />
             <Route path="matches" element={<MatchesPage />} />
             <Route path="match/:demoId/:tab?" element={<MatchPage />} />
+            <Route path="maps" element={<MapsIndex />} />
+            <Route path="maps/:map" element={<MapDetailPage />} />
             <Route path="settings" element={<SettingsPage />} />
             {MODULES.map((module) => (
               <Route key={module} path={module} element={<DashboardModulePage module={module} />} />

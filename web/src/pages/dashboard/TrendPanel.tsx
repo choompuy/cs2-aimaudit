@@ -210,11 +210,7 @@ export function TrendPanel({ filterKey, t }: { filterKey: string; t: Translate }
                               className="competitive-rank"
                               src={faceitIcon}
                               alt=""
-                              title={
-                                (row.level ?? row.value) === 0
-                                  ? t('faceit_unranked', 'Unranked')
-                                  : `FACEIT ${row.level ?? row.value}`
-                              }
+                              title={(row.level ?? row.value) === 0 ? t('faceit_unranked', 'Unranked') : `FACEIT ${row.level ?? row.value}`}
                             />
                           ) : (
                             '—'
